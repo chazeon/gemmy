@@ -15,8 +15,9 @@ color = [0.85, 0.02, 0.02]
 material = "matte"
 
 [cells]
-supercell = [2, 2, 3]
 periodic = [true, true, true]
+# The window, in fractions of the unit cell: 2x2x3 periods along a, b and c.
+box = { a = [0, 2], b = [0, 2], c = [0, 3] }
 
 [[polyhedra]]
 name = "SiO6"
