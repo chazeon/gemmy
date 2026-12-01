@@ -57,7 +57,7 @@ function lineEllipse(a: Pt, b: Pt, e: Ellipse, hint: Pt): Pt | null {
 }
 
 // The crossing of two ellipses found by Newton's method on their implicit functions, from `hint`. Each step solves the
-// two linearised equations. The method stops at a root it has converged to; a singular Jacobian (the ellipses are
+// two linearized equations. The method stops at a root it has converged to; a singular Jacobian (the ellipses are
 // tangent, or the same) or a point that is not on both ellipses is no crossing.
 function ellipseEllipse(e1: Ellipse, e2: Ellipse, hint: Pt): Pt | null {
   if (degenerate(e1) || degenerate(e2)) return null;

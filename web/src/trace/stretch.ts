@@ -26,8 +26,8 @@ const BAND_OFFSETS_PX = [0.5, 1, 1.5];
 const FLAG_HALF_WINDOW = 3;
 // Where a stretch is cut between two labels, the label is the object on the outside (0: background).
 const BACKGROUND = 0;
-// A pixel's centre is half a pixel past its index, so the 2x2 block around a point starts half a pixel before it.
-const PIXEL_CENTRE = 0.5;
+// A pixel's center is half a pixel past its index, so the 2x2 block around a point starts half a pixel before it.
+const PIXEL_CENTER = 0.5;
 
 // What the outline decision reads: the object's id and the passes, at the render scale.
 interface Ctx {
@@ -107,8 +107,8 @@ function splitAtLabelChanges(pts: Pt[], labels: number[], ctx: Ctx): Stretch[] {
 // The label of the outside at one boundary point (render px): the 2x2 pixels around the point vote, and the winner is
 // the object (or background) most of them show outside this object's region.
 function labelAt(x: number, y: number, id: number, passes: Passes): number | null {
-  const left = Math.floor(x - PIXEL_CENTRE);
-  const top = Math.floor(y - PIXEL_CENTRE);
+  const left = Math.floor(x - PIXEL_CENTER);
+  const top = Math.floor(y - PIXEL_CENTER);
   let inside = false;
   const votes: number[] = [];
   for (let dy = 0; dy <= 1; dy++) {
@@ -155,7 +155,7 @@ function shellFlags(pts: Pt[], closed: boolean, ctx: Ctx): boolean[] {
   return majority(raw, closed);
 }
 
-// The unit normal at p, from its neighbours a and b, pointing out of this object. The sign of the normal follows the
+// The unit normal at p, from its neighbors a and b, pointing out of this object. The sign of the normal follows the
 // walk's direction, so the test asks which side is the object's own region: a point just along the normal that is the
 // object's own means the normal points in, and it is flipped.
 function outwardNormal(p: Pt, a: Pt, b: Pt, ctx: Ctx): Pt {
@@ -194,7 +194,7 @@ function shellAt(p: Pt, ctx: Ctx): boolean {
   return ctx.passes.shellAt(...pixelOf(p, ctx));
 }
 
-// Consecutive points with the same flag as pieces. Neighbouring pieces share their boundary point, so they join.
+// Consecutive points with the same flag as pieces. Neighboring pieces share their boundary point, so they join.
 function runsOf(pts: Pt[], flags: boolean[]): { pts: Pt[]; outlined: boolean }[] {
   const out: { pts: Pt[]; outlined: boolean }[] = [];
   if (pts.length < 2) return [{ pts, outlined: flags[0] }];

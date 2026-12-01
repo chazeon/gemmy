@@ -7,8 +7,9 @@
  *   const file = await io.read(new File([bytes], "POSCAR.gz")); // Promise<Atoms>
  *   const out = io.write(atoms, { filename: "CONTCAR" });       // string
  *
- * Input types for `read`: a string, an ArrayBuffer or Uint8Array (decoded as
- * UTF-8, BOM stripped), or a Blob/File. A Blob is read asynchronously, so for
+ * Input types for `read`: a string, an ArrayBuffer or Uint8Array (UTF-8, BOM
+ * stripped; the bytes go to the core as they are, with no JS string made), or
+ * a Blob/File. A Blob is read asynchronously, so for
  * a Blob or File `read` returns a Promise; every other input gives the result
  * at once. Gzipped bytes (magic 1f 8b) are inflated with DecompressionStream,
  * which needs the async path, so they are an error for the synchronous inputs.
@@ -25,7 +26,7 @@ export type IOInput = TextInput | Blob;
  * species: ["Fe", "O"] })`.
  */
 export interface IOOptions {
-    /** Format name ("vasp", "xyz", "extxyz", "cif", "lammps-data", "lammps-dump"). */
+    /** Format name ("vasp", "xdatcar", "xyz", "extxyz", "cif", "lammps-data", "lammps-dump"). */
     format?: string;
     /**
      * File name. Used to guess the format and named in error messages. A File
@@ -72,8 +73,8 @@ export interface WriteOptions {
 }
 /**
  * Serialise one structure, or a list of them, and return the text. A list
- * needs a format that holds several frames (xyz, extxyz, cif). The format
- * comes from `format`, else from `filename`.
+ * needs a format that holds several frames (xyz, extxyz, cif, xdatcar). The
+ * format comes from `format`, else from `filename`.
  *
  * @throws if no format can be found, if a list is given for a single-frame
  *   format (as ASE does), or if the list is empty.

@@ -9,7 +9,7 @@ import { TipButton } from "./tip";
 import { useSignal } from "./use-signal";
 
 // The tab's look, as the islands': the island's height (--island, 44 px: a 36 px control in the island's 4 px padding), the
-// island's radius on the left and square on the edge side, the island's shadow, and the bar's colours. The rest is the
+// island's radius on the left and square on the edge side, the island's shadow, and the bar's colors. The rest is the
 // button's own. The classes are utilities, which win over the page's own stylesheet (style.css is its legacy layer).
 const TAB =
   "hit h-(--island) min-w-0 rounded-l-(--radius) rounded-r-none border-0 bg-(--bar) text-(--muted) shadow-(--shadow) hover:bg-(--bar) hover:text-(--fg) transition-[translate,right] duration-(--slide-duration) ease-linear max-[640px]:hidden no-scene:hidden";

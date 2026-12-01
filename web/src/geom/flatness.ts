@@ -1,5 +1,5 @@
 // The flatness test of a point cloud: is it a line, a plane or a solid? compile/hull.ts (the polygons of the polyhedra
-// stage) and render/instancing.ts (the winding of a polyhedron) both use it. Pure float math on plain arrays, with no
+// stage) and render/polyhedra.ts (the winding of a polyhedron) both use it. Pure float math on plain arrays, with no
 // quickhull3d, so the viewer can import it without the hull. lattice.py shape_of is the Python twin, in the same order
 // of operations, so both sides agree bit for bit. The answer does not depend on the order of the points.
 import { type Vec, vcross, vdot, vsub } from "./vector";

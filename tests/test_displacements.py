@@ -15,6 +15,7 @@ def _structure() -> Structure:
     return Structure(
         comment="d",
         lattice=((10.0, 0, 0), (0, 10.0, 0), (0, 0, 10.0)),
+        pbc=(False, False, False),
         atoms=[AtomRecord("O", (0.1, 0.1, 0.1)), AtomRecord("H", (0.5, 0.5, 0.5))],
     )
 
@@ -95,6 +96,7 @@ class TestShellArrows(unittest.TestCase):
         structure = Structure(
             comment="oct",
             lattice=((20.0, 0, 0), (0, 20.0, 0), (0, 0, 20.0)),
+            pbc=(False, False, False),
             atoms=[AtomRecord("Al", (0.5, 0.5, 0.5))]
             + [AtomRecord("O", (0.5 + x / 20, 0.5 + y / 20, 0.5 + z / 20)) for x, y, z in corners],
         )

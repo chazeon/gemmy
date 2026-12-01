@@ -3,9 +3,10 @@
 // dock is here, so the dock and the sections can be written apart.
 import type { ReactNode } from "react";
 
-// The dock's sections, top to bottom: the View (on every tab), then the style sections of a structure tab. The picked
+// The dock's sections, top to bottom: the View (on every tab), then the style sections of a structure tab (the Cell decides
+// which atoms exist, so it comes before they are styled; Motion only while a trajectory is on show). The picked
 // object's details are the details card's (react/selection-card.tsx), not the dock's.
-export const SECTION_IDS = ["view", "atoms", "bonds", "shapes", "cell"] as const;
+export const SECTION_IDS = ["view", "cell", "atoms", "bonds", "shapes", "motion"] as const;
 export type SectionId = (typeof SECTION_IDS)[number];
 
 // The dock's small icon button (a 20 px box, a 14 px icon), for the frame's add, close and copy buttons. The sizes are the
@@ -23,7 +24,9 @@ export const DOCK_ICON_BUTTON =
 export interface DockSectionProps {
   id: SectionId;
   title: string;
-  count?: number;
+  // The header's right-hand text: a count, or the Atoms summary; `countTitle` is its tooltip.
+  count?: number | string;
+  countTitle?: string;
   // The header's "+" button, with the accessible name of what it adds ("Add a bond").
   // onAdd gets whether the section was shut: a press on the + of a shut section opens it, and shows the add row at once.
   add?: { label: string; onAdd(sectionShut: boolean): void };

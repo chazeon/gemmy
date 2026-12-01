@@ -4,7 +4,7 @@ Horse spleen L-ferritin in its cubic form: the 24-chain biological assembly, pro
 
 Source: RCSB PDB 1IER, biological assembly 1 (https://files.rcsb.org/download/1IER-assembly1.cif). Citation: Acta Cryst. D53, 580 (1997), "Comparison of the structures of the cubic and tetragonal forms of horse-spleen apoferritin".
 
-Licence: wwPDB data is released under CC0 (public domain).
+License: wwPDB data is released under CC0 (public domain).
 
 Changes:
 

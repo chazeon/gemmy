@@ -1,10 +1,10 @@
-// Helpers the section node builders share: colour and number conversions, slider ranges, choices, folder summaries, and the
+// Helpers the section node builders share: color and number conversions, slider ranges, choices, folder summaries, and the
 // two ownership steps every automatic set follows (an edit ends the automatic status, a re-detect replaces the set).
 import type { Color, SceneConfig } from "../../compile/config";
 import { type Histogram, distanceHistogram } from "../../compile/pair-distances";
 import { ConfigError } from "../../compile/config-errors";
 import { type Apply, DISTANCE_STEP, distanceDomain, type Span } from "../../ui/style-panel-model";
-import type { Choice, Rgba } from "./pane-model";
+import type { Choice, PaneNode, Rgba } from "./pane-model";
 
 // The bars of a window's histogram: enough to show the shells of the distances, few enough to read on the strip.
 const WINDOW_HISTOGRAM_BINS = 40;
@@ -45,8 +45,41 @@ export function rgbaOf(color: Color): Rgba {
   return { r, g, b, a };
 }
 
+// Whether two colors are the same, to float noise.
+export function sameColor(x: Color, y: Color): boolean {
+  return x.every((channel, index) => Math.abs(channel - y[index]) < 1e-9);
+}
+
+// Whether two colors a rule may set are the same: both unset, or both set to one color.
+export function sameOwnColor(x: Color | null, y: Color | null): boolean {
+  return x === null || y === null ? x === y : sameColor(x, y);
+}
+
 export function colorOf(rgba: Rgba): Color {
   return [rgba.r, rgba.g, rgba.b, rgba.a];
+}
+
+// A Color row for a field that may follow: `own` is the color the entry or rule sets (null: it follows), and `followed` the
+// color it takes then. The reset dot returns to `followed`, and a color picked equal to it is no choice: both commit null,
+// which removes the field. `mixed` is as in the color node.
+export function colorRow(
+  own: Color | null,
+  followed: Color,
+  commit: (next: Color | null) => void,
+  mixed?: boolean,
+): PaneNode {
+  return {
+    kind: "color",
+    label: "Color",
+    alpha: true,
+    value: rgbaOf(own ?? followed),
+    default: rgbaOf(followed),
+    mixed,
+    commit: (rgba) => {
+      const color = colorOf(rgba);
+      commit(sameColor(color, followed) ? null : color);
+    },
+  };
 }
 
 export function numberRange(span: Span, step: number): { min: number; max: number; step: number } {
@@ -63,6 +96,22 @@ export function distanceRange(distances: readonly number[]): {
 } {
   const [min, max] = distanceDomain(distances);
   return { min, max, step: DISTANCE_STEP, histogram: distanceHistogram(distances, WINDOW_HISTOGRAM_BINS) };
+}
+
+// A color scheme row: the choices, and the edit the chosen one makes (run through apply, as every commit is).
+export function schemeRow<T extends string>(
+  value: T,
+  choices: readonly Choice<T>[],
+  apply: Apply,
+  edit: (choice: T) => SceneConfig,
+): PaneNode {
+  return {
+    kind: "list",
+    label: "Color scheme",
+    value,
+    options: choices,
+    commit: (next) => apply(() => edit(choiceValue(choices, next))),
+  };
 }
 
 export function namesChoices(names: readonly string[]): Choice<string>[] {

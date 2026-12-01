@@ -34,7 +34,7 @@ BUNDLER = r"""
 import { createRequire } from "node:module";
 const [web, entry, out, registry] = process.argv.slice(2);
 const { build } = createRequire(web + "/package.json")("esbuild");
-// A registry given (a test's own list of colour schemes) stands in for the shipped one wherever the page imports it.
+// A registry given (a test's own list of color schemes) stands in for the shipped one wherever the page imports it.
 const useRegistry = {
   name: "registry-override",
   setup(build) {
@@ -115,7 +115,7 @@ def _bundle(registry: str = "") -> Path:
 
 def run(jobs: list[dict[str, Any]], registry: Path | None = None) -> list[dict[str, Any]]:
     """Run the jobs in one node process; one result per job, {"ok": value} or {"error": message, "type": name}.
-    `registry` is a colour scheme registry module that stands in for the shipped one (schemes/registry.ts)."""
+    `registry` is a color scheme registry module that stands in for the shipped one (schemes/registry.ts)."""
     runner = _bundle(str(registry) if registry is not None else "")
     bundled = runner.parent / "compile.mjs"
     result = subprocess.run(

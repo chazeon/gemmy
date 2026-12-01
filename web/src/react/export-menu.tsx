@@ -1,7 +1,7 @@
 // The Export menu, built as shadcn's DropdownMenu like the menu: the pictures (PNG with its transparency, SVG), the
 // render settings (saved or copied as TOML or JSON, the render command), a structure tab's config (saved as TOML or JSON)
 // and, on the serve page, the item that sends the view to Blender. Each item runs its action (ui/export.ts). The area it sits in, top right, also holds the theme button
-// (src/react/theme-button.tsx), so the two share one centre line.
+// (src/react/theme-button.tsx), so the two share one center line.
 import { Clapperboard, Copy, Download, FileCode, FileCog, FileJson, Image, Terminal } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -28,7 +28,7 @@ import { nudge } from "./motion";
 // A check keeps the menu open, so the background can be set and the picture taken in turn.
 const KEEP_OPEN = { onSelect: (event: Event) => event.preventDefault() };
 
-// The top-right island: the theme button and the Export menu, on one centre line.
+// The top-right island: the theme button and the Export menu, on one center line.
 export function ExportArea() {
   return (
     <div id="export-area" className="island justify-self-end [grid-area:right]">

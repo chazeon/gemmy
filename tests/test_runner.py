@@ -40,11 +40,12 @@ def test_runner_order_and_counts(tmp_path: Path) -> None:
     assert directions == [(0.0, -1.0, 0.0), (0.0, -1.0, 0.0), (0.0, 0.0, 1.0)]
     assert len(backend.of("render_still")) == 2
     assert backend.of("render_still")[0][0][0].endswith("front.png")
-    assert len(backend.of("add_cylinder")) == len(scene.primitives.bonds)
+    # Each bond colored by its atoms is two cylinders, one in a single color is one.
+    assert len(backend.of("add_cylinder")) == sum(2 if b.b_material_id else 1 for b in scene.primitives.bonds)
     assert len(backend.of("add_mesh")) == len(scene.primitives.polyhedra)
 
 
-def test_points_are_recentred_and_bounds_computed_once(tmp_path: Path) -> None:
+def test_points_are_recentered_and_bounds_computed_once(tmp_path: Path) -> None:
     scene = _scene()
     center, extent = scene_bounds(scene)
     backend = RecordingBackend()
@@ -53,7 +54,7 @@ def test_points_are_recentred_and_bounds_computed_once(tmp_path: Path) -> None:
     for axis in range(3):
         lo = min(p[axis] for p in positions)
         hi = max(p[axis] for p in positions)
-        assert lo == pytest.approx(-hi, abs=extent)  # centred about the origin within the disp margin
+        assert lo == pytest.approx(-hi, abs=extent)  # centered about the origin within the disp margin
     camera, cam_extent = backend.of("set_camera")[0][0]
     assert camera.target == (0.0, 0.0, 0.0) and cam_extent == extent
     assert backend.of("setup_soft_lighting")[0][0][:2] == ((0.0, 0.0, 0.0), extent)
@@ -104,7 +105,7 @@ def test_flat_slab_and_top_down_camera(tmp_path: Path) -> None:
     assert up[1] > 0.99  # top-down keeps +y up, no degenerate basis
 
 
-def test_custom_camera_target_is_recentred_and_out_names_the_file(tmp_path: Path) -> None:
+def test_custom_camera_target_is_recentered_and_out_names_the_file(tmp_path: Path) -> None:
     scene = _scene()
     center, _ = scene_bounds(scene)
     out = tmp_path / "sub" / "x.png"
@@ -174,6 +175,37 @@ def test_cell_box_flags_override_look(tmp_path: Path) -> None:
     assert spec
 
 
+def _windowed_scene():
+    """The rocksalt scene with a display box that is not its unit cell: the cell's first edge doubled."""
+    scene = _scene()
+    cell = scene.cell
+    wide = dataclasses.replace(cell, vectors=((cell.vectors[0][0] * 2, 0.0, 0.0), *cell.vectors[1:]))
+    return dataclasses.replace(scene, display_box=wide)
+
+
+def test_the_display_box_is_off_by_default_and_drawn_solid_and_lighter_when_shown(tmp_path: Path) -> None:
+    scene = _windowed_scene()
+    off = RecordingBackend()
+    build_scene_with_backend(scene, off, _plan(tmp_path, cell_box={"show": True}))
+    assert not [c for c in off.of("add_cylinder") if c[0][0].startswith("display_box")]
+
+    on = RecordingBackend()
+    build_scene_with_backend(scene, on, _plan(tmp_path, cell_box={"show": True}, display_box={"show": True}))
+    unit = [c for c in on.of("add_cylinder") if c[0][0].startswith("cell_box")]
+    window = [c for c in on.of("add_cylinder") if c[0][0].startswith("display_box")]
+    assert len(unit) == 12 and len(window) == 12  # one solid cylinder per edge
+    unit_color = next(a[1].base_color for (a, _) in on.of("ensure_material") if a[0] == "PBB_CellBox")
+    dash_color = next(a[1].base_color for (a, _) in on.of("ensure_material") if a[0] == "PBB_DisplayBox")
+    assert all(d > u for d, u in zip(dash_color[:3], unit_color[:3], strict=True) if u < 1.0)
+
+
+def test_a_window_equal_to_the_unit_cell_is_drawn_when_shown(tmp_path: Path) -> None:
+    backend = RecordingBackend()
+    build_scene_with_backend(_scene(), backend, _plan(tmp_path, cell_box={"show": True}, display_box={"show": True}))
+    assert len([c for c in backend.of("add_cylinder") if c[0][0].startswith("display_box")]) == 12
+    assert len([c for c in backend.of("add_cylinder") if c[0][0].startswith("cell_box")]) == 12
+
+
 def test_cell_box_cli_flags() -> None:
     from gemmy.cli import resolve_settings
     from gemmy.cli_args import parse
@@ -183,6 +215,8 @@ def test_cell_box_cli_flags() -> None:
     assert s.cell_box.show is True and s.cell_box.width == 0.004
     args = parse(["render", "--scene", "s.json", "--look.preset", "3to2d", "--cell-box.show", "False"])
     assert resolve_settings(args).cell_box.show is False
+    args = parse(["render", "--scene", "s.json", "--display-box.show", "True"])
+    assert resolve_settings(args).display_box.show is True
 
 
 def test_axes_default_follows_the_look_and_flags_override(tmp_path: Path) -> None:
@@ -309,9 +343,62 @@ def test_bond_style_picks_cylinders_dashes_or_dots(tmp_path: Path, style: str) -
     pieces = [c for c in backend.of("add_cylinder") if c[0][0].startswith("bond_")]
     dots = backend.of("add_dot")
     if style == "solid":
-        assert len(pieces) == len(bonds) and not dots and all(k["outline"] for _, k in pieces)
+        # A bond colored by its atoms is two cylinders (its halves), a bond in one color is one.
+        halves = sum(2 if bond.b_material_id is not None else 1 for bond in bonds)
+        assert len(pieces) == halves and not dots and all(k["outline"] for _, k in pieces)
     elif style == "dashed":
         assert len(pieces) > len(bonds) and not dots and not any(k["outline"] for _, k in pieces)
     else:
         assert not pieces and len(dots) > len(bonds)
         assert sorted({a[2] for a, _ in dots}) == pytest.approx(sorted({1.6 * b.radius for b in bonds}))
+
+
+@pytest.mark.parametrize("style", ["solid", "dashed", "dotted"])
+def test_a_bond_colored_by_its_atoms_draws_each_half_in_its_own_material(tmp_path: Path, style: str) -> None:
+    scene = _scene()
+    first = dataclasses.replace(scene.primitives.bonds[0], style=style, b_material_id="polyhedron")
+    assert first.material_id != "polyhedron"
+    scene = dataclasses.replace(
+        scene, primitives=dataclasses.replace(scene.primitives, bonds=[first, *scene.primitives.bonds[1:]])
+    )
+    backend = RecordingBackend()
+    build_scene_with_backend(scene, backend, _plan(tmp_path))
+    pieces = [c for c in backend.of("add_cylinder") if c[0][0].startswith(first.id + "_")]
+    dots = [c for c in backend.of("add_dot") if c[0][0].startswith(first.id + "_")]
+    drawn = dots if style == "dotted" else pieces
+    assert {a[-1] for a, _ in drawn} == {first.material_id, "polyhedron"}
+    if style == "solid":
+        (a_half,), (b_half,) = ([a for a, _ in pieces if a[0].endswith(s)] for s in ("_a", "_b"))
+        assert a_half[2] == pytest.approx(b_half[1])  # the halves meet at the midpoint
+        assert (a_half[-1], b_half[-1]) == (first.material_id, "polyhedron")
+
+
+def test_a_one_color_dashed_bond_keeps_every_dash_whole() -> None:
+    """Only a bond with two end materials is cut at its midpoint: a dash across the midpoint of a one-material bond
+    stays one cylinder (the viewer keeps it whole)."""
+    from gemmy.geom import dash_segments
+    from gemmy.render.runner import DASH_GAP, DASH_LENGTH, DASH_MIN, _bond_pieces
+
+    scene = _scene()
+    bond = dataclasses.replace(scene.primitives.bonds[0], style="dashed", b_material_id=None)
+    for length in (0.5, 0.9, 1.3, 1.7, 2.1, 2.9):
+        dash = max(DASH_LENGTH * bond.radius, DASH_MIN)
+        whole = dash_segments((0, 0, 0), (length, 0, 0), dash, dash * DASH_GAP / DASH_LENGTH)
+        assert len(_bond_pieces(bond, (0, 0, 0), (length, 0, 0))) == len(whole)
+
+
+def test_render_refuses_a_scene_of_another_schema_version(tmp_path: Path) -> None:
+    """`gemmy render` reads the scene as `gemmy view` does: a version 3 scene (its `cell` was the display box) is
+    refused with the recompile message instead of being drawn wrong."""
+    scene = tmp_path / "scene.json"
+    scene.write_text(json.dumps({"schema_version": 3, "materials": {}}), encoding="utf-8")
+    with pytest.raises(ValueError, match="schema_version 3.*Recompile the scene from its config"):
+        render_plan(dataclasses.replace(_plan(tmp_path), scene=str(scene)), RecordingBackend())
+
+
+def test_a_box_outline_keeps_the_alpha_of_its_color(tmp_path: Path) -> None:
+    backend = RecordingBackend()
+    box = {"show": True, "color": (0.2, 0.4, 0.6, 0.25), "width": 0.004}
+    build_scene_with_backend(_windowed_scene(), backend, _plan(tmp_path, display_box=box))
+    spec = next(a[1] for (a, _) in backend.of("ensure_material") if a[0] == "PBB_DisplayBox")
+    assert spec.alpha == 0.25 and spec.hashed

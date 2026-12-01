@@ -6,9 +6,9 @@
 // and shows once per load; a second note replaces the first's action; the form's labels, errors and import; the POSCAR
 // with its config; a scene among the sidecars; a config that does not read; and a switch while a file loads.
 
-// The labels typed into the type form, by type id: the form has one input per id.
-const TYPE_LABELS = { 1: "Na", 2: "Cl" };
-const MASSES_LABELS = { 1: "Mg", 2: "O" };
+// The lists typed into the type form's one box, in type order.
+const TYPE_LIST = "Na, Cl";
+const MASSES_LIST = "Mg, O";
 // The Tab presses a keyboard user makes to reach the toast's button, at most (the focus starts in the page's first place).
 const MAX_TAB_PRESSES = 400;
 const KEYS = {
@@ -18,22 +18,33 @@ const KEYS = {
 
 // The reads of the type form, the toast and the tabs, as page expressions.
 const PROMPT_SHOWN = `!!document.querySelector('[data-testid="type-map"]')`;
+// The file row that a waiting structure folds the Open card into (react/home.tsx), and its text.
+const ROW_SHOWN = `!!document.querySelector('#home [data-testid="file-row"]')`;
+const ROW_TEXT = `document.querySelector('#home [data-testid="file-row"]')?.textContent ?? null`;
 const PROMPT_NAME = `(() => {
   const card = document.querySelector('[data-testid="type-map"]');
   return card ? document.getElementById(card.getAttribute("aria-labelledby")).textContent : null;
 })()`;
+// The prompt's type chips, one per unresolved type: the type, its name when named, and its atom count ("1 · 2 atoms").
+const TYPE_CHIPS = `[...document.querySelectorAll('[data-testid="type-map"] [data-slot="badge"]')].map((el) => el.textContent)`;
+// The file row's Change button: it cancels the form the card asks with (the form's prompt goes, the tab stays).
+const CHANGE_BUTTON = `[aria-label="Choose another file"]`;
 const PROMPT_ALERT = `document.querySelector('[data-testid="type-map"] [role="alert"]')?.textContent ?? null`;
 const FOCUSED_ID = `document.activeElement?.id ?? null`;
 const APPLY_DISABLED = `document.querySelector('[data-testid="type-apply"]')?.disabled ?? null`;
-const PRESET_BUTTONS = `[...document.querySelectorAll('[data-testid="type-preset"] button')].map((b) => b.getAttribute("aria-label"))`;
-const PRESET_COUNT = `document.querySelectorAll('[data-testid="type-preset"]').length`;
+// The form's one text box (data-testid "type-list"), its value, its problems line (what Apply is described by), and the
+// Saved menu's trigger, which is drawn only while a saved map exists.
+const BOX_VALUE = `document.getElementById("type-list")?.value ?? null`;
+const PROBLEM_TEXT = `(() => {
+  const id = document.getElementById("type-list")?.getAttribute("aria-describedby");
+  return id ? document.getElementById(id)?.textContent ?? null : null;
+})()`;
+const SAVED_SHOWN = `!!document.querySelector('[data-testid="type-saved"]')`;
 const TOAST_ACTION_SHOWN = `!!document.querySelector("#message .message-action")`;
 const FOCUS_IN_TOAST = `!!document.activeElement?.closest("#message")`;
 // The current file's name: the file island's trigger (react/file-island.tsx), or the title when the island shows it as text.
 const FILE_NAME = `(document.querySelector('[data-testid="file-trigger"]')?.textContent.trim() ?? document.querySelector('[data-testid="page-title"]')?.textContent ?? null)`;
 const TITLE_IS = (name) => `${FILE_NAME} === ${JSON.stringify(name)}`;
-const fieldError = (type) => `document.getElementById("type-input-${type}-error")?.textContent ?? null`;
-const inputValue = (type) => `document.getElementById("type-input-${type}")?.value ?? null`;
 // The file island's dropdown (react/file-island.tsx): its trigger opens the menu on a pointer press, which a script makes with
 // a pointerdown event (Radix opens its menus on that press). Its items carry the file's name in data-label.
 const OPEN_FILES = `(() => { document.querySelector('[data-testid="file-trigger"]').dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" })); return true; })()`;
@@ -77,10 +88,26 @@ async function openStart(context) {
   await context.evaluate(`document.querySelector(${JSON.stringify(NEW_TAB_BUTTON)})?.click();`);
 }
 
-// Types a label into a type's input, replacing what it holds.
-async function typeLabel({ s, evaluate }, type, label) {
-  await evaluate(`(() => { const input = document.getElementById("type-input-${type}"); input.focus(); input.select(); })()`);
-  await s("Input.insertText", { text: label });
+// Types the list into the form's box, replacing what it holds.
+async function typeList({ s, evaluate }, text) {
+  await evaluate(`(() => { const box = document.getElementById("type-list"); box.focus(); box.select(); })()`);
+  await s("Input.insertText", { text });
+}
+
+// The Saved menu: its trigger opens it on a press, and a saved map's submenu opens from its item (the arrow key Radix
+// uses), so the map's Use can be picked.
+const SUB_ITEM = (name) => `[...document.querySelectorAll('[role="menuitem"]')].find((el) => el.textContent.trim() === ${JSON.stringify(name)})`;
+const USE_SHOWN = `!![...document.querySelectorAll('[role="menuitem"]')].find((el) => el.textContent.trim() === "Use")`;
+async function usePreset(context, name) {
+  await context.mouseClick('[data-testid="type-saved"]');
+  await context.waitFor(`!!document.querySelector('[role="menu"]')`, "the Saved menu");
+  await context.evaluate(`(() => {
+    const item = ${SUB_ITEM(name)};
+    item.focus();
+    item.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", code: "ArrowRight", keyCode: 39, bubbles: true }));
+  })()`);
+  await context.waitFor(USE_SHOWN, "the saved map's Use");
+  await context.evaluate(`[...document.querySelectorAll('[role="menuitem"]')].find((el) => el.textContent.trim() === "Use").click()`);
 }
 
 // The form's state for a step that opens or reads it.
@@ -89,7 +116,8 @@ function promptReads({ formShown, evaluate }) {
     form: await formShown(),
     prompt: await evaluate(PROMPT_NAME),
     focus: await evaluate(FOCUSED_ID),
-    presetButtons: await evaluate(PRESET_BUTTONS),
+    box: await evaluate(BOX_VALUE),
+    savedShown: await evaluate(SAVED_SHOWN),
   });
 }
 
@@ -122,14 +150,14 @@ export async function run(context) {
   await record("drop-lammps-form", () => dropFiles(["two-types.dump"]), async () => ({
     form: await formShown(),
     alert: await alertText(),
+    chips: await evaluate(TYPE_CHIPS),
+    row: await evaluate(ROW_SHOWN),
+    rowText: await evaluate(ROW_TEXT),
   }));
 
   await record("type-form-apply", async () => {
     const before = await drawCount();
-    for (const [typeId, label] of Object.entries(TYPE_LABELS)) {
-      await evaluate(`document.getElementById("type-input-${typeId}").focus()`);
-      await s("Input.insertText", { text: label });
-    }
+    await typeList(context, TYPE_LIST);
     await waitFor(`!document.querySelector('[data-testid="type-apply"]').disabled`, "the Apply button");
     await clickJs('[data-testid="type-apply"]');
     await waitFor(`window.__gl.draw > ${before}`, "the scene with the types");
@@ -141,11 +169,12 @@ export async function run(context) {
     await waitFor(PROMPT_SHOWN, "the type form with the suggestion");
   }, async () => ({ ...(await reads()), toast: await toastState() }));
 
-  // The saved map's Use fills the labels; Apply reads the file with them.
+  // The saved map's Use (in the Saved menu) fills the box with its list; Apply reads the file with it.
   await record("preset-use", async () => {
-    await mouseClick('[aria-label="Use two-types.dump"]');
-    await waitFor(`${inputValue(1)} === "Na"`, "the saved labels");
-  }, async () => ({ labels: [await evaluate(inputValue(1)), await evaluate(inputValue(2))] }));
+    await typeList(context, "Fe, O");
+    await usePreset(context, "two-types.dump");
+    await waitFor(`${BOX_VALUE} === "Na, Cl"`, "the saved list");
+  }, async () => ({ box: await evaluate(BOX_VALUE) }));
   await record("preset-apply", async () => {
     const before = await drawCount();
     await clickJs('[data-testid="type-apply"]');
@@ -157,8 +186,7 @@ export async function run(context) {
   await record("drop-masses-form", () => dropFiles(["masses-types.data"]), reads);
   await record("masses-apply", async () => {
     const before = await drawCount();
-    await typeLabel(context, 1, MASSES_LABELS[1]);
-    await typeLabel(context, 2, MASSES_LABELS[2]);
+    await typeList(context, MASSES_LIST);
     await waitFor(`!document.querySelector('[data-testid="type-apply"]').disabled`, "the Apply button");
     await clickJs('[data-testid="type-apply"]');
     await waitFor(`!${PROMPT_SHOWN}`, "the form to close");
@@ -235,23 +263,22 @@ export async function run(context) {
   await record("drop-two-types-again", async () => {
     await dropFiles(["two-types.dump"]);
     await waitFor(PROMPT_SHOWN, "the type form with the suggestion");
-  }, async () => ({ ...(await reads()), presetCount: await evaluate(PRESET_COUNT) }));
+  }, async () => ({ ...(await reads()), savedShown: await evaluate(SAVED_SHOWN) }));
   await record("import-bad", async () => {
     await evaluate(BAD_PRESETS_IMPORT);
     await waitFor(PROMPT_ALERT, "the import's reason");
-  }, async () => ({ alert: await evaluate(PROMPT_ALERT), presetCount: await evaluate(PRESET_COUNT) }));
+  }, async () => ({ alert: await evaluate(PROMPT_ALERT), savedShown: await evaluate(SAVED_SHOWN) }));
   await record("label-qq", async () => {
-    await typeLabel(context, 1, "Qq");
-    await typeLabel(context, 2, TYPE_LABELS[2]);
-    await waitFor(`${fieldError(1)} !== null`, "the field's error");
+    await typeList(context, "Qq, Cl");
+    await waitFor(`${PROBLEM_TEXT} !== null`, "the problems line");
   }, async () => ({
-    fieldError: await evaluate(fieldError(1)),
+    problem: await evaluate(PROBLEM_TEXT),
     applyDisabled: await evaluate(APPLY_DISABLED),
-    values: [await evaluate(inputValue(1)), await evaluate(inputValue(2))],
-    presetCount: await evaluate(PRESET_COUNT),
+    value: await evaluate(BOX_VALUE),
+    savedShown: await evaluate(SAVED_SHOWN),
   }));
   await record("label-good-apply", async () => {
-    await typeLabel(context, 1, TYPE_LABELS[1]);
+    await typeList(context, TYPE_LIST);
     await waitFor(`!document.querySelector('[data-testid="type-apply"]').disabled`, "the Apply button");
     await clickJs('[data-testid="type-apply"]');
     await waitFor(`!${PROMPT_SHOWN}`, "the form to close");
@@ -292,6 +319,23 @@ export async function run(context) {
     await dropFiles(["POSCAR"]);
     await waitFor(`window.__gl.draw > ${before}`, "the dropped POSCAR's scene");
   }, async () => ({ alert: await alertText() }));
+
+  // A LAMMPS data file with many atoms of one type: the prompt's counts are grouped in thousands.
+  // The step cancels its form (the file row's Change) and closes the file, so the steps after it keep the state they had.
+  let filesBeforeCounts = 0;
+  await record("drop-lammps-counts", async () => {
+    filesBeforeCounts = await evaluate(FILE_COUNT);
+    await dropFiles(["counts-types.data"]);
+    await waitFor(PROMPT_SHOWN, "the type form with the counts");
+  }, async () => {
+    const read = { form: await formShown(), chips: await evaluate(TYPE_CHIPS) };
+    await clickJs(CHANGE_BUTTON);
+    await waitFor(`!${PROMPT_SHOWN}`, "the type form to be canceled");
+    await openFiles(context);
+    await clickJs(`[aria-label="Close counts-types.data"]`);
+    await waitFor(`${FILE_COUNT} === ${filesBeforeCounts}`, "the counts file to be closed");
+    return read;
+  });
 
   // New tab opens the start screen once: from the main menu, or the "+" while no start tab exists. A press of New tab
   // while a start tab is open switches to it and adds none, and the "+" is hidden while the start tab exists.

@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 
 from gemmy.compile.bonds import build_neighbor_graph, cell_array
-from gemmy.compile.sites import base_box, build_sites, repeat_structure, snap_sites, wrap_sites
+from gemmy.compile.sites import base_box, build_sites, snap_sites, unit_cell_atoms, wrap_sites
 from gemmy.config import ClusterRule
 from gemmy.readers import load_structure
 
@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 C60 = ROOT / "examples" / "c60"
 PERIODIC = (True, True, True)
 C6 = "C"
-# Nearest-neighbour distance of graphene (Angstrom): the honeycomb's bond.
+# Nearest-neighbor distance of graphene (Angstrom): the honeycomb's bond.
 CC_BOND = 1.42
 
 
@@ -86,9 +86,9 @@ def molecule_extxyz(text: str) -> str:
 MOLECULE_NAME = "molecule.extxyz"
 
 
-def ring_atoms(centre: tuple[float, float, float], radius: float, z_of=lambda k: 0.0, symbol: str = C6):
-    """Six atoms on a circle of `radius` about `centre`, angle 60 k degrees, height z_of(k) above the centre."""
-    cx, cy, cz = centre
+def ring_atoms(center: tuple[float, float, float], radius: float, z_of=lambda k: 0.0, symbol: str = C6):
+    """Six atoms on a circle of `radius` about `center`, angle 60 k degrees, height z_of(k) above the center."""
+    cx, cy, cz = center
     return [
         (
             symbol,
@@ -109,12 +109,12 @@ def benzene(cell: float = 20.0) -> str:
 
 def naphthalene(cell: float = 20.0) -> str:
     """C10H8 as two fused hexagons (edge 1.40 A) sharing the bond at x = 1.212 (the shared vertices coincide)."""
-    centre = cell / 2
+    center = cell / 2
     points: list[tuple[float, float, float]] = []
-    for cx in (0.0, math.sqrt(3) * 1.40):  # hexagon centres, across flats = sqrt(3) * 1.40
+    for cx in (0.0, math.sqrt(3) * 1.40):  # hexagon centers, across flats = sqrt(3) * 1.40
         for k in range(6):
             a = math.radians(30 + 60 * k)
-            p = (round(centre + cx + 1.40 * math.cos(a), 6), round(centre + 1.40 * math.sin(a), 6), centre)
+            p = (round(center + cx + 1.40 * math.cos(a), 6), round(center + 1.40 * math.sin(a), 6), center)
             if p not in points:
                 points.append(p)
     assert len(points) == 10
@@ -123,14 +123,14 @@ def naphthalene(cell: float = 20.0) -> str:
 
 def chair_cyclohexane(cell: float = 20.0) -> str:
     """Cyclohexane in the chair form: ring radius 1.25 A, alternate atoms 0.25 A above and below the mean plane."""
-    centre = (cell / 2, cell / 2, cell / 2)
-    return poscar(cell, ring_atoms(centre, 1.25, z_of=lambda k: 0.25 if k % 2 == 0 else -0.25))
+    center = (cell / 2, cell / 2, cell / 2)
+    return poscar(cell, ring_atoms(center, 1.25, z_of=lambda k: 0.25 if k % 2 == 0 else -0.25))
 
 
-def split_ring(cell: float = 10.0, centre_x: float = 0.2) -> str:
+def split_ring(cell: float = 10.0, center_x: float = 0.2) -> str:
     """A C6 ring whose centroid sits near the cell's x = 0 face, so atoms on the far side have negative fractional x
     (the ring is split by the periodic boundary, as wrapped POSCARs often are)."""
-    return poscar(cell, ring_atoms((centre_x, cell / 2, cell / 2), 1.39))
+    return poscar(cell, ring_atoms((center_x, cell / 2, cell / 2), 1.39))
 
 
 def k23(cell: float = 10.0) -> str:
@@ -176,7 +176,7 @@ def honeycomb_sheet(cells: int = 1, vacuum: float = 20.0, pendant: bool = False)
 
 def chain(atoms: int = 2000, spacing: float = CC_BOND) -> str:
     """A straight chain of `atoms` C, `spacing` apart, closed by the periodic boundary (a periodic network). The cell is
-    thin across the chain, so the neighbour search bins only the chain's length."""
+    thin across the chain, so the neighbor search bins only the chain's length."""
     length = atoms * spacing
     vectors = [(length, 0.0, 0.0), (0.0, 20.0, 0.0), (0.0, 0.0, 20.0)]
     return poscar_cell(vectors, [(C6, (k * spacing, 10.0, 10.0)) for k in range(atoms)])
@@ -195,14 +195,14 @@ def c60_poscar() -> str:
 # ---- stages ---------------------------------------------------------------------------------------------------------
 
 
-def stages(tmp_path: Path, text: str, supercell=(1, 1, 1), periodic=PERIODIC, box=None, eps=1e-4, cutoff=1.5):
-    """Sites in the display box, sites by index, the neighbour graph and the cell, as compile_structure builds them."""
+def stages(tmp_path: Path, text: str, periodic=PERIODIC, box=None, eps=1e-4, cutoff=1.5):
+    """Sites in the display box, sites by index, the neighbor graph and the cell, as compile_structure builds them."""
     path = tmp_path / "POSCAR"
     path.write_text(text, encoding="utf-8")
     structure = load_structure(path)
-    atoms = repeat_structure(structure, supercell, periodic)
+    atoms = unit_cell_atoms(structure, periodic)
     cell = cell_array(atoms)
-    base = snap_sites(build_sites(structure, atoms), cell, eps)
+    base = snap_sites(build_sites(structure, atoms), cell, eps, periodic)
     by_index = {s.index: s for s in base}
     wrapped = wrap_sites(base, cell, periodic)
     in_box = base_box(wrapped, cell, box or {}, periodic, eps)

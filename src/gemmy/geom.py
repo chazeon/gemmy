@@ -69,7 +69,7 @@ def rotation_from_z(vector: Vec3) -> Quat:
     d = normalize(vector)
     if d[2] < -1.0 + 1e-12:
         return (0.0, 1.0, 0.0, 0.0)
-    # Half-way vector trick: q = (1 + z.d, z x d), normalised.
+    # Half-way vector trick: q = (1 + z.d, z x d), normalized.
     w = 1.0 + d[2]
     x, y, z = -d[1], d[0], 0.0  # (0,0,1) x d
     n = math.sqrt(w * w + x * x + y * y + z * z)
@@ -139,7 +139,7 @@ def axis_label_position(direction: Vec3, camera_rotation: Quat, length: float, p
 class TriadArrow(NamedTuple):
     shaft: tuple[tuple[float, float], ...]  # quad corners, image plane (x right, y up), origin at (0, 0)
     head: tuple[tuple[float, float], ...]  # triangle, empty for an axis pointing (almost) at the viewer
-    label: tuple[float, float]  # label centre
+    label: tuple[float, float]  # label center
     depth: float  # camera-space z of the unit direction: larger is nearer the viewer
 
 
@@ -197,7 +197,7 @@ def disc(radius: float, sides: int) -> list[tuple[float, float]]:
 class TriadDraw(NamedTuple):
     order: tuple[int, ...]  # axis indices, back to front: the farthest first, so nearer axes draw over farther ones
     behind: int  # the first `behind` of `order` point away from the viewer: they are drawn under the origin ball
-    fades: tuple[float, ...]  # per axis index: the share of the background its colour is mixed with
+    fades: tuple[float, ...]  # per axis index: the share of the background its color is mixed with
 
 
 def triad_draw(depths: Sequence[float], fade_max: float) -> TriadDraw:
@@ -242,25 +242,59 @@ def lerp(a: Vec3, b: Vec3, t: float) -> Vec3:
     return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t)
 
 
+def _round_half_up(x: float) -> int:
+    """The piece counts' rounding, the same as the viewer's (web/src/geom/dashes.ts): a tie goes up."""
+    return math.floor(x + 0.5)
+
+
 def dash_segments(a: Vec3, b: Vec3, dash: float, gap: float) -> list[tuple[Vec3, Vec3]]:
     """A whole number of dashes from a to b, starting and ending with a dash; dash and gap are stretched
     together so they fit exactly. (start, end) per dash."""
     span = length(sub(b, a))
     if span <= _EPS:
         return []
-    count = max(1, round((span + gap) / (dash + gap)))
+    count = max(1, _round_half_up((span + gap) / (dash + gap)))
     stretch = span / (count * dash + (count - 1) * gap)
     on, period = dash * stretch / span, (dash + gap) * stretch / span  # as fractions of a -> b
     return [(lerp(a, b, i * period), lerp(a, b, i * period + on)) for i in range(count)]
 
 
-def dot_centres(a: Vec3, b: Vec3, spacing: float) -> list[Vec3]:
+def dot_centers(a: Vec3, b: Vec3, spacing: float) -> list[Vec3]:
     """Evenly spaced points strictly between a and b (none at the atoms themselves)."""
     span = length(sub(b, a))
     if span <= _EPS:
         return []
-    count = max(1, round(span / spacing))
+    count = max(1, _round_half_up(span / spacing))
     return [lerp(a, b, (i + 0.5) / count) for i in range(count)]
+
+
+def midpoint(a: Vec3, b: Vec3) -> Vec3:
+    return lerp(a, b, 0.5)
+
+
+def dash_halves(a: Vec3, b: Vec3, dash: float, gap: float) -> list[tuple[Vec3, Vec3, int]]:
+    """dash_segments, each dash that crosses the midpoint of a -> b cut there: (start, end, half), half 0 on the side
+    of a and half 1 on the side of b. A bond colored by its atoms draws each half in its own color."""
+    along = sub(b, a)
+    reach = dot(along, along)
+    mid = midpoint(a, b)
+    halves: list[tuple[Vec3, Vec3, int]] = []
+    for start, end in dash_segments(a, b, dash, gap):
+        start_share, end_share = dot(sub(start, a), along) / reach, dot(sub(end, a), along) / reach
+        if end_share <= 0.5:
+            halves.append((start, end, 0))
+        elif start_share >= 0.5:
+            halves.append((start, end, 1))
+        else:
+            halves += [(start, mid, 0), (mid, end, 1)]
+    return halves
+
+
+def dot_halves(a: Vec3, b: Vec3, spacing: float) -> list[tuple[Vec3, int]]:
+    """dot_centers with the half each is in: 0 on the side of a, 1 on the side of b (one at the midpoint is in b's)."""
+    centers = dot_centers(a, b, spacing)
+    count = len(centers)
+    return [(center, 0 if (i + 0.5) / count < 0.5 else 1) for i, center in enumerate(centers)]
 
 
 def arrow_span(atom: Vec3, vector: Vec3, anchor: str) -> tuple[Vec3, Vec3]:
@@ -301,7 +335,7 @@ def arrow_parts(a: Vec3, b: Vec3, radius: float, head_length_ratio: float) -> Ar
 
 
 def bounds(points: Iterable[Vec3]) -> tuple[Vec3, float]:
-    """Centre of the bounding box and its diagonal (at least 1.0): the structure fits the frame from any view.
+    """Center of the bounding box and its diagonal (at least 1.0): the structure fits the frame from any view.
     No points: the origin and 1.0."""
     pts = list(points)
     if not pts:

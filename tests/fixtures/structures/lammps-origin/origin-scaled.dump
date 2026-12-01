@@ -1,4 +1,3 @@
-# Synthetic: a triclinic box with origin (1, -2, 0.5), scaled xs columns (positions are fractions of the cell).
 ITEM: TIMESTEP
 0
 ITEM: NUMBER OF ATOMS

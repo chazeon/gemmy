@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { LOOK } from "../config";
 import { loaded } from "../state";
-import { centreOnFrom, snapViewFrom, viewFrom } from "../camera/view";
+import { centerOnFrom, snapViewFrom, viewFrom } from "../camera/view";
 
 // The unit direction, from the structure towards the camera, at an azimuth and an elevation in degrees.
 function viewDirection(azimuthDeg: number, elevationDeg: number): THREE.Vector3 {
@@ -38,7 +38,7 @@ export function lookAlong(view: keyof typeof LOOKS): void {
 }
 
 // Looks along a cell axis at an object (the selection card's a, b and c): the turn and the framing in one glide.
-export function lookAlongAt(axis: "a" | "b" | "c", centre: THREE.Vector3, size: number): void {
+export function lookAlongAt(axis: "a" | "b" | "c", center: THREE.Vector3, size: number): void {
   const { dir, up } = LOOKS[axis]();
-  centreOnFrom(centre, size, dir, up);
+  centerOnFrom(center, size, dir, up);
 }

@@ -8,6 +8,8 @@ export const lerp = (a: Vec, b: Vec, t: number): number[] => a.map((x, i) => x +
 export const span = (a: Vec, b: Vec): number => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
 // The dot product: |a||b| cos(angle), so zero when the two are perpendicular.
 export const vdot = (a: Vec, b: Vec): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+// The length of a vector: the square root of its dot product with itself.
+export const vlength = (a: Vec): number => Math.sqrt(vdot(a, a));
 // a minus b, component by component.
 export const vsub = (a: Vec, b: Vec): number[] => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 // a plus b, component by component.

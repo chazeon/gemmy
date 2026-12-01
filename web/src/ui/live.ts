@@ -35,16 +35,16 @@ export function startLive(page: PageNames): void {
     renderView.value = r.enabled ? sendRenderView : null; // the menu's item shows when Blender is set up
     setStanding(
       "error",
-      [status.error, r.error ? `Blender error: ${r.error}` : ""].filter(Boolean).join(" ") || null,
-      "error",
+      status.error ? { title: "The scene did not compile", detail: status.error, kind: "error" } : null,
     );
+    setStanding("blender", r.error ? { title: "Blender failed", detail: r.error, kind: "error" } : null);
     // The progress is a standing message of its own, so a timed note (an Undo, say) is not replaced by it. It is cleared
     // by name when the render finishes or fails.
-    if (r.state === "rendering") setStanding("render", `Rendering ${r.output}…`);
+    if (r.state === "rendering") setStanding("render", { title: `Rendering ${r.output}…` });
     else {
       setStanding("render", null);
       if (r.time && r.time !== renderedAt && renderedAt !== undefined)
-        note(`${r.output} updated`, { ms: LIVE_TOAST_MS });
+        note({ title: `${r.output} updated`, ms: LIVE_TOAST_MS });
     }
     renderedAt = r.time;
   };
@@ -54,7 +54,9 @@ export function startLive(page: PageNames): void {
   events.addEventListener("status", (e) => {
     const status: ServeStatus = JSON.parse(e.data);
     showStatus(status);
-    reloadLive(status.version).catch((error) => setStanding("error", String(error), "error"));
+    reloadLive(status.version).catch((error) =>
+      setStanding("error", { title: "The live scene could not be reloaded", detail: String(error), kind: "error" }),
+    );
   });
 }
 
@@ -63,7 +65,9 @@ function followNote(page: PageNames): void {
   onTabChange((source) => {
     setStanding(
       "follow",
-      source.kind === "live" ? null : `Showing ${nameOf(source)} — choose ${page.name} to follow the server again`,
+      source.kind === "live"
+        ? null
+        : { title: `Showing ${nameOf(source)}`, detail: `Choose ${page.name} to follow the server again.` },
     );
   });
 }
@@ -78,9 +82,9 @@ async function sendRenderView(): Promise<void> {
       body: settingsJson(currentView()),
     });
     const reply = (await response.json()) as { error?: string };
-    if (response.ok) note("Render queued with this view", { ms: LIVE_TOAST_MS });
-    else note(`Could not use this view: ${reply.error}`, { ms: STAY, kind: "error" });
+    if (response.ok) note({ title: "Render queued with this view", ms: LIVE_TOAST_MS });
+    else note({ title: "Could not use this view", detail: reply.error, ms: STAY, kind: "error" });
   } catch (error) {
-    note(`Could not use this view: ${error}`, { ms: STAY, kind: "error" });
+    note({ title: "Could not use this view", detail: String(error), ms: STAY, kind: "error" });
   }
 }

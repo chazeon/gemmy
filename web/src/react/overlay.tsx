@@ -12,6 +12,7 @@ import { Inspector } from "./inspector/inspector";
 import { InspectorToggle } from "./inspector-toggle";
 import { Home } from "./home";
 import { LensRow } from "./lens-row";
+import { PlayerBar } from "./player-bar";
 import { SelectionCard } from "./selection-card";
 import { TopBar } from "./top-bar";
 import { useSignal } from "./use-signal";
@@ -29,6 +30,7 @@ function Overlay() {
         <TopBar />
         <ExportArea />
         <LensRow />
+        <PlayerBar />
         <Inspector />
         <InspectorToggle />
         <SelectionCard />

@@ -2,6 +2,7 @@
 // CORS: the browser then gives no status, only a failed fetch, and the message says so.
 import type { Scene } from "../types";
 import { type GistFile, pickGistFile } from "./gist";
+import { chunksOf } from "../bytes/source";
 import { SceneError, readCapped, sceneFromBytes } from "./read";
 import { type PageFile, resolveWebUrl } from "./source";
 
@@ -35,7 +36,7 @@ export async function fetchPageFile(file: PageFile): Promise<File> {
 export async function fetchScene(url: string): Promise<Scene> {
   const response = await get(url);
   if (!response.body) throw new SceneError(`${url} sent no data.`);
-  return sceneFromBytes(await readCapped(response.body, `The scene at ${url}`));
+  return sceneFromBytes(await readCapped(chunksOf(response.body), `The scene at ${url}`));
 }
 
 // The version gemmy serve holds now (its status), read before its scene so the scene is at least that version.

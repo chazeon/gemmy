@@ -13,8 +13,9 @@ export function setBondVisible(config: SceneConfig, index: number, visible: bool
   return editRule(config, "bonds", index, { visible });
 }
 
-export function setBondColor(config: SceneConfig, index: number, color: Color): SceneConfig {
-  return editRule(config, "bonds", index, { color: [...color] });
+// The rule's own color; null removes it, so the rule follows the scheme again.
+export function setBondColor(config: SceneConfig, index: number, color: Color | null): SceneConfig {
+  return editRule(config, "bonds", index, { color: color === null ? null : [...color] });
 }
 
 export function setBondRadius(config: SceneConfig, index: number, radius: number): SceneConfig {
@@ -26,8 +27,16 @@ export function setBondStyle(config: SceneConfig, index: number, style: BondRule
   return editRule(config, "bonds", index, { style });
 }
 
-export function addBondRule(config: SceneConfig, a: string, b: string, min: number, max: number): SceneConfig {
-  return addRule(config, "bonds", { a, b, min, max });
+// A new bond rule: its names are labels, or elements (match "elements": every label pair of those elements).
+export function addBondRule(
+  config: SceneConfig,
+  a: string,
+  b: string,
+  min: number,
+  max: number,
+  match: BondRule["match"],
+): SceneConfig {
+  return addRule(config, "bonds", { a, b, match, min, max });
 }
 
 export function removeBondRule(config: SceneConfig, index: number): SceneConfig {
@@ -73,5 +82,12 @@ function rowPair(row: Row): string {
 
 // A detected rule as the config file writes it (min and max; the schema fills the rest).
 function fileRow(rule: BondRule): Row {
-  return { a: rule.a, b: rule.b, min: rule.min_distance, max: rule.max_distance, complete: rule.complete };
+  return {
+    a: rule.a,
+    b: rule.b,
+    match: rule.match,
+    min: rule.min_distance,
+    max: rule.max_distance,
+    complete: rule.complete,
+  };
 }

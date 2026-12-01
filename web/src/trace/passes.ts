@@ -16,8 +16,8 @@ import { roleOf } from "./objects";
 
 const DEPTH_SCALE = 16777215; // 2^24 - 1: the depth is packed into the three bytes of a pixel
 
-// The id pass: a flat colour per object, no lighting, no tone mapping, no antialiasing. The id is split into bytes, low
-// byte first, and written as exact 0..255 values (the render target is 8-bit and colour management is off for it).
+// The id pass: a flat color per object, no lighting, no tone mapping, no antialiasing. The id is split into bytes, low
+// byte first, and written as exact 0..255 values (the render target is 8-bit and color management is off for it).
 const ID_VERTEX = `
     attribute float objectId;
     flat varying float vObject;
@@ -102,7 +102,7 @@ export function passMaterial(pass: Pass, faces: boolean): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms: uniforms(), ...polygonOffsetOf(faces) });
 }
 
-// The camera the passes draw with, and the offset of the objects (the structure sits at the centre offset, the triad at
+// The camera the passes draw with, and the offset of the objects (the structure sits at the center offset, the triad at
 // the origin).
 export interface PassView {
   camera: THREE.PerspectiveCamera | THREE.OrthographicCamera;

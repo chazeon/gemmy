@@ -3,8 +3,8 @@
 Each edit runs in the node bridge (tests/ts_bundle.py, editConfig) on a config dict. The tests check what each edit
 changes (the paths that differ, and nothing else), the errors with their key paths, that the input config is not
 changed, that the edited config's file form validates in Python, and that Python compiles an edited config to the scene
-TypeScript compiles. The compile parity uses the rocksalt fixture, with the Mg-O window widened, O recoloured and a
-2x2x1 supercell.
+TypeScript compiles. The compile parity uses the rocksalt fixture, with the Mg-O window widened, O recolored and a
+window of two cells along a and b.
 """
 
 from __future__ import annotations
@@ -33,9 +33,9 @@ pytestmark = [
 ]
 
 # The default bond rule, element style and polyhedron rule the schema fills in (config.ts), so the tests can name them.
-DEFAULT_BOND = {"radius": 0.08, "color": [0.7, 0.7, 0.7, 1.0], "material": "bond", "visible": True}
-DEFAULT_BOND_FIELDS = {"style": "solid", "complete": "ends"}
-DEFAULT_ELEMENT = {"visible": True, "representation": "sphere", "radius": 0.35, "color": [0.8, 0.8, 0.8, 1.0]}
+DEFAULT_BOND = {"radius": 0.08, "color": None, "material": "bond", "visible": True}  # no color: it follows the scheme
+DEFAULT_BOND_FIELDS = {"style": "solid", "complete": "ends", "match": "labels"}
+UNSET_ELEMENT = {"visible": None, "representation": None, "radius": None, "color": None, "material": None}
 
 
 def rocksalt_raw() -> dict[str, Any]:
@@ -82,7 +82,7 @@ def parsed(raw: dict[str, Any]) -> dict[str, Any]:
 
 def changed_paths(before: Any, after: Any, prefix: str = "") -> list[str]:
     """The key paths at which two parsed configs differ. A key present on one side only is a change at that key. A list
-    of rules is compared rule by rule (its index is in the path); any other list, such as a colour, is one value."""
+    of rules is compared rule by rule (its index is in the path); any other list, such as a color, is one value."""
     if isinstance(before, dict) and isinstance(after, dict):
         return [path for key in sorted(set(before) | set(after)) for path in _key_changes(before, after, prefix, key)]
     if isinstance(before, list) and isinstance(after, list) and len(before) == len(after) and _rules(before, after):
@@ -134,26 +134,13 @@ def test_element_visibility_changes_only_that_flag() -> None:
     assert changed_paths(before, result["config"]) == ["elements.O.visible"]
 
 
-def test_element_colour_on_a_new_key_starts_from_the_default_entry() -> None:
-    """styleFor falls back to "default" for a key with no entry, so the new entry copies that and changes only the
-    colour."""
+def test_element_color_on_a_new_key_sets_only_the_color() -> None:
+    """A new entry holds only the field set: the rest stays with the element's style and the "default" entry."""
     raw = rocksalt_raw()
     before = parsed(raw)
     result = edited(raw, ("setElementColor", "Na", [0.1, 0.2, 0.3, 1.0]))
     assert changed_paths(before, result["config"]) == ["elements.Na"]
-    assert result["config"]["elements"]["Na"] == {
-        **before["elements"]["default"],
-        "color": [0.1, 0.2, 0.3, 1.0],
-    }
-
-
-def test_element_colour_on_a_new_key_without_a_default_uses_the_schema_defaults() -> None:
-    result = edited({"elements": {"O": {"radius": 0.28}}}, ("setElementColor", "Na", [1.0, 0.0, 0.0, 1.0]))
-    assert result["config"]["elements"]["Na"] == {
-        **DEFAULT_ELEMENT,
-        "color": [1.0, 0.0, 0.0, 1.0],
-        "material": "matte",
-    }
+    assert result["config"]["elements"]["Na"] == {**UNSET_ELEMENT, "color": [0.1, 0.2, 0.3, 1.0]}
 
 
 def test_element_radius_changes_only_that_radius() -> None:
@@ -164,6 +151,54 @@ def test_element_radius_changes_only_that_radius() -> None:
 
 def test_negative_element_radius_is_refused_at_its_key() -> None:
     assert refused(rocksalt_raw(), ("setElementRadius", "Mg", -0.1)).startswith("elements.Mg.radius:")
+
+
+# ---- labels ---------------------------------------------------------------------------------------------------------
+
+
+def test_label_element_writes_only_labels_elements_when_the_style_stays() -> None:
+    before = parsed(rocksalt_raw())
+    result = edited(rocksalt_raw(), ("setLabelElement", "O", "s"))
+    assert changed_paths(before, result["config"]) == ["labels.elements.O"]
+    assert result["config"]["labels"]["elements"] == {"O": "S"}
+    assert result["data"]["labels"]["elements"] == {"O": "S"}
+    assert python_config(result["data"])["labels"]["elements"] == {"O": "S"}
+
+
+def test_label_element_writes_only_the_labels_element_and_the_style_follows_the_scheme() -> None:
+    before = parsed(rocksalt_raw())
+    result = edited(rocksalt_raw(), ("setLabelElement", "O", "S"))
+    assert changed_paths(before, result["config"]) == ["labels.elements.O"]
+
+
+def test_element_style_edits_set_only_their_field_in_element_styles() -> None:
+    before = parsed(rocksalt_raw())
+    result = edited(
+        rocksalt_raw(), ("setElementStyleRadius", "H", 0.25), ("setElementStyleColor", "H", [1.0, 0.0, 0.0, 1.0])
+    )
+    assert changed_paths(before, result["config"]) == ["element_styles.H"]
+    assert result["data"]["element_styles"] == {"H": {"radius": 0.25, "color": [1.0, 0.0, 0.0, 1.0]}}
+    assert python_config(result["data"])["element_styles"]["H"]["radius"] == 0.25
+    assert refused(rocksalt_raw(), ("setElementStyleRadius", "H", -1)).startswith("element_styles.H.radius:")
+
+
+def test_labels_visible_writes_every_label_and_clear_label_field_gives_a_field_back() -> None:
+    hidden = edited(rocksalt_raw(), ("setLabelsVisible", ["HW1", "HW2"], False))
+    assert hidden["data"]["elements"]["HW1"] == {"visible": False}
+    assert hidden["data"]["elements"]["HW2"] == {"visible": False}
+    cleared = edited(
+        rocksalt_raw(),
+        ("setElementColor", "HW1", [1.0, 0.0, 0.0, 1.0]),
+        ("setElementRadius", "HW1", 0.5),
+        ("clearLabelField", "HW1", "color"),
+    )
+    assert cleared["data"]["elements"]["HW1"] == {"radius": 0.5}
+    gone = edited(rocksalt_raw(), ("setElementRadius", "HW1", 0.5), ("clearLabelField", "HW1", "radius"))
+    assert "HW1" not in gone["data"]["elements"]
+
+
+def test_label_element_that_is_no_symbol_is_refused_at_its_key() -> None:
+    assert refused(rocksalt_raw(), ("setLabelElement", "O", "Qq")).startswith("labels.elements.O:")
 
 
 # ---- bonds ----------------------------------------------------------------------------------------------------------
@@ -256,7 +291,7 @@ def test_empty_polyhedron_ligands_are_refused_at_ligands() -> None:
     assert refused(rocksalt_raw(), ("setPolyhedronLigands", 0, [])).startswith("polyhedra.0.ligands:")
 
 
-def test_polyhedron_window_visibility_and_colour_change_only_their_fields() -> None:
+def test_polyhedron_window_visibility_and_color_change_only_their_fields() -> None:
     before = parsed(rocksalt_raw())
     cases = [
         (("setPolyhedronWindow", 0, 1.5, 2.6), ["polyhedra.0.max_distance", "polyhedra.0.min_distance"]),
@@ -267,7 +302,7 @@ def test_polyhedron_window_visibility_and_colour_change_only_their_fields() -> N
         assert changed_paths(before, edited(rocksalt_raw(), step)["config"]) == paths
 
 
-def test_added_polyhedron_rule_takes_the_schema_defaults_and_image_centres() -> None:
+def test_added_polyhedron_rule_takes_the_schema_defaults_and_image_centers() -> None:
     result = edited(rocksalt_raw(), ("addPolyhedronRule", "O", ["Mg"], 1.8, 2.4))
     assert result["config"]["polyhedra"][1] == {
         "center": "O",
@@ -277,15 +312,16 @@ def test_added_polyhedron_rule_takes_the_schema_defaults_and_image_centres() -> 
         "min_coordination": 4,
         "max_coordination": None,
         "visible": True,
-        "color": [0.2, 0.6, 1.0, 1],
+        "color": None,  # it follows its center label
         "material": "polyhedron",
         "name": None,
         "topology_mode": "topology_locked",
         "image_centers": True,
+        "match": "labels",
     }
 
 
-def test_polyhedron_centre_changes_only_the_centre() -> None:
+def test_polyhedron_center_changes_only_the_center() -> None:
     before = parsed(rocksalt_raw())
     result = edited(rocksalt_raw(), ("setPolyhedronCenter", 0, "O"))
     assert changed_paths(before, result["config"]) == ["polyhedra.0.center"]
@@ -371,40 +407,34 @@ def test_a_benzene_ring_changed_to_a_molecule_validates() -> None:
     assert python_config(changed["data"])["clusters"][index]["kind"] == "molecule"
 
 
-def test_supercell_changes_only_the_supercell() -> None:
-    before = parsed(rocksalt_raw())
-    result = edited(rocksalt_raw(), ("setSupercell", [2, 2, 1]))
-    assert changed_paths(before, result["config"]) == ["cell.supercell"]
-
-
 def test_box_axis_is_set_and_then_given_back_to_the_whole_cell() -> None:
     before = parsed(rocksalt_raw())
-    boxed = edited(rocksalt_raw(), ("setBox", "z", [0.2, 0.8]))
-    assert changed_paths(before, boxed["config"]) == ["cell.box.z"]
-    assert boxed["config"]["cell"]["box"]["z"] == [0.2, 0.8]
-    restored = edited(rocksalt_raw(), ("setBox", "z", [0.2, 0.8]), ("setBox", "z", None))
+    boxed = edited(rocksalt_raw(), ("setBox", "c", [0.2, 0.8]))
+    assert changed_paths(before, boxed["config"]) == ["cell.box.c"]
+    assert boxed["config"]["cell"]["box"]["c"] == [0.2, 0.8]
+    restored = edited(rocksalt_raw(), ("setBox", "c", [0.2, 0.8]), ("setBox", "c", None))
     assert changed_paths(before, restored["config"]) == []
 
 
 def test_box_with_low_above_high_is_refused_at_the_box() -> None:
-    assert "box ranges must be [low, high] with low <= high." in refused(rocksalt_raw(), ("setBox", "x", [0.8, 0.2]))
+    assert "box ranges must be [low, high] with low <= high." in refused(rocksalt_raw(), ("setBox", "a", [0.8, 0.2]))
 
 
 def test_box_ends_set_the_three_axes_in_one_edit() -> None:
     result = edited(rocksalt_raw(), ("setBoxEnds", {"from": [0.1, 0.2, 0.3], "to": [0.9, 0.8, 0.7]}))
-    assert result["config"]["cell"]["box"] == {"x": [0.1, 0.9], "y": [0.2, 0.8], "z": [0.3, 0.7]}
+    assert result["config"]["cell"]["box"] == {"a": [0.1, 0.9], "b": [0.2, 0.8], "c": [0.3, 0.7]}
 
 
 def test_box_ends_leave_out_an_axis_that_spans_the_whole_cell() -> None:
     result = edited(rocksalt_raw(), ("setBoxEnds", {"from": [0.0, 0.2, 0.0], "to": [1.0, 0.8, 1.0]}))
-    assert result["config"]["cell"]["box"] == {"y": [0.2, 0.8]}
-    assert changed_paths(parsed(rocksalt_raw()), result["config"]) == ["cell.box.y"]
+    assert result["config"]["cell"]["box"] == {"b": [0.2, 0.8]}
+    assert changed_paths(parsed(rocksalt_raw()), result["config"]) == ["cell.box.b"]
 
 
 def test_box_ends_replace_a_box_set_before() -> None:
     result = edited(
         rocksalt_raw(),
-        ("setBox", "z", [0.2, 0.8]),
+        ("setBox", "c", [0.2, 0.8]),
         ("setBoxEnds", {"from": [0.0, 0.0, 0.0], "to": [1.0, 1.0, 1.0]}),
     )
     assert result["config"]["cell"]["box"] == {}
@@ -417,8 +447,37 @@ def test_box_ends_with_low_above_high_on_one_axis_are_refused_at_the_box() -> No
 
 def test_periodic_flag_changes_only_its_axis() -> None:
     before = parsed(rocksalt_raw())
-    result = edited(rocksalt_raw(), ("setPeriodic", "z", False))
+    result = edited(rocksalt_raw(), ("setPeriodic", "c", False, [True, True, True]))
     assert changed_paths(before, result["config"]) == ["cell.periodic"]
+
+
+# ---- motion ---------------------------------------------------------------------------------------------------------
+
+
+def test_hysteresis_changes_only_that_field() -> None:
+    before = parsed(rocksalt_raw())
+    result = edited(rocksalt_raw(), ("setHysteresis", 0.2))
+    assert changed_paths(before, result["config"]) == ["motion.hysteresis"]
+    assert result["config"]["motion"] == {"hysteresis": 0.2, "debounce": 3}
+
+
+def test_debounce_changes_only_that_field() -> None:
+    before = parsed(rocksalt_raw())
+    result = edited(rocksalt_raw(), ("setDebounce", 0))
+    assert changed_paths(before, result["config"]) == ["motion.debounce"]
+    assert result["config"]["motion"] == {"hysteresis": 0.05, "debounce": 0}
+
+
+def test_hysteresis_above_one_is_refused_at_its_key() -> None:
+    assert refused(rocksalt_raw(), ("setHysteresis", 1.5)).startswith("motion.hysteresis:")
+
+
+def test_negative_debounce_is_refused_at_its_key() -> None:
+    assert refused(rocksalt_raw(), ("setDebounce", -1)).startswith("motion.debounce:")
+
+
+def test_fractional_debounce_is_refused_at_its_key() -> None:
+    assert refused(rocksalt_raw(), ("setDebounce", 2.5)).startswith("motion.debounce:")
 
 
 # ---- the input, and the file form ----------------------------------------------------------------------------------
@@ -430,7 +489,7 @@ def test_a_chain_of_edits_leaves_the_input_config_unchanged() -> None:
         ("setElementVisible", "O", False),
         ("setBondWindow", 0, 1.5, 2.8),
         ("addPolyhedronRule", "O", ["Mg"], 1.8, 2.4),
-        ("setBox", "x", [0.1, 0.9]),
+        ("setBox", "a", [0.1, 0.9]),
         ("removeClusterRule", 0),
     )
     before = copy.deepcopy(raw)
@@ -443,7 +502,7 @@ CHAINS = {
     "bonds": (("setBondWindow", 0, 1.5, 2.8), ("addBondRule", "O", "O", 2.5, 3.0), ("removeBondRule", 0)),
     "polyhedra": (("setPolyhedronLigands", 0, ["Mg", "O"]), ("addPolyhedronRule", "O", ["Mg"], 1.8, 2.4)),
     "clusters": (("addClusterRule", "ring", ["Mg"], 1.3, 1.5), ("setClusterColor", 1, [0.0, 0.0, 1.0, 0.5])),
-    "cell": (("setSupercell", [2, 2, 1]), ("setBox", "y", [0.0, 0.5]), ("setPeriodic", "z", False)),
+    "cell": (("setBox", "a", [0.0, 2.0]), ("setBox", "b", [0.0, 0.5]), ("setPeriodic", "c", False, [True, True, True])),
 }
 
 
@@ -462,7 +521,7 @@ def test_the_rocksalt_config_itself_reads_the_same_in_both() -> None:
 PARITY_STEPS = (
     ("setBondWindow", 0, 1.5, 2.8),
     ("setElementColor", "O", [0.1, 0.2, 0.9, 1.0]),
-    ("setSupercell", [2, 2, 1]),
+    ("setBoxEnds", {"from": [0.0, 0.0, 0.0], "to": [2.0, 2.0, 1.0]}),
 )
 
 
@@ -508,7 +567,7 @@ def _python_compile(poscar: str, disp: str, data_text: str) -> tuple[dict[str, A
     return normalize(scene_to_dict(scene)), messages
 
 
-# ---- polyhedra that replace their bonds, and image centres (stishovite opened alone) ---------------------------
+# ---- polyhedra that replace their bonds, and image centers (stishovite opened alone) ---------------------------
 
 STISHOVITE = ROOT / "examples" / "stishovite" / "POSCAR"
 SI_O_WINDOW = (1.6, 2.0)  # the window of examples/stishovite/config.toml
@@ -525,7 +584,7 @@ def _unwrap(result: dict[str, Any]) -> dict[str, Any]:
     return result["ok"]
 
 
-def test_a_polyhedron_on_stishovite_alone_has_image_centres_and_hides_the_si_o_bond() -> None:
+def test_a_polyhedron_on_stishovite_alone_has_image_centers_and_hides_the_si_o_bond() -> None:
     raw = stishovite_alone()
     before = parsed(raw)
     result = edited(raw, ("addPolyhedronReplacingBonds", "Si", ["O"], *SI_O_WINDOW))
@@ -550,9 +609,9 @@ def test_a_bond_to_a_non_ligand_stays_visible() -> None:
     assert [rule["visible"] for rule in result["config"]["bonds"]] == [False, True]
 
 
-def test_the_image_centres_switch_changes_only_its_field() -> None:
+def test_the_image_centers_switch_changes_only_its_field() -> None:
     before = parsed(rocksalt_raw())
-    result = edited(rocksalt_raw(), ("setPolyhedronImageCentres", 0, True))
+    result = edited(rocksalt_raw(), ("setPolyhedronImageCenters", 0, True))
     assert changed_paths(before, result["config"]) == ["polyhedra.0.image_centers"]
 
 
@@ -694,7 +753,7 @@ def test_re_detect_at_a_higher_tolerance_adds_the_wider_rule() -> None:
     assert si_o["max_distance"] == pytest.approx(wider[0]["max_distance"])
 
 
-# ---- automatic polyhedra: re-detect and clear (one owned polyhedron per centre element) ----------------------------
+# ---- automatic polyhedra: re-detect and clear (one owned polyhedron per center element) ----------------------------
 
 
 def _detected_polyhedra(path: Path) -> list[dict[str, Any]]:
@@ -702,14 +761,14 @@ def _detected_polyhedra(path: Path) -> list[dict[str, Any]]:
     return _unwrap(result)
 
 
-def _owned_centres(config: dict[str, Any]) -> list[str]:
-    """The centre elements of a config's polyhedra, as the page keeps them (one automatic polyhedron per centre)."""
+def _owned_centers(config: dict[str, Any]) -> list[str]:
+    """The center elements of a config's polyhedra, as the page keeps them (one automatic polyhedron per center)."""
     return [rule["center"] for rule in parsed(config)["polyhedra"]]
 
 
 def test_re_detect_polyhedra_twice_gives_equal_configs() -> None:
     raw = _default_data(STISHOVITE)
-    owned = _owned_centres(raw)
+    owned = _owned_centers(raw)
     detected = _detected_polyhedra(STISHOVITE)
     emitted = [rule["center"] for rule in detected]  # stishovite's Si draws its polyhedron
     first = edited(raw, ("replaceAutomaticPolyhedra", owned, detected, emitted))["data"]
@@ -718,9 +777,9 @@ def test_re_detect_polyhedra_twice_gives_equal_configs() -> None:
 
 
 def test_a_user_polyhedron_survives_re_detect_and_clear_automatic() -> None:
-    """A user's polyhedron on O (not a detected centre) is not touched by either action; the automatic Si one is."""
+    """A user's polyhedron on O (not a detected center) is not touched by either action; the automatic Si one is."""
     raw = _default_data(STISHOVITE)
-    owned = _owned_centres(raw)
+    owned = _owned_centers(raw)
     with_user = edited(raw, ("addPolyhedronRule", "O", ["Si"], 1.5, 2.2))["data"]
     detected = _detected_polyhedra(STISHOVITE)
     redetected = edited(
@@ -730,8 +789,8 @@ def test_a_user_polyhedron_survives_re_detect_and_clear_automatic() -> None:
     for result in (redetected, cleared):
         user_rows = [rule for rule in parsed(result["data"])["polyhedra"] if rule["center"] == "O"]
         assert [rule["ligands"] for rule in user_rows] == [["Si"]]
-    assert sorted(_owned_centres(redetected["data"])) == ["O", "Si"]
-    assert _owned_centres(cleared["data"]) == ["O"]
+    assert sorted(_owned_centers(redetected["data"])) == ["O", "Si"]
+    assert _owned_centers(cleared["data"]) == ["O"]
 
 
 def test_clear_removes_only_the_owned_pairs() -> None:
@@ -768,7 +827,7 @@ def test_re_detect_polyhedra_hides_si_o_again() -> None:
     detected = _detected_polyhedra(STISHOVITE)
     result = edited(cleared, ("replaceAutomaticPolyhedra", [], detected, [rule["center"] for rule in detected]))
     assert _si_o_rule(result["config"])["visible"] is False
-    assert _owned_centres(result["data"]) == ["Si"]
+    assert _owned_centers(result["data"]) == ["Si"]
 
 
 def test_re_detect_bonds_keeps_si_o_hidden() -> None:

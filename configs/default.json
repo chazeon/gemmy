@@ -2,14 +2,12 @@
   "materials": {
     "matte": {
       "type": "principled",
-      "base_color": [0.8, 0.8, 0.8, 1.0],
       "roughness": 0.62,
       "metallic": 0.0,
       "alpha": 1.0
     },
     "bond": {
       "type": "principled",
-      "base_color": [0.65, 0.65, 0.65, 1.0],
       "roughness": 0.4,
       "metallic": 0.0,
       "alpha": 1.0
@@ -23,8 +21,6 @@
     }
   },
   "cells": {
-    "supercell": [1, 1, 1],
-    "periodic": [true, true, true],
     "limits": {
       "x": [-1000, 2000],
       "y": [-1000, 2000],

@@ -2,7 +2,9 @@
 import type { SelectConfig, PolyhedronRule } from "./config";
 import { type NeighborGraph, siteAt } from "./bonds";
 import { findPolyhedra } from "./polyhedra";
-import { type Cell, type PointKey, type Shift, type Site, nameMatches, pointKey, translate } from "./sites";
+import { type Cell, type PointKey, type Shift, type Site, nameMatches, pointKey, translate, wrapSites } from "./sites";
+
+type Periodic = readonly [boolean, boolean, boolean];
 
 // The select block refers to an atom that does not exist.
 export class SelectionError extends Error {
@@ -42,30 +44,30 @@ export function parseSiteRef(ref: number | string): [number, Shift | null] {
   }
 }
 
-// The atom `ref` names. It is the atom as placed in the cell (wrapped, not a boundary copy); a shift in `ref` moves
-// it by whole lattice vectors from there.
-export function resolveCentre(ref: number | string, shown: Site[], byIndex: Map<number, Site>, cell: Cell): Site {
+// The atom `ref` names. It is the atom wrapped into the cell, wherever the window or whole_molecules places its copies;
+// a shift in `ref` moves it by whole lattice vectors from there.
+export function resolveCenter(ref: number | string, byIndex: Map<number, Site>, cell: Cell, periodic: Periodic): Site {
   const [index, shift] = parseSiteRef(ref);
   if (!byIndex.has(index)) {
     throw new SelectionError(`atom ${index} does not exist; the structure has ${byIndex.size} atoms`);
   }
-  const centre = shown.find((site) => site.index === index && !site.copy) ?? siteAt(byIndex, index);
-  return shift === null ? centre : translate(centre, shift, cell);
+  const [center] = wrapSites([siteAt(byIndex, index)], cell, periodic);
+  return shift === null ? center : translate(center, shift, cell);
 }
 
-// The centre `ref` names (see resolveCentre) and its polyhedron ligands.
+// The center `ref` names (see resolveCenter) and its polyhedron ligands.
 export function polyhedronShell(
   ref: number | string,
-  shown: Site[],
   byIndex: Map<number, Site>,
   graph: NeighborGraph,
   rules: PolyhedronRule[],
   cell: Cell,
+  periodic: Periodic,
 ): [Site, Site[]] {
-  const centre = resolveCentre(ref, shown, byIndex, cell);
+  const center = resolveCenter(ref, byIndex, cell, periodic);
   const ligands: Site[] = [];
   const seen = new Set<PointKey>();
-  for (const spec of findPolyhedra([centre], byIndex, graph, rules, cell)) {
+  for (const spec of findPolyhedra([center], byIndex, graph, rules, cell)) {
     for (const site of spec.ligands) {
       if (!seen.has(pointKey(site))) {
         seen.add(pointKey(site));
@@ -73,11 +75,11 @@ export function polyhedronShell(
       }
     }
   }
-  return [centre, ligands];
+  return [center, ligands];
 }
 
 // Keep the sites matching `labels` or `indices` (all box copies), plus the exact shell of `shell_of`. A shell is the
-// centre and the ligand images of its polyhedra, so only that one polyhedron's atoms are added. An empty selection
+// center and the ligand images of its polyhedra, so only that one polyhedron's atoms are added. An empty selection
 // returns `shown` unchanged.
 export function applySelection(
   shown: Site[],
@@ -86,6 +88,7 @@ export function applySelection(
   graph: NeighborGraph,
   rules: PolyhedronRule[],
   cell: Cell,
+  periodic: Periodic,
 ): Site[] {
   const hasShell = select.shell_of !== null && select.shell_of !== undefined;
   if (select.labels.length === 0 && select.indices.length === 0 && !hasShell) return shown;
@@ -99,9 +102,16 @@ export function applySelection(
     (site) => wanted.has(site.index) || select.labels.some((label) => nameMatches(label, site)),
   );
   if (hasShell) {
-    const [centre, ligands] = polyhedronShell(select.shell_of as number | string, shown, byIndex, graph, rules, cell);
+    const [center, ligands] = polyhedronShell(
+      select.shell_of as number | string,
+      byIndex,
+      graph,
+      rules,
+      cell,
+      periodic,
+    );
     const have = new Set(kept.map(pointKey));
-    for (const site of [centre, ...ligands]) {
+    for (const site of [center, ...ligands]) {
       if (!have.has(pointKey(site))) kept.push(site);
     }
   }

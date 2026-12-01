@@ -317,6 +317,14 @@ def test_the_page_names_the_compiler_and_serves_it_beside_the_page(scene_path: P
             assert len(response.read()) > 100_000
 
 
+def test_the_page_names_the_motion_worker_and_serves_it_beside_the_page(scene_path: Path) -> None:
+    with Running(preview_for(scene_path)) as run:
+        assert b'<meta name="gemmy-motion" content="motion.js">' in run.get("/")[1]
+        with urllib.request.urlopen(run.base + "/motion.js", timeout=5) as response:
+            assert response.headers["Content-Type"] == "text/javascript; charset=utf-8"
+            assert len(response.read()) > 10_000
+
+
 def test_a_rebuilt_compiler_is_served_without_a_restart(scene_path: Path, tmp_path: Path, monkeypatch) -> None:
     compiler = tmp_path / "compile.js"
     compiler.write_text("// first build\n", encoding="utf-8")
@@ -326,3 +334,15 @@ def test_a_rebuilt_compiler_is_served_without_a_restart(scene_path: Path, tmp_pa
         compiler.write_text("// second build\n", encoding="utf-8")
         bump_mtime(compiler)
         assert run.get("/compile.js")[1] == b"// second build\n"
+
+
+def test_use_view_takes_the_box_toggles_and_keeps_the_command_line_colors_and_widths(tmp_path: Path) -> None:
+    from gemmy.serve import BlenderRender
+    from gemmy.settings import CellBoxSettings, RenderSettings
+
+    settings = RenderSettings(display_box=CellBoxSettings(color=(0.2, 0.4, 0.6, 0.25), width=0.004))
+    render = BlenderRender("blender", settings, tmp_path / "fig.png")
+    render.use_view({"camera": {"zoom": 2}, "cell_box": {"show": False}, "display_box": {"show": True}})
+    assert render.settings.camera.zoom == 2
+    assert render.settings.cell_box.show is False and render.settings.display_box.show is True
+    assert render.settings.display_box.color == (0.2, 0.4, 0.6, 0.25) and render.settings.display_box.width == 0.004

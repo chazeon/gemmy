@@ -1,0 +1,12 @@
+{
+  "frames": [
+    {
+      "number": 1,
+      "timestep": 0,
+      "start": 0,
+      "end": 145,
+      "canonical": "ITEM: TIMESTEP\n0\nITEM: NUMBER OF ATOMS\n1\nITEM: BOX BOUNDS pp pp pp\n0.0 4.0\n0.0 4.0\n0.0 4.0\nITEM: ATOMS id type x y z mass\n1 1 1.0 2.0 3.0 15.999\n"
+    }
+  ],
+  "droppedTail": false
+}

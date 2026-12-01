@@ -6,8 +6,9 @@
 __HEAD__
 <meta name="gemmy-scene-file" content="__SCENE_FILE__">
 <meta name="gemmy-mode" content="__MODE__">
-<!-- scene: embedded; live: gemmy serve; load: the loader (web/src/main.ts) --><!-- compiler: the meta names the compiler's script (scene/compiler.ts), or nothing; a single-file page has none -->
+<!-- scene: embedded; live: gemmy serve; load: the loader (web/src/main.ts) --><!-- compiler and motion: the metas name the scripts (scene/compiler.ts), or nothing; a single-file page has none -->
 __COMPILER__
+__MOTION__
 __OPEN__
 <script>
   // The theme, set before the first paint so a dark page never flashes light. It reads the key that web/src/ui/theme.ts
@@ -29,7 +30,7 @@ __OPEN__
 <link rel="icon" type="image/svg+xml" href="__FAVICON__">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@400;500&display=swap">
 <!-- Hidden until the first tab is shown (main.ts revealWhenReady), inline so it holds before the stylesheet arrives.
      If the script never gets there, the page shows itself after 3 s all the same. -->
 <style>

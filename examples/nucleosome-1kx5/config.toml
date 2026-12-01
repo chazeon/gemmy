@@ -1,4 +1,4 @@
-# Nucleosome core particle (PDB 1KX5): 2 DNA strands (warm, labelled *_dna through labels.json) and 8 histone chains (cool).
+# Nucleosome core particle (PDB 1KX5): 2 DNA strands (warm, labeled *_dna through labels.json) and 8 histone chains (cool).
 # Bonds match species labels exactly, so each pair of labels has its own rule (C and C_dna are different labels).
 structure = "1kx5.extxyz"
 labels = { file = "labels.json" }

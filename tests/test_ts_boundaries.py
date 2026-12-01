@@ -3,7 +3,7 @@
 tests/test_import_boundaries.py.
 
 Edit RULES when modules move. Paths in a rule are relative to web/ (so "src/react" names the directory and
-"src/structure/fastatoms.ts" a file). Every import is first canonicalised (its path resolved against the importing
+"src/structure/fastatoms.ts" a file). Every import is first canonicalized (its path resolved against the importing
 file, the extension and a trailing index dropped), so "../structure/fastatoms" and "../structure/fastatoms.ts" are the
 same target, and an alias "@/x" is "src/x". A bare name is a package.
 """
@@ -39,6 +39,9 @@ DOM_REF_RE = re.compile(
 )
 
 DOM_REFS = frozenset({DOM_REF_RE.pattern})
+# The worker globals: a file that runs in a worker as well as in node names none of them, so the pure code stays
+# host-free.
+WORKER_REFS = frozenset({r"\b(?:postMessage|onmessage|importScripts)\b", r"\bself\s*\."})
 PURE = "src/structure/**/*.ts", "src/compile/**/*.ts"
 # Every TypeScript file of the page and its tests, including the ones a rule does not name.
 ALL_SOURCE = "src/**/*.ts", "src/**/*.tsx", "test/**/*.ts"
@@ -55,16 +58,23 @@ class Rule:
 
 
 RULES = (
-    # No DOM, no three, no React: the reader and the stages run in node and under the page's own tests.
+    # No DOM, no three, no React, no worker globals: the reader and the stages run in node and under the page's tests.
     Rule(
         PURE,
         forbidden_packages=frozenset({"three", "react", "react-dom"}),
         forbidden_paths=frozenset({"src/react", "src/ui", "src/components"}),
-        forbidden_refs=DOM_REFS,
+        forbidden_refs=DOM_REFS | WORKER_REFS,
     ),
-    # Only the reader imports the vendored fastatoms, everywhere in the page and its tests. web/src/compiler/ (the
-    # compiler entry) reaches fastatoms through structure/fastatoms.ts, which is the one file allowed to import it.
-    Rule(ALL_SOURCE, forbidden_paths=frozenset({"vendor/fastatoms"}), exempt=frozenset({"src/structure/fastatoms.ts"})),
+    # Only the reader imports the vendored fastatoms, everywhere in the page and its tests: structure/fastatoms.ts (the
+    # single read), fastatoms-batch.ts (a trajectory's batch read) and neighbors.ts (the unit cell and its neighbor
+    # pairs). web/src/compiler/ (the compiler entry) reaches fastatoms through those files.
+    Rule(
+        ALL_SOURCE,
+        forbidden_paths=frozenset({"vendor/fastatoms"}),
+        exempt=frozenset(
+            {"src/structure/fastatoms.ts", "src/structure/fastatoms-batch.ts", "src/structure/neighbors.ts"}
+        ),
+    ),
     # Only the Tweakpane files draw with Tweakpane: the adapter, and the plugins it registers (tweakpane-*.ts in the
     # style panel). The section descriptions (react/style-panel/pane-model.ts) are plain data, so the panel's library
     # can change in those files alone.
@@ -74,7 +84,20 @@ RULES = (
         exempt=frozenset({"src/react/style-panel/tweakpane-*.ts"}),
     ),
     # The stages take a NeighborSource (structure.ts), never the wasm reader itself.
-    Rule(("src/compile/**/*.ts",), forbidden_paths=frozenset({"src/structure/fastatoms"})),
+    Rule(
+        ("src/compile/**/*.ts",),
+        forbidden_paths=frozenset({"src/structure/fastatoms", "src/structure/fastatoms-batch"}),
+    ),
+    # The motion worker's files (motion/) run in a dedicated worker: it has self and postMessage, not document or
+    # window, so they name no DOM global, and no page code (React, three, the UI, the page's scene code) loads in it.
+    # DOM_REFS also bans navigator and location, which keeps these files usable under node. The page's side
+    # (scene/motion-client.ts) is not named here, since it runs on the page.
+    Rule(
+        ("src/motion/**/*.ts",),
+        forbidden_packages=frozenset({"three", "react", "react-dom"}),
+        forbidden_paths=frozenset({"src/react", "src/ui", "src/components", "src/scene"}),
+        forbidden_refs=DOM_REFS,
+    ),
 )
 
 
@@ -197,14 +220,16 @@ class TestTsBoundaries(unittest.TestCase):
         self.assertEqual(violations_in(reader, vendored, RULES), [])
         other = WEB / "src" / "structure" / "readers.ts"
         self.assertEqual(len(violations_in(other, vendored, RULES)), 1)
-        # The supercell source (neighbors.ts) reaches the wasm only through fastatoms.ts's exports.
-        supercell_source = WEB / "src" / "structure" / "neighbors.ts"
-        self.assertEqual(len(violations_in(supercell_source, vendored, RULES)), 1)
+        # The batch read and the cell source (neighbors.ts) are the reader's other two files.
+        for name in ("fastatoms-batch.ts", "neighbors.ts"):
+            self.assertEqual(violations_in(WEB / "src" / "structure" / name, vendored, RULES), [], name)
+        read_prep = WEB / "src" / "structure" / "read-prep.ts"
+        self.assertEqual(len(violations_in(read_prep, vendored, RULES)), 1)
         compile_side = WEB / "src" / "compile" / "bonds.ts"
         leaked = 'import { Atoms } from "../../vendor/fastatoms/index.js";\n'
         self.assertEqual(len(violations_in(compile_side, leaked, RULES)), 1)
 
-    def test_a_relative_path_to_the_reader_is_canonicalised(self) -> None:
+    def test_a_relative_path_to_the_reader_is_canonicalized(self) -> None:
         # ../structure/fastatoms from compile/ is the forbidden file, however the import is spelled.
         compile_side = WEB / "src" / "compile" / "bonds.ts"
         for spelling in ('"../structure/fastatoms"', '"../structure/fastatoms.ts"', '"../structure/fastatoms.js"'):
@@ -253,10 +278,12 @@ class TestTsBoundaries(unittest.TestCase):
             "globalThis.document": "const body = globalThis.document.body;\n",
             "globalThis?.window": "const w = globalThis?.window;\n",
             "globalThis bracket": 'const w = globalThis["window"];\n',
-            "self.document": "const d = self.document;\n",
         }
         for label, text in cases.items():
             self.assertEqual(len(violations_in(importer, text, RULES)), 1, label)
+        # self.document is both a DOM global and a worker global (self.), so the pure rule reports it twice.
+        self.assertEqual(len(violations_in(importer, "const d = self.document;\n", RULES)), 2)
+        self.assertEqual(len(violations_in(importer, "postMessage(1);\n", RULES)), 1)
 
     def test_comments_and_properties_are_not_flagged(self) -> None:
         importer = WEB / "src" / "structure" / "sample.ts"

@@ -1,8 +1,10 @@
 // Sites: one atom position each (compile/sites.py). Images keep the atom's index and carry the integer lattice shift.
 import type { Vec3 } from "../types";
+import type { RuleMatch } from "./config";
 import type { NeighborSource, Structure } from "../structure/structure";
 import {
   type BoxRanges,
+  type LimitRanges,
   boxImageCount,
   boxShifts,
   checkBoxSites,
@@ -16,7 +18,7 @@ export type Shift = [number, number, number];
 export type Cell = [Vec3, Vec3, Vec3]; // rows are lattice vectors
 
 export interface Site {
-  index: number; // the supercell atom index; images keep it and set `shift`
+  index: number; // the unit-cell atom index; images keep it and set `shift`
   element: string;
   label: string; // POSCAR species label, sidecar or labeler; defaults to the element
   fractional: Vec3;
@@ -37,6 +39,11 @@ export function addShifts(a: Shift, b: Shift): Shift {
   return [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 }
 
+// The shift of the same bond seen from its other atom: (i, j, S) is (j, i, -S) (see pairs.ts).
+export function negateShift(shift: Shift): Shift {
+  return [-shift[0], -shift[1], -shift[2]];
+}
+
 export function sameShift(a: Shift, b: Shift): boolean {
   return a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 }
@@ -55,14 +62,14 @@ export function translate(site: Site, shift: Shift, cell: Cell): Site {
   return { ...site, ...offset(site.position, site.fractional, shift, cell), shift: addShifts(site.shift, shift) };
 }
 
-// sites.build_sites: one site per supercell atom, from the neighbour source's atoms. The label is the structure's
-// style key for the atom's base index (i % base count), or the element when there is no style key.
+// sites.build_sites: one site per unit-cell atom, from the neighbor source's atoms. The label is the structure's
+// style key for the atom, or the element when there is no style key.
 export function buildSites(structure: Structure, source: NeighborSource): Site[] {
   const keys = structure.atoms.map((atom) => atom.styleKey || atom.element);
   return source.symbols.map((element, i) => ({
     index: i,
     element,
-    label: keys.length > 0 ? keys[i % keys.length] : element,
+    label: keys.length > 0 ? keys[i] : element,
     fractional: [source.scaled[i][0], source.scaled[i][1], source.scaled[i][2]],
     position: [source.positions[i][0], source.positions[i][1], source.positions[i][2]],
     shift: [0, 0, 0],
@@ -70,11 +77,16 @@ export function buildSites(structure: Structure, source: NeighborSource): Site[]
   }));
 }
 
-// sites.snap_sites: pull coordinates within eps of an integer onto it, so a structure written either way is the
-// same site.
-export function snapSites(sites: Site[], cell: Cell, eps: number): Site[] {
+// sites.snap_sites: pull coordinates within eps of an integer onto it on periodic axes, so a structure written either
+// way is the same site.
+export function snapSites(
+  sites: Site[],
+  cell: Cell,
+  eps: number,
+  periodic: readonly [boolean, boolean, boolean],
+): Site[] {
   return sites.map((site) => {
-    const snapped = snap(site.fractional, site.position, cell, eps);
+    const snapped = snap(site.fractional, site.position, cell, eps, periodic);
     return snapped === null ? site : { ...site, fractional: snapped.fractional, position: snapped.position };
   });
 }
@@ -109,7 +121,7 @@ export function baseBox(
 }
 
 // sites.select_sites: keep the sites inside the cartesian limits (all of them when there are no limits).
-export function selectSites(sites: Site[], limits: BoxRanges | null | undefined): Site[] {
+export function selectSites(sites: Site[], limits: LimitRanges | null | undefined): Site[] {
   return sites.filter((site) => withinLimits(site.position, limits));
 }
 
@@ -124,4 +136,9 @@ export function siteRef(site: Site, wrapShift: Shift): string {
 // does not match `C_dna`.
 export function nameMatches(name: string, site: Site): boolean {
   return name === site.label;
+}
+
+// sites.rule_name_matches: whether a rule's name is this site's label (match "labels") or its element (match "elements").
+export function ruleNameMatches(match: RuleMatch, name: string, site: Site): boolean {
+  return name === (match === "elements" ? site.element : site.label);
 }

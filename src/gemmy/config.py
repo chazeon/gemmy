@@ -22,15 +22,17 @@ from pydantic import (
     model_validator,
 )
 
+from .color_schemes import AUTO, scheme_ids
 from .config_types import LammpsType, check_type_key, names_an_element
 from .datafile import read_data
+from .elements import element_symbol
 from .scene import BondStyle, Color, MaterialStyle, SceneDocument, check_references, check_version
 from .settings import RenderSettings, add_alpha, check_settings
 
 # A finite number. pydantic takes inf and nan as floats unless told not to, and an infinite box or limit would make the
 # image loop of lattice.box_shifts run forever. The TypeScript schema (config.ts) gives the same messages.
 Finite = Annotated[float, Field(allow_inf_nan=False)]
-# A distance of a rule: finite and not negative. Bond, polyhedron and cluster windows all check it, and the neighbour
+# A distance of a rule: finite and not negative. Bond, polyhedron and cluster windows all check it, and the neighbor
 # search radius (pipeline.bond_cutoff) is the largest of them, so it is finite too.
 Distance = Annotated[float, Field(allow_inf_nan=False, ge=0)]
 # A radius of an element or a bond: not negative (zero draws nothing, and is allowed). config.ts gives the same bound.
@@ -53,17 +55,28 @@ def coerce_color(value: Any) -> Any:
     return value
 
 
-# The colour and material of a polyhedron, and of a cluster (drawn as one). config.ts writes the same values.
+# The color and material of a polyhedron, and of a cluster (drawn as one). config.ts writes the same values.
 POLYHEDRON_COLOR = (0.2, 0.6, 1.0, 1.0)
 POLYHEDRON_MATERIAL = "polyhedron"
+# The color of a bond material (the gray of the "gray" bond scheme). web/src/compile/config.ts writes the same value.
+BOND_COLOR = (0.85, 0.85, 0.85, 1.0)
+# The color of a bond in the "white" scheme (a rule with its own color keeps it). config.ts writes the same values.
+BOND_WHITE = (1.0, 1.0, 1.0, 1.0)
 
 DEFAULT_MATERIALS: dict[str, MaterialStyle] = {
     "matte": MaterialStyle(roughness=0.6),
-    "bond": MaterialStyle(base_color=(0.7, 0.7, 0.7, 1.0)),
+    "bond": MaterialStyle(base_color=BOND_COLOR),
     "polyhedron": MaterialStyle(base_color=POLYHEDRON_COLOR, roughness=0.2, alpha=1.0),
     "metal": MaterialStyle(roughness=0.15, metallic=0.9),
     "glass": MaterialStyle(roughness=0.05, alpha=0.2),
 }
+
+
+def _canonical_symbol(key: str) -> str:
+    """The key itself, when it is an element symbol as written (`H`, `Ca`), as the `element_styles` keys are."""
+    if element_symbol(key) != key:
+        raise ValueError("the key is an element symbol as written, such as `H` or `Ca`")
+    return key
 
 
 class _Colored(Frozen):
@@ -74,11 +87,14 @@ class _Colored(Frozen):
 
 
 class ElementStyle(_Colored):
-    visible: bool = True
-    representation: str = "sphere"
-    radius: Radius = 0.35
-    color: Color = (0.8, 0.8, 0.8, 1.0)
-    material: str = "matte"
+    """The style fields a table entry sets (a label's own entry in `elements`, an element's in `element_styles`).
+    A field it leaves out is taken from the next layer (compile/materials.py resolve_style), then the built-in style."""
+
+    visible: bool | None = None
+    representation: str | None = None
+    radius: Radius | None = None
+    color: Color | None = None
+    material: str | None = None
 
 
 class _Window(_Colored):
@@ -97,11 +113,18 @@ class _Window(_Colored):
         return value
 
 
+# What a rule's names are: species labels (exact, C matches C, not C_dna) or element symbols (every label of the
+# element). For one pair a matching label rule wins over a matching element rule; within a kind the first rule wins.
+RuleMatch = Literal["labels", "elements"]
+
+
 class BondRule(_Window):
-    a: str  # species labels, exact match (C matches C, not C_dna); either orientation
+    a: str  # species labels, or element symbols with match "elements"; either orientation
     b: str
+    match: RuleMatch = "labels"
     radius: Radius = 0.08
-    color: Color = (0.7, 0.7, 0.7, 1.0)
+    # Left out, the bond follows the scheme (`scheme.bonds`): two halves in its atoms' colors, or the material's gray.
+    color: Color | None = None
     material: str = "bond"
     visible: bool = True
     style: BondStyle = "solid"  # dashed or dotted, e.g. for hydrogen bonds
@@ -111,24 +134,23 @@ class BondRule(_Window):
     # Every mode draws the bond once both ends are shown (the bond-closing stage).
     complete: Literal["none", "ends", "polyhedra"] = "ends"
 
-    def matches(self, e1: str, e2: str) -> bool:
-        return (e1 == self.a and e2 == self.b) or (e1 == self.b and e2 == self.a)
-
 
 class PolyhedronRule(_Window):
-    center: str  # species label, exact match
-    ligands: frozenset[str] = Field(min_length=1)  # species labels, exact match
+    center: str  # a species label, or an element symbol with match "elements"
+    ligands: frozenset[str] = Field(min_length=1)  # species labels, or element symbols with match "elements"
+    match: RuleMatch = "labels"
     min_coordination: int = 4
     max_coordination: int | None = None
     visible: bool = True
-    color: Color = POLYHEDRON_COLOR
+    # Left out, the polyhedron takes the resolved color of its center label.
+    color: Color | None = None
     material: str = POLYHEDRON_MATERIAL
     name: str | None = None
-    # Reserved for animation (several frames). locked: faces computed once, only corners move per frame;
-    # adaptive: faces recomputed every frame (coordination may change). Scenes are one frame today, so both
-    # give the same result.
+    # In a trajectory a polyhedron keeps its faces while its ligand set holds; a changed set gives a new polyhedron,
+    # with faces from the hull at that run's start (web/src/compile/motion-polyhedra.ts). Both modes behave the same:
+    # only per_frame_topology differs ({"0": id} for locked, None for adaptive).
     topology_mode: str = "topology_locked"
-    # Also build this polyhedron for centres that are boundary images (e.g. the 8 corner copies).
+    # Also build this polyhedron for centers that are boundary images (e.g. the 8 corner copies).
     image_centers: bool = False
 
     @field_validator("topology_mode", mode="before")
@@ -172,17 +194,19 @@ NameList = Annotated[list[str], Field(min_length=1), AfterValidator(_sorted_uniq
 
 class ClusterRule(_Window):
     """A cluster: `molecule` is the hull of one bonded group of matching atoms (a C60 cage), `ring` is each
-    smallest ring of them, drawn as a fan from its centroid. `atoms` are species labels (exact match). The centroid is
-    a computed point, not an atom."""
+    smallest ring of them, drawn as a fan from its centroid. `atoms` are species labels, or element symbols with
+    match "elements". The centroid is a computed point, not an atom."""
 
     kind: Literal["molecule", "ring"]
     atoms: NameList
+    match: RuleMatch = "labels"
     min_size: Annotated[int, Field(ge=3)]  # kind default when left out (CLUSTER_SIZES)
     max_size: Annotated[int, Field(ge=3)] | None  # kind default when left out (CLUSTER_SIZES)
     # A ring only: keep a ring only when every atom lies within RING_FLAT_TOLERANCE of its plane (compile/clusters.py).
     flat: StrictBool = False  # strict, as the TypeScript schema (z.boolean()) is: 1 and "yes" are refused
     visible: bool = True
-    color: Color = POLYHEDRON_COLOR
+    # Left out, the cluster takes the resolved color of its first atom label.
+    color: Color | None = None
     material: str = POLYHEDRON_MATERIAL
     name: str | None = None
 
@@ -217,9 +241,15 @@ class ClusterRule(_Window):
         return value
 
 
+def resolved_periodic(cell: CellConfig, pbc: tuple[bool, bool, bool]) -> tuple[bool, bool, bool]:
+    """The axes the cell repeats along: cell.periodic when the config sets it, else the structure file's pbc (R25). The
+    TS twin is resolvedPeriodic in web/src/compile/config.ts; both sides take the same rule."""
+    return pbc if cell.periodic is None else cell.periodic
+
+
 class CellConfig(Frozen):
-    supercell: tuple[int, int, int] = (1, 1, 1)
-    periodic: tuple[bool, bool, bool] = (False, False, False)
+    # The axes the cell repeats along. Left out (null), the structure file's pbc decides (resolved_periodic, R25).
+    periodic: tuple[bool, bool, bool] | None = None
     cartesian_limits: dict[str, tuple[Finite, Finite]] | None = Field(
         default=None, validation_alias=AliasChoices("limits", "cartesian_limits"), serialization_alias="limits"
     )
@@ -232,29 +262,22 @@ class CellConfig(Frozen):
             raise ValueError(f"limits axes must be x, y or z; got {bad}.")
         return value
 
-    @model_validator(mode="after")
-    def _supercell_repeats_periodic_axes(self) -> CellConfig:
-        # A supercell repeats the cell along an axis only where the structure is periodic (the TS twin says the same).
-        for axis, count, periodic in zip("abc", self.supercell, self.periodic, strict=True):
-            if count > 1 and not periodic:
-                raise ValueError(
-                    f"cell.supercell: {axis} is {count} but {axis} is not periodic; "
-                    "a supercell repeats only along periodic axes."
-                )
-        return self
-
     # Tolerance (fractional units) for wrapping (0.99999 -> 0) and for the inclusive display box.
     eps: float = Field(default=1e-4, ge=0, lt=0.5, allow_inf_nan=False)
-    # Display box in fractional coordinates of the supercell, per axis; missing axes default to [0, 1].
+    # The window: a range in fractions of the unit cell per axis, which may go below 0 or past 1 on a periodic axis; an
+    # axis left out is [0, 1].
     # Atoms on a box face, edge or corner are shown on every equivalent boundary (2, 4 or 8 copies).
     box: dict[str, tuple[Finite, Finite]] = Field(default_factory=dict)
+    # Place each molecule by its center, so it shows whole on the side its center is on (compile/molecules.py). A
+    # molecule is a residue when the file gives residues, else a group of atoms joined by the bonds, else one atom.
+    whole_molecules: bool = False
 
     @field_validator("box")
     @classmethod
     def _box_axes(cls, value: dict[str, tuple[Finite, Finite]]) -> dict[str, tuple[Finite, Finite]]:
-        bad = sorted(set(value) - {"x", "y", "z"})
+        bad = sorted(set(value) - {"a", "b", "c"})
         if bad:
-            raise ValueError(f"box axes must be x, y or z; got {bad}.")
+            raise ValueError(f"box axes must be a, b or c; got {bad}.")
         if any(lo > hi for lo, hi in value.values()):
             raise ValueError("box ranges must be [low, high] with low <= high.")
         return value
@@ -267,7 +290,7 @@ class DisplacementConfig(Frozen):
     data_file: str | None = None
     # Draw arrows on hidden atoms too, e.g. O hidden behind polyhedron corners.
     include_hidden: bool = False
-    # Only the corners of these polyhedra, e.g. one FeO6: a supercell index, "5+1_0_0" for the periodic
+    # Only the corners of these polyhedra, e.g. one FeO6: a unit-cell atom index, "5+1_0_0" for the periodic
     # image of atom 5 shifted by +1 along a, or a list of them. Default: highlight.shell_of.
     shell_of: int | str | list[int | str] | None = None
 
@@ -288,13 +311,16 @@ class LabelsConfig(Frozen):
 
     file: str | None = None  # .json or .toml mapping source-structure index -> label (compile/labels.py)
     labeler: str | None = None  # "path/to/file.py:func"; func(structure) -> dict[int, str] | list[str]
+    # label -> element symbol (any case). A label with an entry takes that element, over the file's element column and
+    # the guess from the atom name (compile/labels.py apply_label_elements).
+    elements: dict[str, Annotated[str, AfterValidator(element_symbol)]] = Field(default_factory=dict)
 
 
 class SelectConfig(Frozen):
     """Restrict which atoms are shown. Empty means everything. Bonds/polyhedra only add what they need."""
 
     labels: list[str] = Field(default_factory=list)
-    indices: list[int] = Field(default_factory=list)  # supercell atom indices
+    indices: list[int] = Field(default_factory=list)  # unit-cell atom indices
     shell_of: int | str | None = None  # this atom plus its polyhedron ligands: index, or "5+1_0_0" for an image
 
     def is_active(self) -> bool:
@@ -310,14 +336,39 @@ def _as_refs(value: int | str | list[int | str] | None) -> list[int | str]:
 class HighlightConfig(Frozen):
     """Mark polyhedra: they stay solid and every other polyhedron is drawn as a ghost (tinted glass)."""
 
-    # Centre atom(s): index, or "5+1_0_0" for an image, or a list of them; also marks displacements.
+    # Center atom(s): index, or "5+1_0_0" for an image, or a list of them; also marks displacements.
     shell_of: int | str | list[int | str] | None = None
     ghost_opacity: float = Field(default=0.35, ge=0.0, le=1.0)  # alpha of the other polyhedra
-    ghost_saturation: float = Field(default=0.3, ge=0.0, le=1.0)  # their colour's saturation, as a fraction
-    ghost_value: float = Field(default=0.95, ge=0.0, le=1.0)  # their colour's brightness (HSV value)
+    ghost_saturation: float = Field(default=0.3, ge=0.0, le=1.0)  # their color's saturation, as a fraction
+    ghost_value: float = Field(default=0.95, ge=0.0, le=1.0)  # their color's brightness (HSV value)
 
     def refs(self) -> list[int | str]:
         return _as_refs(self.shell_of)
+
+
+class MotionConfig(Frozen):
+    """How bonds and polyhedra form and break in a trajectory (the viewer's bake; docs/plans/motion.md §4)."""
+
+    # A bond forms below its rule's max distance and breaks only above max × (1 + hysteresis).
+    hysteresis: float = Field(default=0.05, ge=0.0, le=1.0)
+    # A form or a break that reverses within this many frames is ignored.
+    debounce: int = Field(default=3, ge=0)
+
+
+class SchemeConfig(Frozen):
+    """The color schemes: what the atoms take their color and radius from, and how bonds are colored."""
+
+    # "auto" (VESTA for a crystal, Jmol for a molecule) or a scheme id (color_schemes.scheme_ids).
+    atoms: str = AUTO
+    # "atoms": each bond is two halves, each in its end atom's color. "gray": the bond material's gray. "white": white.
+    bonds: Literal["atoms", "gray", "white"] = "atoms"
+
+    @field_validator("atoms")
+    @classmethod
+    def _known(cls, value: str) -> str:
+        if value != AUTO and value not in scheme_ids():
+            raise ValueError(f"scheme.atoms must be auto or one of {', '.join(scheme_ids())}.")
+        return value
 
 
 class SceneConfig(Frozen):
@@ -326,7 +377,12 @@ class SceneConfig(Frozen):
     # LAMMPS type number -> species label, for LAMMPS data and dump files (structure.load_structure). Each label names
     # the element, as a POSCAR species label does.
     types: dict[LammpsType, Annotated[str, AfterValidator(names_an_element)]] = Field(default_factory=dict)
-    elements: dict[str, ElementStyle] = Field(default_factory=dict)  # keyed by species label; "default" is the fallback
+    # A label's own style, keyed by species label; "default" is the last layer under every label.
+    elements: dict[str, ElementStyle] = Field(default_factory=dict)
+    # The style of every label whose element is the key (an element symbol), under the label's own style: a field a
+    # label sets itself wins, a field it leaves out is the scheme's (compile/materials.py resolve_style).
+    element_styles: dict[Annotated[str, AfterValidator(_canonical_symbol)], ElementStyle] = Field(default_factory=dict)
+    scheme: SchemeConfig = Field(default_factory=SchemeConfig)
     materials: dict[str, MaterialStyle] = Field(default_factory=dict)
     cell: CellConfig = Field(
         default_factory=CellConfig, validation_alias=AliasChoices("cells", "cell"), serialization_alias="cells"
@@ -338,6 +394,7 @@ class SceneConfig(Frozen):
     labels: LabelsConfig = Field(default_factory=LabelsConfig)
     select: SelectConfig = Field(default_factory=SelectConfig)
     highlight: HighlightConfig = Field(default_factory=HighlightConfig)
+    motion: MotionConfig = Field(default_factory=MotionConfig)
 
     @field_validator("types", mode="before")
     @classmethod
@@ -351,9 +408,16 @@ class SceneConfig(Frozen):
     @field_validator("materials", mode="before")
     @classmethod
     def _rgba(cls, value: Any) -> Any:
-        """Accept RGB or RGBA `base_color` in user materials."""
+        """Accept RGB or RGBA `base_color` in user materials. A built-in material (DEFAULT_MATERIALS) that leaves its
+        base_color out takes its own built-in color, not the generic gray."""
         if not isinstance(value, dict):
             return value
+        value = {
+            name: {**raw, "base_color": DEFAULT_MATERIALS[name].base_color}
+            if isinstance(raw, dict) and "base_color" not in raw and name in DEFAULT_MATERIALS
+            else raw
+            for name, raw in value.items()
+        }
         return {
             name: {**raw, "base_color": coerce_color(raw["base_color"])}
             if isinstance(raw, dict) and "base_color" in raw

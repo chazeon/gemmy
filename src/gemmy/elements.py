@@ -25,3 +25,14 @@ def element_of_label(label: str) -> str:
     if first not in chemical_symbols:
         raise ValueError(f"Cannot tell which element the label {label!r} names")
     return first
+
+
+def element_symbol(text: str) -> str:
+    """The chemical symbol `text` spells in any case (`ca` is Ca), as the config writes it. Raises ValueError when it
+    spells none. The TS twin is symbolOf in web/src/structure/elements.ts."""
+    from ase.data import chemical_symbols  # type: ignore
+
+    symbol = text.capitalize()
+    if symbol not in chemical_symbols:
+        raise ValueError(f"{text!r} is not an element symbol")
+    return symbol

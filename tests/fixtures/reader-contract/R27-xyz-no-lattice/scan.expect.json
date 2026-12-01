@@ -1,0 +1,12 @@
+{
+  "frames": [
+    {
+      "number": 1,
+      "timestep": null,
+      "start": 0,
+      "end": 91,
+      "canonical": "3\nwater molecule with no cell\nO 0.000 0.000 0.000\nH 0.757 0.586 0.000\nH -0.757 0.586 0.000\n"
+    }
+  ],
+  "droppedTail": false
+}

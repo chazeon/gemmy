@@ -3,6 +3,9 @@
 // which shows until a scene is opened from it. The first tab is shown at startup; the others load when first chosen.
 // Whatever a load reports is shown as plain text. A structure's loading is in structure-load.ts, its type map in
 // type-map-flow.ts, and the attempts that make a load current in attempts.ts.
+import { effect } from "@preact/signals-core";
+import { resolvedPeriodic, withPbc } from "../compile/config";
+import { showUnitCell } from "../state";
 import { fetchGist, fetchLive, fetchPageFile, fetchScene, fetchServedVersion } from "../scene/fetch";
 import { sceneFromFile } from "../scene/read";
 import { HOME, type PageStructureSource, type Source, fromOf, hasTypes, linkOf, nameOf } from "../scene/source";
@@ -10,21 +13,37 @@ import type { Scene } from "../types";
 import { setSceneLink, takePendingPose } from "./share";
 import { pageName } from "./dom";
 import { errorText } from "../errors";
-import { busy, clearTypePrompt, fail, focusUrl, hideCard, showHome } from "./home";
+import { busy, clearPrompts, fail, focusUrl, hideCard, showHome } from "./home";
 import { showDetails, showInspector } from "./panels";
-import { type FileMemory, memoryOfStage, openScene, updateScene } from "./stage";
+import { type FileMemory, memoryOfStage, openScene, swapScene, updateScene } from "./stage";
 import { type TabHandlers, showTabs } from "./tab-bar";
 import { addTab, chooseLeaving, closeTab, openTabs, tabsOf, uniqueLabel } from "./tab-model";
-import { type Attempt, attemptOf, beginAttempt, invalidateAttempts, stopIfStale } from "./attempts";
+import {
+  type Attempt,
+  type ShowCount,
+  attemptOf,
+  beginAttempt,
+  beginShow,
+  invalidateAttempts,
+  stopIfStale,
+} from "./attempts";
 import { hideModel, showModel } from "./structure-config";
-import type { StructureModel } from "./structure-model";
+import { moleculesOf, type StructureModel } from "./structure-model";
 import { loadStructure } from "./structure-load";
 import type { AppliedMap, LearnedMap } from "./type-resolution";
-import { askForTypes, showAppliedMap, type MapHost } from "./type-map-flow";
+import { askForTypes, type MapHost, undoAppliedMap } from "./type-map-flow";
+import { loadNote } from "./load-note";
+import { askForFormat } from "./format-flow";
+import { FormatNeeded } from "./format-needed";
+import { askForLabels } from "./labels-flow";
+import { LabelsNeeded } from "./labels-needed";
 import { rememberMap } from "./type-preset-store";
 import { ConfigFileError, TypeMapRejected, TypesNeeded } from "./types-needed";
 import { clearNote, note } from "./message";
 import { allowOpen } from "./open-files";
+import { startTrajectory } from "./trajectory-load";
+import { stopTrajectory } from "./trajectory-session";
+import type { TrajectoryRequest } from "./trajectory-head";
 
 // A tab: its label in the bar, its source, and the scene once loaded (kept, so choosing the tab again does not load
 // it). `attempt` counts the tab's loads (ui/attempts.ts); `told` is the loaded scene whose notes were shown, so they show
@@ -48,6 +67,7 @@ interface Loaded {
   warnings?: string[];
   applied?: AppliedMap;
   learned?: LearnedMap;
+  trajectory?: TrajectoryRequest;
 }
 
 // A load that takes longer than this shows the card's "Loading…" text; a quicker one does not flash the card.
@@ -60,6 +80,7 @@ const PROGRESS_MS = 150;
 // follow note with it).
 const state = {
   tabs: tabsOf<Tab>([]),
+  showCount: { count: 0 } as ShowCount,
   shown: null as Tab | null,
   servedVersion: null as string | null,
   liveTurn: Promise.resolve(),
@@ -128,7 +149,8 @@ async function loadSource(tab: Tab, attempt: Attempt): Promise<Loaded> {
 async function loadPageStructure(source: PageStructureSource, attempt: Attempt, autoMatch: boolean): Promise<Loaded> {
   const [file, ...sidecars] = await Promise.all([source.file, ...source.sidecars].map(fetchPageFile));
   stopIfStale(attempt);
-  return loadStructure({ kind: "structure", file, sidecars, types: source.types }, attempt, autoMatch);
+  const { types, format, labelElements } = source;
+  return loadStructure({ kind: "structure", file, sidecars, types, format, labelElements }, attempt, autoMatch);
 }
 
 // A tab's scene: loaded once and kept, and a failed load is cleared so choosing the tab tries again. Each load starts a
@@ -175,9 +197,13 @@ function showHomeTab(): void {
 async function showCurrent(): Promise<void> {
   const tab = currentTab();
   if (!tab) return;
+  // Only the latest show presents: a load this one supersedes (the tab was left and shown again while it loaded) does not.
+  const show = beginShow(state.showCount);
+  // A trajectory belongs to the tab on show: its worker stops and its player resets when another tab is shown.
+  stopTrajectory();
   // The file on the stage keeps its view and selection before the page moves on (docs/ui.md, rule 2).
   if (state.shown) state.shown.memory = memoryOfStage();
-  clearTypePrompt();
+  clearPrompts();
   clearNote();
   for (const listener of state.tabListeners) listener(tab.source);
   if (tab.source.kind === "home") {
@@ -192,10 +218,39 @@ async function showCurrent(): Promise<void> {
   try {
     const loaded = await loading;
     clearTimeout(progress);
-    if (shows(tab, attempt)) showLoaded(tab, loaded);
+    if (show.current() && shows(tab, attempt)) showLoaded(tab, loaded);
   } catch (error) {
     clearTimeout(progress);
-    if (shows(tab, attempt)) failedLoad(tab, attempt, error);
+    if (show.current() && shows(tab, attempt)) failedLoad(tab, attempt, error);
+  }
+}
+
+// Whether the unit cell was hidden by the page (a structure with no periodic axis) and not by the user: a change the page
+// did not make clears it, so the user's own choice, either way, is never undone by the next load.
+let boxHiddenForOpenCell = false;
+let pageChangingBox = false;
+effect(() => {
+  showUnitCell.value;
+  if (!pageChangingBox) boxHiddenForOpenCell = false;
+});
+function setBoxByPage(on: boolean): void {
+  pageChangingBox = true;
+  showUnitCell.value = on;
+  pageChangingBox = false;
+}
+
+// The unit cell starts hidden when no axis is periodic (a made-up box, R27): there is no cell to see. The View toggle still
+// shows it. The next structure with a periodic axis shows it again, unless the user hid it themselves.
+function startCellBox(periodic: readonly boolean[], firstShown: boolean): void {
+  if (!periodic.some(Boolean)) {
+    if (!firstShown) return;
+    boxHiddenForOpenCell = showUnitCell.peek() || boxHiddenForOpenCell;
+    const hidingIt = showUnitCell.peek() || boxHiddenForOpenCell;
+    setBoxByPage(false);
+    boxHiddenForOpenCell = hidingIt;
+  } else if (boxHiddenForOpenCell) {
+    setBoxByPage(true);
+    boxHiddenForOpenCell = false;
   }
 }
 
@@ -206,6 +261,8 @@ function showLoaded(tab: Tab, loaded: Loaded): void {
     showModel(loaded.model, (doc) => {
       loaded.doc = doc; // the tab keeps the scene its config compiles to
     });
+    // A made-up box is hidden when its structure first opens; a tab shown again keeps what the user did since.
+    startCellBox(resolvedPeriodic(loaded.model.config.peek().cell, loaded.model.structure.pbc), tab.told !== loaded);
   } else {
     hideModel();
   }
@@ -214,15 +271,26 @@ function showLoaded(tab: Tab, loaded: Loaded): void {
   document.title = `gemmy: ${loaded.name}`;
   hideCard();
   tellOnce(tab, loaded);
+  // A trajectory starts when its tab is shown, so a failure to start is the last message (the notes come before it), and a
+  // revisited tab starts again from its first frame.
+  if (loaded.trajectory !== undefined && loaded.model !== undefined) {
+    startTrajectory(
+      { ...loaded.trajectory, kept: loaded.model.kept },
+      loaded.doc,
+      withPbc(loaded.model.config.peek(), loaded.model.structure.pbc),
+      loaded.model.structure.atoms.length,
+      swapScene,
+      moleculesOf(loaded.model),
+    );
+  }
 }
 
 // The notes of a load: a saved map that was used, else the warnings its compile raised. Shown once per load.
 function tellOnce(tab: Tab, loaded: Loaded): void {
   if (tab.told === loaded) return;
   tab.told = loaded;
-  if (loaded.applied !== undefined) showAppliedMap(tab, loaded.applied, typeMapHost);
-  else if (loaded.warnings !== undefined && loaded.warnings.length > 0)
-    note(loaded.warnings.join(" "), { kind: "warning" });
+  const message = loadNote(loaded.applied, loaded.warnings ?? [], () => undoAppliedMap(tab, typeMapHost));
+  if (message !== null) note(message);
 }
 
 // A load that failed: a type map the card asks for, a map that did not read (the form stays up with the reason), or a
@@ -232,6 +300,14 @@ function failedLoad(tab: Tab, attempt: Attempt, error: unknown): void {
   showInspector(false);
   if (error instanceof TypesNeeded) {
     askForTypes(tab, error, attempt, typeMapHost);
+    return;
+  }
+  if (error instanceof FormatNeeded) {
+    askForFormat(tab, error, attempt, typeMapHost);
+    return;
+  }
+  if (error instanceof LabelsNeeded) {
+    askForLabels(tab, error, attempt, typeMapHost);
     return;
   }
   if (error instanceof TypeMapRejected) {
@@ -282,7 +358,7 @@ function choose(k: number): Promise<void> {
 }
 
 // Closing a tab ends its loads and releases the stage's pointers to it. Closing a tab that is shown brings up its right
-// neighbour, else its left one; closing another leaves the scene on the stage as it is. Closing the last scene tab leaves the home tab.
+// neighbor, else its left one; closing another leaves the scene on the stage as it is. Closing the last scene tab leaves the home tab.
 function closeAt(k: number): Promise<void> {
   const wasCurrent = k === state.tabs.current;
   const closed = state.tabs.tabs[k];
@@ -347,7 +423,7 @@ function openHomeTab(): void {
 }
 
 // ---- adding tabs ----
-// A tab per source, labelled by its name made unique among the labels taken, so two files with the same name stay
+// A tab per source, labeled by its name made unique among the labels taken, so two files with the same name stay
 // apart in the bar.
 function tabsFor(sources: readonly Source[], taken: readonly string[]): Tab[] {
   const labels = [...taken];

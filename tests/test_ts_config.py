@@ -80,9 +80,9 @@ ALL_CONFIGS = [*JSON_CONFIGS, *TOML_CONFIGS]
 # bridge as JSON, so they hold no non-finite number (json.dumps writes those as tokens node's JSON.parse refuses).
 EXTRA_ACCEPTED: list[dict[str, Any]] = [
     {
-        "cell": {"supercell": [2, 1, 1], "periodic": [True, False, False], "limits": {"x": [3, 1]}}
+        "cell": {"box": {"a": [-1, 2.5]}, "periodic": [True, False, False], "limits": {"x": [3, 1]}}
     },  # limits are not order-checked, as in Python
-    {"cells": {"cartesian_limits": {"y": [0, 1]}, "box": {"z": [0.25, 0.75]}, "periodic": [True, False, True]}},
+    {"cells": {"cartesian_limits": {"y": [0, 1]}, "box": {"c": [0.25, 0.75]}, "periodic": [True, False, True]}},
     {
         "bonds": [
             {"a": "A", "b": "B", "min_distance": 1, "max_distance": 2.5, "style": "dotted", "complete": "polyhedra"}
@@ -101,6 +101,7 @@ EXTRA_ACCEPTED: list[dict[str, Any]] = [
     },
     {"materials": {"gold": {"base_color": [0.9, 0.7, 0.1], "metallic": 1}}},
     # A zero radius is allowed (it draws nothing): the element's and the bond's.
+    {"element_styles": {"H": {"radius": 0.25, "color": [1, 0, 0]}, "Ca": {"visible": False}}},
     {"elements": {"O": {"radius": 0}}, "bonds": [{"a": "A", "b": "B", "min": 1, "max": 2, "radius": 0}]},
     # Cluster rules: the sizes by kind (a ring 5 to 7, a molecule 4 and no limit), an explicit null, the atoms as a set,
     # and the distance keys under either name.
@@ -115,6 +116,9 @@ EXTRA_ACCEPTED: list[dict[str, Any]] = [
     {"displacements": {"enabled": True, "data_file": "", "shell_of": ["5", "5+1_0_0", 7]}},
     {"highlight": {"shell_of": "5+1_0_0", "ghost_opacity": 1}, "select": {"shell_of": 3, "indices": [1, 2]}},
     {"labels": {"file": "labels.toml"}, "structure": "POSCAR"},
+    # labels.elements: label -> element symbol, read in any case and kept as the symbol.
+    {"labels": {"elements": {"CA": "c", "HW1": "H", "ZN": "zN", "XX9": "X"}}},
+    {"motion": {"hysteresis": 0.1, "debounce": 0}},
     # A key that is also a field name, where it is a name (an element, a material, a bond end) and not a field.
     {
         "elements": {"cell": {"radius": 0.5}},
@@ -251,6 +255,23 @@ def test_toml_export_keeps_non_finite_numbers_and_json_export_refuses_them(name:
     assert "TOML" in json_job["error"]
 
 
+def test_export_writes_no_defaults_for_match_or_an_empty_element_styles() -> None:
+    """An empty `element_styles` and `match = "labels"` are defaults: neither export writes them.
+    `match = "elements"` is written."""
+    raw = {
+        "bonds": [
+            {"a": "A", "b": "B", "min": 1, "max": 2},
+            {"a": "C", "b": "D", "match": "elements", "min": 1, "max": 2},
+        ]
+    }
+    (exported,) = run([{"fn": "exportConfigFromDict", "args": [raw]}])
+    assert "element_styles" not in exported["ok"]["toml"]
+    data = json.loads(exported["ok"]["json"])
+    assert "element_styles" not in data
+    assert ["match" in rule for rule in data["bonds"]] == [False, True]
+    assert tomllib.loads(exported["ok"]["toml"])["bonds"][1]["match"] == "elements"
+
+
 def test_export_keeps_names_that_are_not_aliases() -> None:
     """The export renames min_distance, max_distance, cartesian_limits and cell only where they are fields. An element
     called "cell" and a material called "min_distance" keep their names in the file."""
@@ -265,7 +286,6 @@ def test_export_keeps_names_that_are_not_aliases() -> None:
             "min": 1,
             "max": 2,
             "radius": 0.08,
-            "color": [0.7, 0.7, 0.7, 1],
             "material": "bond",
             "visible": True,
             "style": "solid",
@@ -281,20 +301,25 @@ REJECTED: list[tuple[str, dict[str, Any], str]] = [
     ("unknown top-level key", {"bogus": 1}, "bogus"),
     (
         "unknown nested key",
-        {"bonds": [{"a": "Si", "b": "O", "min": 1, "max": 2, "colour": [1, 0, 0]}]},
-        "bonds.0.colour",
+        {"bonds": [{"a": "Si", "b": "O", "min": 1, "max": 2, "tint": [1, 0, 0]}]},
+        "bonds.0.tint",
     ),
     (
         "bad topology_mode",
         {"polyhedra": [{"center": "Al", "ligands": ["O"], "min": 1, "max": 2, "topology_mode": "fast"}]},
         "polyhedra.0.topology_mode",
     ),
-    ("box low above high", {"cells": {"box": {"x": [0.9, 0.1]}}}, "cells.box"),
+    ("box low above high", {"cells": {"box": {"a": [0.9, 0.1]}}}, "cells.box"),
     ("cluster kind", {"clusters": [{"kind": "blob", "atoms": ["C"], "min": 1, "max": 2}]}, "clusters.0.kind"),
     ("cluster without atoms", {"clusters": [{"kind": "ring", "atoms": [], "min": 1, "max": 2}]}, "clusters.0.atoms"),
-    ("two-element colour", {"elements": {"O": {"color": [1, 2]}}}, "elements.O.color"),
+    ("two-element color", {"elements": {"O": {"color": [1, 2]}}}, "elements.O.color"),
     ("empty ligands", {"polyhedra": [{"center": "Al", "ligands": [], "min": 1, "max": 2}]}, "polyhedra.0.ligands"),
     ("negative eps", {"cells": {"eps": -1}}, "cells.eps"),
+    ("label element that is no symbol", {"labels": {"elements": {"CA": "Qq"}}}, "labels.elements.CA"),
+    ("label element spelled as a label", {"labels": {"elements": {"CA": "Fe1"}}}, "labels.elements.CA"),
+    ("element style keyed by a label", {"element_styles": {"HW1": {"radius": 0.3}}}, "element_styles.HW1"),
+    ("element style keyed in lower case", {"element_styles": {"h": {"radius": 0.3}}}, "element_styles.h"),
+    ("negative element style radius", {"element_styles": {"H": {"radius": -1}}}, "element_styles.H.radius"),
     ("negative element radius", {"elements": {"O": {"radius": -0.1}}}, "elements.O.radius"),
     (
         "negative bond radius",
@@ -302,8 +327,11 @@ REJECTED: list[tuple[str, dict[str, Any], str]] = [
         "bonds.0.radius",
     ),
     ("ghost_opacity above 1", {"highlight": {"ghost_opacity": 2}}, "highlight.ghost_opacity"),
+    ("hysteresis above 1", {"motion": {"hysteresis": 1.5}}, "motion.hysteresis"),
+    ("negative debounce", {"motion": {"debounce": -1}}, "motion.debounce"),
+    ("fractional debounce", {"motion": {"debounce": 1.5}}, "motion.debounce"),
     ("unknown limits axis", {"cells": {"limits": {"w": [0, 1]}}}, "cells.limits"),
-    ("unknown material key", {"materials": {"x": {"colour": 1}}}, "materials.x.colour"),
+    ("unknown material key", {"materials": {"x": {"tint": 1}}}, "materials.x.tint"),
     ("fractional shell_of", {"highlight": {"shell_of": 1.5}}, "highlight.shell_of"),
     (
         "both min and min_distance",
@@ -351,7 +379,8 @@ REJECTED: list[tuple[str, dict[str, Any], str]] = [
         "bonds.0.min_distance",
     ),
     ("unknown key under cells", {"cells": {"supercel": [1, 1, 1]}}, "cells.supercel"),
-    ("cell written under its field name", {"cell": {"supercell": [1, "a", 1]}}, "cell.supercell.1"),
+    ("a removed key under cell", {"cell": {"supercell": [1, 1, 1]}}, "cell.supercell"),
+    ("a removed key under motion", {"motion": {"leaving": True}}, "motion.leaving"),
     (
         "cartesian_limits given by its field name",
         {"cells": {"cartesian_limits": {"w": [0, 1]}}},
@@ -403,8 +432,8 @@ REJECTED_TOML: list[tuple[str, str, str]] = [
     ("nan eps", "[cells]\neps = nan\n", "cells.eps"),
     ("inf eps", "[cells]\neps = inf\n", "cells.eps"),
     ("eps of a half cell", "[cells]\neps = 0.5\n", "cells.eps"),
-    ("inf box range", "[cells]\nbox = { x = [0, inf] }\n", "cells.box.x.1"),
-    ("-inf box range", "[cells]\nbox = { y = [-inf, 1] }\n", "cells.box.y.0"),
+    ("inf box range", "[cells]\nbox = { a = [0, inf] }\n", "cells.box.a.1"),
+    ("-inf box range", "[cells]\nbox = { b = [-inf, 1] }\n", "cells.box.b.0"),
     ("nan cartesian limit", "[cells.limits]\nz = [0, nan]\n", "cells.limits.z.1"),
     ("inf ghost_value", "[highlight]\nghost_value = inf\n", "highlight.ghost_value"),
     ("type label that names no element", '[types]\n1 = "Qq"\n', "types.1"),
@@ -457,20 +486,14 @@ def test_invalid_toml_config_is_rejected_with_the_key_path(case: int) -> None:
     assert result["error"].startswith(path + ": "), f"{name}: {result['error']}"
 
 
-def test_a_supercell_repeats_only_along_periodic_axes_in_both_readers() -> None:
-    """A count above 1 on a non-periodic axis is refused by Python and by TS with the same words; a count of 1 there,
-    or any count along a periodic axis, is accepted by both."""
+def test_the_window_may_pass_the_unit_cell_on_a_periodic_axis_in_both_readers() -> None:
+    """A box range below 0 or past 1 is accepted by Python and by TS, as is a box on a non-periodic axis (it cuts)."""
     from gemmy.config import scene_config_from_dict
 
-    message = "cell.supercell: c is 2 but c is not periodic; a supercell repeats only along periodic axes."
-    refused = {"cells": {"supercell": [1, 1, 2], "periodic": [True, True, False]}}
-    with pytest.raises(ValueError) as python_error:
-        scene_config_from_dict(refused)
-    assert message in str(python_error.value)
-    (result,) = run([{"fn": "parseSceneConfigJson", "args": [refused]}])
-    assert result["type"] == "ConfigError"
-    assert message in result["error"]
-    for accepted in ({"cells": {"supercell": [1, 1, 1]}}, {"cells": {"supercell": [2, 2, 2], "periodic": [True] * 3}}):
+    for accepted in (
+        {"cells": {"box": {"a": [0, 2], "b": [-1, 1.5]}}},
+        {"cells": {"box": {"c": [0, 3]}, "periodic": [True, True, False]}},
+    ):
         scene_config_from_dict(accepted)
         (ok,) = run([{"fn": "parseSceneConfigJson", "args": [accepted]}])
         assert "ok" in ok, ok.get("error")
@@ -563,3 +586,15 @@ def test_chemical_symbols_are_ases() -> None:
 
     (result,) = run([{"fn": "chemicalSymbols", "args": []}])
     assert result["ok"] == list(chemical_symbols)
+
+
+def test_atomic_masses_are_ases() -> None:
+    """The mass rule of the page (structure/elements.ts elementByMass) names the same element as readers/typemap.py's
+    element_by_mass for every element's own mass, and for a mass between two elements."""
+    from ase.data import atomic_masses, chemical_symbols  # type: ignore
+
+    from gemmy.readers.typemap import element_by_mass
+
+    masses = [float(atomic_masses[z]) for z in range(1, len(chemical_symbols))] + [0.5, 3.0, 15.0, 15.9, 98.0, 1000.0]
+    results = run([{"fn": "elementByMass", "args": [mass]} for mass in masses])
+    assert [r.get("ok") for r in results] == [element_by_mass(mass) for mass in masses]

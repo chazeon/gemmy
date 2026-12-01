@@ -1,4 +1,4 @@
-// The colour theme. Auto follows the system's light or dark setting; Light and Dark set data-theme on <html>, which
+// The color theme. Auto follows the system's light or dark setting; Light and Dark set data-theme on <html>, which
 // web/style.css reads (Light and Dark both override the system). The overlay's shadcn components read the same choice
 // as the `dark` class on <html> (their dark variants). The choice is kept per browser under THEME_KEY. The inline
 // script in web/page.html reads the same key before the first paint, so keep the key and the values equal.
@@ -25,11 +25,11 @@ function applyToPage(choice: ThemeChoice): void {
 }
 
 const stored = remembered<ThemeChoice>(THEME_KEY, (raw) => (isThemeChoice(raw) ? raw : AUTO));
-// The choice in use: the menu and the box's colour follow it.
+// The choice in use: the menu and the box's color follow it.
 export const theme = signal<ThemeChoice>(stored.read());
 applyToPage(theme.peek());
 
-// Whether the system is dark now. Auto follows it, so the box's colour follows it too.
+// Whether the system is dark now. Auto follows it, so the box's color follows it too.
 const systemQuery = matchMedia(DARK_QUERY);
 export const systemDark = signal(systemQuery.matches);
 systemQuery.addEventListener("change", (event) => {
@@ -42,7 +42,7 @@ effect(() => {
   document.documentElement.classList.toggle(DARK_CLASS, isDark.value);
 });
 
-// The page's attribute is set before the signal changes, so an effect that reads the colours sees the new ones.
+// The page's attribute is set before the signal changes, so an effect that reads the colors sees the new ones.
 export function setTheme(choice: ThemeChoice): void {
   applyToPage(choice);
   stored.write(choice);

@@ -8,13 +8,14 @@ import type { Vec } from "../geom/vector";
 // The long side of an exported render, in pixels (the page's view is written at this size).
 const EXPORT_LONG_SIDE = 1600;
 
-// The page's camera, in page coordinates (the structure's centre is the origin). `box` is the cell box or null.
+// The page's camera, in page coordinates (the structure's center is the origin). `box` is the cell box or null.
 interface PageView {
   quaternion: Quat;
   zoom: number;
   target: Vec;
-  centre: Vec;
-  box: unknown; // truthy when the cell box is shown
+  center: Vec;
+  box: unknown; // truthy when the unit cell is shown
+  displayBox: boolean; // whether the display box is shown
   width: number;
   height: number;
   projection?: Projection;
@@ -30,21 +31,23 @@ interface ExportedView {
   zoom: number;
   target: number[];
   cellBox: boolean;
+  displayBox: boolean;
   resolution: [number, number];
 }
 
 // direction points from the target to the camera; up is the world direction shown up on screen. Numbers are rounded
 // to the precision `gemmy render` needs, so the copied settings read well.
 export function exportView(view: PageView): ExportedView {
-  const { quaternion, zoom, target, centre, box, width, height } = view;
+  const { quaternion, zoom, target, center, box, displayBox, width, height } = view;
   return {
     projection: view.projection ?? "ortho",
     lens: view.projection === "persp" ? view.lens : undefined,
     direction: applyQuaternion(quaternion, [0, 0, 1]).map((x) => roundTo(x, 4)),
     up: applyQuaternion(quaternion, [0, 1, 0]).map((x) => roundTo(x, 4)),
     zoom: roundTo(zoom, 3),
-    target: target.map((t, i) => roundTo(t + centre[i], 4)),
+    target: target.map((t, i) => roundTo(t + center[i], 4)),
     cellBox: Boolean(box),
+    displayBox,
     resolution: resolutionFor(width, height),
   };
 }
@@ -63,6 +66,7 @@ function settingsObject(view: ExportedView): SettingsTables {
       target: view.target,
     },
     cell_box: { show: view.cellBox },
+    display_box: { show: view.displayBox },
     quality: { resolution: view.resolution },
   };
 }
@@ -93,6 +97,7 @@ export function renderCommand(view: ExportedView, sceneFile: string): string {
     `--camera.zoom ${view.zoom}`,
     `--camera.target ${view.target.join(" ")}`,
     `--cell-box.show ${view.cellBox ? "True" : "False"}`,
+    `--display-box.show ${view.displayBox ? "True" : "False"}`,
     `--quality.resolution ${w} ${h}`,
     "--out view.png",
   ].join(" ");

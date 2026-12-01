@@ -7,14 +7,13 @@ import base64
 import gzip
 import json
 import re
-import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from gemmy.view import render_live_page, render_loader_page, render_viewer
-from viewer_bundle import available, header
+from viewer_bundle import ARGS_LINE, available, header, run_node
 
 pytestmark = pytest.mark.skipif(not available(), reason="node or web/node_modules is missing (cd web && npm ci)")
 BASE = "https://chazeon.github.io/gemmy/"
@@ -22,8 +21,8 @@ BASE = "https://chazeon.github.io/gemmy/"
 
 def _run(body: str, args: Any, tmp_path: Path) -> Any:
     script = tmp_path / "share.mjs"
-    script.write_text(header() + "\nconst args = JSON.parse(process.argv[2]);\n" + body, encoding="utf-8")
-    result = subprocess.run(["node", str(script), json.dumps(args)], capture_output=True, text=True)
+    script.write_text(header() + ARGS_LINE + body, encoding="utf-8")
+    result = run_node(script, args)
     assert result.returncode == 0, result.stderr
     return json.loads(result.stdout)
 
@@ -70,7 +69,7 @@ try { parseScene(args.text); console.log("{}"); } catch (e) { console.log(JSON.s
 
 def _scene(**extra: Any) -> dict:
     scene = {
-        "schema_version": 3,
+        "schema_version": 5,
         "source_comment": "tiny",
         "materials": {"m": {"base_color": [1, 0, 0, 1]}},
         "points": [{"id": "p0", "element": "O", "label": "O", "position": [0, 0, 0]}],
@@ -107,12 +106,12 @@ console.log(JSON.stringify({
 def test_a_scene_from_another_schema_version_is_refused_by_name(tmp_path: Path) -> None:
     text = json.dumps(_scene(schema_version=2))
     found = _run(PARSE_OR_ERROR, {"text": text}, tmp_path)
-    assert "schema_version 2" in found["error"] and "reads version 3" in found["error"]
+    assert "schema_version 2" in found["error"] and "reads version 5" in found["error"]
     assert "Recompile the scene from its config" in found["error"]
 
 
 def test_a_document_that_is_not_a_scene_is_refused(tmp_path: Path) -> None:
-    assert "not a gemmy scene" in _run(PARSE_OR_ERROR, {"text": json.dumps({"schema_version": 3})}, tmp_path)["error"]
+    assert "not a gemmy scene" in _run(PARSE_OR_ERROR, {"text": json.dumps({"schema_version": 5})}, tmp_path)["error"]
     assert "not valid JSON" in _run(PARSE_OR_ERROR, {"text": "{"}, tmp_path)["error"]
 
 
@@ -365,7 +364,7 @@ def test_the_other_pages_say_scene_or_live() -> None:
 
 def _scene_for_page() -> dict:
     return {
-        "schema_version": 3,
+        "schema_version": 5,
         "source_comment": "tiny",
         "materials": {"m": {"base_color": [1, 0, 0, 1]}},
         "points": [{"id": "p0", "element": "O", "label": "O", "position": [0, 0, 0]}],

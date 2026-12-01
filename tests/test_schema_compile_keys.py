@@ -31,7 +31,7 @@ class TestCompileConfigKeys(unittest.TestCase):
         with self.assertRaises(ValueError):
             scene_config_from_dict({"cells": {"box": {"w": [0, 1]}}})
         with self.assertRaises(ValueError):
-            scene_config_from_dict({"cells": {"box": {"x": [1, 0]}}})
+            scene_config_from_dict({"cells": {"box": {"a": [1, 0]}}})
         with self.assertRaises(ValueError):
             scene_config_from_dict({"select": {"shell": 3}})
 

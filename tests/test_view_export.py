@@ -24,7 +24,7 @@ from gemmy.geom import look_at
 from gemmy.render.looks import camera_distance, ortho_scale
 from gemmy.render.runner import _local_camera, scene_bounds
 from gemmy.scene import SceneDocument, from_dict
-from viewer_bundle import available, header
+from viewer_bundle import ARGS_LINE, available, header, run_node
 
 pytestmark = pytest.mark.skipif(not available(), reason="node or web/node_modules is missing (cd web && npm ci)")
 REPO = Path(__file__).resolve().parents[1]
@@ -51,8 +51,9 @@ def _run_js(cases: list[dict], tmp_path: Path) -> list[dict]:
     script = tmp_path / "export.mjs"
     script.write_text(
         header()
+        + ARGS_LINE
         + """
-const cases = JSON.parse(process.argv[2]);
+const cases = args;
 console.log(JSON.stringify(cases.map((c) => {
   const view = exportView(c);
   return { view, toml: settingsToml(view), json: settingsJson(view), command: renderCommand(view, c.sceneFile),
@@ -66,7 +67,7 @@ console.log(JSON.stringify(cases.map((c) => {
 """,
         encoding="utf-8",
     )
-    result = subprocess.run(["node", str(script), json.dumps(cases)], capture_output=True, text=True)
+    result = run_node(script, cases)
     assert result.returncode == 0, result.stderr
     return json.loads(result.stdout)
 
@@ -105,10 +106,11 @@ ROTATIONS = {
 
 
 def _case(name: str, width: int = 1000, height: int = 600, zoom: float = 1.7, target=(0.3, -0.2, 0.5), **extra) -> dict:
-    centre, extent = scene_bounds(from_dict(SceneDocument, SCENE))
+    center, extent = scene_bounds(from_dict(SceneDocument, SCENE))
     return {
-        "name": name, "quaternion": ROTATIONS[name], "zoom": zoom, "target": list(target), "centre": list(centre),
-        "extent": extent, "box": True, "width": width, "height": height, "sceneFile": "my scene.json", **extra,
+        "name": name, "quaternion": ROTATIONS[name], "zoom": zoom, "target": list(target), "center": list(center),
+        "extent": extent, "box": True, "displayBox": False, "width": width, "height": height,
+        "sceneFile": "my scene.json", **extra,
     }  # fmt: skip
 
 
@@ -120,11 +122,11 @@ def test_exported_settings_give_the_pages_camera_in_the_render(name: str, tmp_pa
     assert validate_settings(json.loads(out["json"])) == settings
     plan = settings.resolve("scene.json")
     camera = plan.shots[0].camera
-    centre, extent = scene_bounds(from_dict(SceneDocument, SCENE))
+    center, extent = scene_bounds(from_dict(SceneDocument, SCENE))
     assert camera.projection == "ortho" and plan.look.cell_box
     assert settings.quality.resolution == tuple(out["view"]["resolution"])
 
-    local = _local_camera(camera, centre)  # what the runner hands the backend: target relative to the centre
+    local = _local_camera(camera, center)  # what the runner hands the backend: target relative to the center
     assert local.target == pytest.approx(case["target"], abs=1e-4)
     assert camera.zoom == pytest.approx(case["zoom"], abs=1e-3)
     _, quat = look_at(local.target, local.direction, camera_distance(extent, camera.zoom), local.up)
@@ -134,14 +136,14 @@ def test_exported_settings_give_the_pages_camera_in_the_render(name: str, tmp_pa
 
 
 def test_flown_perspective_view_exports_its_target_and_zoom(tmp_path: Path) -> None:
-    # W/S fly the target away from the centre in perspective; zoom stays baseDistance / distance, so it still exports.
+    # W/S fly the target away from the center in perspective; zoom stays baseDistance / distance, so it still exports.
     case = _case("spun", zoom=1.3, target=(-30.0, -20.0, -20.0), projection="persp", lens=35)
     out = _run_js([case], tmp_path)[0]
     assert out["view"]["projection"] == "persp" and out["view"]["lens"] == 35
     settings = validate_settings(tomllib.loads(out["toml"]))
     camera = settings.resolve("scene.json").shots[0].camera
-    centre, _ = scene_bounds(from_dict(SceneDocument, SCENE))
-    local = _local_camera(camera, centre)
+    center, _ = scene_bounds(from_dict(SceneDocument, SCENE))
+    local = _local_camera(camera, center)
     assert camera.projection == "persp"
     assert local.target == pytest.approx(case["target"], abs=1e-4)
     assert camera.zoom == pytest.approx(case["zoom"], abs=1e-3)
@@ -149,7 +151,7 @@ def test_flown_perspective_view_exports_its_target_and_zoom(tmp_path: Path) -> N
 
 @pytest.mark.parametrize(("width", "height"), [(1000, 600), (600, 1000), (800, 800), (1280, 543)])
 def test_page_frame_is_blenders_ortho_scale(width: int, height: int, tmp_path: Path) -> None:
-    centre, extent = scene_bounds(from_dict(SceneDocument, SCENE))
+    center, extent = scene_bounds(from_dict(SceneDocument, SCENE))
     case = {**_case("default", width, height), "extent": extent}
     frame = _run_js([case], tmp_path)[0]["frame"]
     # Blender: ortho_scale is the LARGER image side (sensor fit AUTO); the three.js camera divides it by its zoom.
@@ -185,16 +187,25 @@ def test_hidden_box_and_rounding(tmp_path: Path) -> None:
     assert "show = false" in _run_js([case], tmp_path)[0]["toml"]
 
 
+def test_the_display_box_toggle_is_exported_as_its_own_setting(tmp_path: Path) -> None:
+    shown = _run_js([{**_case("default"), "displayBox": True}], tmp_path)[0]
+    assert validate_settings(tomllib.loads(shown["toml"])).display_box.show is True
+    assert "--display-box.show True" in shown["command"]
+    hidden = _run_js([_case("default")], tmp_path)[0]
+    assert validate_settings(tomllib.loads(hidden["toml"])).display_box.show is False
+    assert "--display-box.show False" in hidden["command"]
+
+
 @pytest.mark.parametrize(("width", "height"), [(1280, 656), (500, 900), (700, 700), (1920, 400)])
 def test_fitted_view_shows_the_whole_structure_in_the_blender_frame(width: int, height: int, tmp_path: Path) -> None:
-    centre, extent = scene_bounds(from_dict(SceneDocument, SCENE))
+    center, extent = scene_bounds(from_dict(SceneDocument, SCENE))
     probe = _case("default", width, height, zoom=1.0, target=(0, 0, 0))
     fit = _run_js([probe], tmp_path)[0]["fit"]
     assert fit == pytest.approx(min(width, height) / max(width, height))  # the shorter side spans ortho_scale
     out = _run_js([{**probe, "zoom": fit}], tmp_path)[0]
     settings = validate_settings(tomllib.loads(out["toml"]))
     camera = settings.camera
-    assert camera.zoom == pytest.approx(fit, abs=1e-3) and camera.target == pytest.approx(centre, abs=1e-4)
+    assert camera.zoom == pytest.approx(fit, abs=1e-3) and camera.target == pytest.approx(center, abs=1e-4)
     res_w, res_h = settings.quality.resolution
     # Blender: the larger image side spans ortho_scale(extent, zoom); the bounding sphere has radius extent / 2
     larger = ortho_scale(extent, camera.zoom)
@@ -209,11 +220,11 @@ def test_triad_is_the_size_blender_draws_it(width: int, height: int, tmp_path: P
 
     script = tmp_path / "triad.mjs"
     script.write_text(
-        header() + "\nconst dirs = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];\n"
-        "console.log(JSON.stringify(triadLayout(dirs, ...JSON.parse(process.argv[2]))));\n",
+        header() + ARGS_LINE + "\nconst dirs = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];\n"
+        "console.log(JSON.stringify(triadLayout(dirs, ...args)));\n",
         encoding="utf-8",
     )
-    result = subprocess.run(["node", str(script), json.dumps([width, height])], capture_output=True, text=True)
+    result = run_node(script, [width, height])
     assert result.returncode == 0, result.stderr
     layout = json.loads(result.stdout)
     axes = Axes()
@@ -234,14 +245,14 @@ def test_exported_persp_settings_give_the_pages_camera_in_the_render(name: str, 
     settings = validate_settings(tomllib.loads(out["toml"]))
     assert validate_settings(json.loads(out["json"])) == settings
     camera = settings.resolve("scene.json").shots[0].camera
-    centre, extent = scene_bounds(from_dict(SceneDocument, SCENE))
+    center, extent = scene_bounds(from_dict(SceneDocument, SCENE))
     assert camera.projection == "persp" and camera.lens == lens
-    local = _local_camera(camera, centre)
+    local = _local_camera(camera, center)
     location, quat = look_at(local.target, local.direction, camera_distance(extent, camera.zoom), local.up)
     w, x, y, z = quat
     want = case["quaternion"]
     assert abs(x * want[0] + y * want[1] + z * want[2] + w * want[3]) == pytest.approx(1.0, abs=1e-4)
-    # the page camera's position (page coordinates: the structure's centre is the origin) is Blender's
+    # the page camera's position (page coordinates: the structure's center is the origin) is Blender's
     assert out["position"] == pytest.approx(list(location), abs=2e-3)
 
 
@@ -273,12 +284,12 @@ def test_page_field_of_view_is_blenders_sensor_fit(width: int, height: int, lens
 def test_persp_fit_shows_the_whole_bounding_sphere(width: int, height: int, lens: float, tmp_path: Path) -> None:
     from gemmy.render.looks import SENSOR_WIDTH
 
-    centre, extent = scene_bounds(from_dict(SceneDocument, SCENE))
+    center, extent = scene_bounds(from_dict(SceneDocument, SCENE))
     probe = _case("default", width, height, zoom=1.0, target=(0, 0, 0), projection="persp", lens=lens)
     fit = _run_js([probe], tmp_path)[0]["fitPersp"]
     out = _run_js([{**probe, "zoom": fit}], tmp_path)[0]
     camera = validate_settings(tomllib.loads(out["toml"])).camera
-    assert camera.zoom == pytest.approx(fit, abs=1e-3) and camera.target == pytest.approx(centre, abs=1e-4)
+    assert camera.zoom == pytest.approx(fit, abs=1e-3) and camera.target == pytest.approx(center, abs=1e-4)
     res_w, res_h = validate_settings(tomllib.loads(out["toml"])).quality.resolution
     shorter_sensor = SENSOR_WIDTH * min(res_w, res_h) / max(res_w, res_h)
     half_angle = math.atan(shorter_sensor / 2 / camera.lens)
@@ -377,13 +388,14 @@ def _bounds_cache(tmp_path_factory: pytest.TempPathFactory) -> dict[str, tuple[d
     script = tmp_path / "bounds.mjs"
     script.write_text(
         header()
+        + ARGS_LINE
         + """
-const scenes = JSON.parse(process.argv[2]);
+const scenes = args;
 console.log(JSON.stringify(scenes.map((scene) => sceneBounds(scene))));
 """,
         encoding="utf-8",
     )
-    result = subprocess.run(["node", str(script), json.dumps(list(scenes.values()))], capture_output=True, text=True)
+    result = run_node(script, list(scenes.values()))
     assert result.returncode == 0, result.stderr
     js = json.loads(result.stdout)
     return {name: (scenes[name], got) for name, got in zip(BOUNDS_CASES, js, strict=True)}
@@ -392,28 +404,28 @@ console.log(JSON.stringify(scenes.map((scene) => sceneBounds(scene))));
 @pytest.mark.parametrize("name", BOUNDS_CASES)
 def test_page_bounds_match_blender_scene_bounds(name: str, _bounds_cache: dict) -> None:
     scene, got = _bounds_cache[name]
-    centre, extent = scene_bounds(from_dict(SceneDocument, scene))
-    assert got["centre"] == pytest.approx(list(centre), abs=1e-9)
+    center, extent = scene_bounds(from_dict(SceneDocument, scene))
+    assert got["center"] == pytest.approx(list(center), abs=1e-9)
     assert got["extent"] == pytest.approx(extent, abs=1e-9)
 
 
 def test_empty_scene_frames_the_origin_at_unit_size(_bounds_cache: dict) -> None:
     _, got = _bounds_cache["no-points"]
-    assert got == {"centre": [0, 0, 0], "extent": 1}
+    assert got == {"center": [0, 0, 0], "extent": 1}
     assert scene_bounds(from_dict(SceneDocument, _bounds_cache["no-points"][0])) == ((0.0, 0.0, 0.0), 1.0)
 
 
 def test_a_tiny_scene_is_floored_to_one_angstrom(_bounds_cache: dict) -> None:
     _, got = _bounds_cache["under-one-angstrom"]
     assert got["extent"] == pytest.approx(1.0, abs=1e-12)
-    assert got["centre"] == pytest.approx([0.1, 0.0, 0.0], abs=1e-12)
-    centre, extent = scene_bounds(from_dict(SceneDocument, _bounds_cache["under-one-angstrom"][0]))
-    assert extent == pytest.approx(1.0) and centre == pytest.approx((0.1, 0.0, 0.0))
+    assert got["center"] == pytest.approx([0.1, 0.0, 0.0], abs=1e-12)
+    center, extent = scene_bounds(from_dict(SceneDocument, _bounds_cache["under-one-angstrom"][0]))
+    assert extent == pytest.approx(1.0) and center == pytest.approx((0.1, 0.0, 0.0))
 
 
 def test_tail_and_tip_arrows_both_reach_the_box(_bounds_cache: dict) -> None:
     # Points span x -2..1, y 0.5..2, z 3..4. The tail arrow runs (1, 2, 3) -> (1.5, 1, 3.25), and the tip arrow ends
     # at its atom: (-5, 0.5, 6) -> (-2, 0.5, 4). So the box is x -5..1.5, y 0.5..2, z 3..6.
     _, got = _bounds_cache["tail-and-tip-arrows"]
-    assert got["centre"] == pytest.approx([-1.75, 1.25, 4.5], abs=1e-9)
+    assert got["center"] == pytest.approx([-1.75, 1.25, 4.5], abs=1e-9)
     assert got["extent"] == pytest.approx(math.dist((-5, 0.5, 3), (1.5, 2, 6)), abs=1e-9)

@@ -50,7 +50,7 @@ class Quality(Strict):
     instancing_threshold: int = opt(2000, ge=0)
     """Above this count, big scenes are batched: atoms use Geometry Nodes instancing; bond, dash, dot and arrow
     pieces (counted together) and polyhedra (counted alone) are merged into one mesh per material. Below it
-    every atom, bond piece and polyhedron is its own object, so each can be recoloured by hand."""
+    every atom, bond piece and polyhedron is its own object, so each can be recolored by hand."""
     image_format: Literal["PNG", "JPEG", "TIFF"] = "PNG"
 
 
@@ -121,17 +121,18 @@ class LookSettings(Strict):
     polyhedron_shadows: bool | None = None
     """Solid polyhedra cast shadows. False: no cast shadows from polyhedra; their faces stay toon-shaded."""
     axis_colors: tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, float, float]] | None = None
-    """Colours of the a/x, b/y, c/z axis arrows and labels (sRGB)."""
+    """Colors of the a/x, b/y, c/z axis arrows and labels (sRGB)."""
 
 
 @dataclass(frozen=True, slots=True)
 class CellBoxSettings(Strict):
-    """Edges of the display box (`cells.box` of the supercell). `None` takes the look preset's value."""
+    """Edges of a box: the unit cell (`cell_box`) or the display box (`display_box`, `cells.box`, the window). `None`
+    takes the default."""
 
     show: bool | None = None
-    """Draw the box (default: the look's setting)."""
+    """Draw the box (default: the unit cell takes the look's setting; the display box is off)."""
     color: Color | None = None
-    """Default: the look's outline colour."""
+    """Default: the look's outline color; the display box's is that color lightened."""
     width: float | None = opt(None, gt=0.0)
     """Line width, fraction of image height (default: the look's outline width)."""
 
@@ -150,7 +151,7 @@ class CameraSettings(Strict):
     target: Vec3 | None = None
     """Scene coordinates."""
     lens: float = opt(DEFAULT_LENS, gt=0.0)
-    """Millimetres, perspective only."""
+    """Millimeters, perspective only."""
     up: Vec3 | None = None
     """World direction that points up on screen (default: +z, or +y when looking along z). Sets the in-plane spin."""
 
@@ -170,6 +171,7 @@ class RenderSettings(Strict):
     polyhedron: PolyhedronStyle = PolyhedronStyle()
     arrows: ArrowStyle = ArrowStyle()
     cell_box: CellBoxSettings = CellBoxSettings()
+    display_box: CellBoxSettings = CellBoxSettings()
     soft_lighting: bool = True
     remove_default_cube: bool = True
     camera: CameraSettings = CameraSettings()
@@ -205,6 +207,12 @@ class RenderSettings(Strict):
             color=box.color if box.color is not None else (*look.outline_color, 1.0),
             width=look.outline_width if box.width is None else box.width,
         )
+        window = self.display_box
+        display_box = CellBoxStyle(
+            show=bool(window.show),
+            color=window.color if window.color is not None else lightened(cell_box.color),
+            width=cell_box.width if window.width is None else window.width,
+        )
         return RenderPlan(
             scene=str(Path(scene_path).resolve()),
             look=look,
@@ -219,6 +227,7 @@ class RenderSettings(Strict):
             polyhedron=self.polyhedron,
             arrows=self.arrows,
             cell_box=cell_box,
+            display_box=display_box,
             soft_lighting=self.soft_lighting,
             remove_default_cube=self.remove_default_cube,
             shots=self._shots(look),
@@ -251,6 +260,17 @@ class RenderSettings(Strict):
 # ---- what the Blender side reads --------------------------------------------------------------------
 
 
+# How far the display box's outline color moves towards white from the unit cell's.
+DISPLAY_BOX_LIGHTENING = 0.5
+
+
+def lightened(color: Color) -> Color:
+    """The color moved DISPLAY_BOX_LIGHTENING of the way to white, its alpha kept."""
+    r, g, b, a = color
+    k = DISPLAY_BOX_LIGHTENING
+    return (r + (1 - r) * k, g + (1 - g) * k, b + (1 - b) * k, a)
+
+
 @dataclass(frozen=True, slots=True)
 class CellBoxStyle:
     show: bool
@@ -260,10 +280,10 @@ class CellBoxStyle:
 
 @dataclass(frozen=True, slots=True)
 class Camera:
-    direction: Vec3  # from the target towards the camera, not necessarily normalised
+    direction: Vec3  # from the target towards the camera, not necessarily normalized
     projection: str  # "persp" | "ortho"
     zoom: float
-    target: Vec3 | None  # scene coordinates; None = centre of the structure
+    target: Vec3 | None  # scene coordinates; None = center of the structure
     lens: float
     up: Vec3 | None = None  # world direction shown up on screen; None = geom.default_up
 
@@ -288,6 +308,7 @@ class RenderPlan:
     polyhedron: PolyhedronStyle
     arrows: ArrowStyle
     cell_box: CellBoxStyle
+    display_box: CellBoxStyle
     soft_lighting: bool
     remove_default_cube: bool
     shots: tuple[Shot, ...]
@@ -299,11 +320,11 @@ def load_plan(path: str | Path) -> RenderPlan:
 
 # ---- validation that pydantic cannot express on plain dataclasses -------------------------------------
 
-_RGB_FIELDS = (("polyhedron", "edge_color"), ("arrows", "color"), ("cell_box", "color"))
+_RGB_FIELDS = (("polyhedron", "edge_color"), ("arrows", "color"), ("cell_box", "color"), ("display_box", "color"))
 
 
 def add_alpha(raw: dict[str, Any]) -> dict[str, Any]:
-    """Settings accept RGB or RGBA colours; give RGB an alpha of 1.0 (before validation)."""
+    """Settings accept RGB or RGBA colors; give RGB an alpha of 1.0 (before validation)."""
     out = dict(raw)
     for section, key in _RGB_FIELDS:
         sub = out.get(section)

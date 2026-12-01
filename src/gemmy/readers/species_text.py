@@ -5,10 +5,11 @@ column."""
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 
 from ..elements import element_of_label
+from .scan.extxyz import properties_names
+from .text import split_lines
 
 # The POSCAR line that names the species in VASP 5 (line 6, index 5). A VASP 4 file gets one inserted here, so a backend
 # reads its species the same way.
@@ -27,7 +28,7 @@ class Poscar:
 
 def read_poscar(text: str, name: str) -> Poscar:
     """The POSCAR with its species named. Every label must name an element (R9, R10), and the error names it."""
-    lines = text.splitlines()
+    lines = split_lines(text)
     named = vasp5_species(lines)
     if named is not None:
         species, counts = named
@@ -98,13 +99,13 @@ def _is_int_tokens(tokens: list[str]) -> bool:
 def extxyz_species(text: str) -> list[str] | None:
     """Each atom's species (its element label) from the `species` column of an extended XYZ, or None when the file's
     Properties name no species column."""
-    lines = text.splitlines()
+    lines = split_lines(text)
     if len(lines) < 2:
         return None
-    properties = re.search(r"Properties=(\S+)", lines[1])
+    properties = properties_names(lines[1].encode("utf-8"))
     if properties is None:
         return None
-    column_at = _species_column(properties.group(1).split(":"))
+    column_at = _species_column(properties)
     if column_at is None:
         return None
     count = int(lines[0])

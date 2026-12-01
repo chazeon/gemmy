@@ -79,7 +79,7 @@ def test_template_pins_three_and_uses_no_other_host() -> None:
     hosts = set(re.findall(r"https://([^/\"']+)", page))
     # api.github.com is the gist loader (web/src/scene/fetch.ts): it is called only for ?gist=, never on its own.
     # github.com is the project link in the help panel: a new-tab link the page never fetches. react.dev is the link
-    # in React's error messages, and "tailwindcss.com *" the licence comment at the top of the stylesheet (a string).
+    # in React's error messages, and "tailwindcss.com *" the license comment at the top of the stylesheet (a string).
     assert hosts == {
         "cdn.jsdelivr.net",
         "fonts.googleapis.com",
@@ -161,7 +161,8 @@ def test_single_file_page_has_no_compiler_and_no_dynamic_import() -> None:
     page = render_viewer(SCENE, "t")
     # The viewer script names the selector and the compiler's file in its messages; the page references neither.
     assert '<meta name="gemmy-compiler"' not in page
-    assert 'compile.js"' not in page
+    assert '<meta name="gemmy-motion"' not in page
+    assert 'compile.js"' not in page and 'motion.js"' not in page
     assert "import(" not in page
 
 
@@ -170,3 +171,11 @@ def test_a_page_with_a_compiler_names_it_in_a_meta_escaped() -> None:
     assert '<meta name="gemmy-compiler" content="compile.js">' in page
     assert '<meta name="gemmy-compiler" content="a&quot;b">' in render_live_page("t", compiler='a"b')
     assert "__COMPILER__" not in page
+
+
+def test_a_page_with_a_motion_worker_names_it_in_a_meta_escaped() -> None:
+    page = render_loader_page(compiler="compile.js", motion="motion.js")
+    assert '<meta name="gemmy-motion" content="motion.js">' in page
+    assert '<meta name="gemmy-motion" content="a&quot;b">' in render_live_page("t", motion='a"b')
+    assert "__MOTION__" not in page
+    assert '<meta name="gemmy-motion"' not in render_loader_page(compiler="compile.js")

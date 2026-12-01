@@ -44,7 +44,7 @@ class TestGoldenScenes(unittest.TestCase):
             counts[point.element] = counts.get(point.element, 0) + 1
         self.assertEqual(counts, {"C": 8, "N": 4, "O": 2, "H": 1})  # corner, edge, face, interior
 
-    def test_corner_centre_polyhedra_and_hidden_centre(self) -> None:
+    def test_corner_center_polyhedra_and_hidden_center(self) -> None:
         from gemmy.compile.pipeline import compile_scene_from_files
 
         self._check("corner_poly")
@@ -79,7 +79,7 @@ class TestGoldenScenes(unittest.TestCase):
     def test_flat_polyhedra_and_collinear_warning(self) -> None:
         """Square-planar CuO4 and a flat C6 ring are drawn as polygons, from both sides. The Ne with two F is on a
         line: no polygon, and a warning naming it."""
-        with self.assertWarnsRegex(UserWarning, "polyhedron NeF2 skipped for centre Ne"):
+        with self.assertWarnsRegex(UserWarning, "polyhedron NeF2 skipped for center Ne"):
             scene = self._check("flat_poly")
         self.assertEqual(sorted(p.name for p in scene.primitives.polyhedra), ["C6ring", "CuO4"])
         faces = {topo.id: topo.faces for topo in scene.topologies}
@@ -123,8 +123,8 @@ class TestGoldenScenes(unittest.TestCase):
         self.assertEqual([p.name for p in scene.primitives.polyhedra], ["ring6", "ring6"])
         self.assertEqual([len(p.ligand_point_ids) for p in scene.primitives.polyhedra], [7, 7])
 
-    def _benzene_with_centre_he(self) -> tuple[str, dict]:
-        """The benzene POSCAR with one He at the ring's centre (fractional 0.5, 0.5, 0.5) and its config, as text."""
+    def _benzene_with_center_he(self) -> tuple[str, dict]:
+        """The benzene POSCAR with one He at the ring's center (fractional 0.5, 0.5, 0.5) and its config, as text."""
         lines = (FIXTURES / "benzene" / "POSCAR").read_text(encoding="utf-8").splitlines()
         lines[5] = "C H He"  # the species line
         lines[6] = "6 6 1"  # the counts
@@ -145,13 +145,13 @@ class TestGoldenScenes(unittest.TestCase):
         return scene, [str(w.message) for w in caught if issubclass(w.category, UserWarning)]
 
     def test_cluster_on_polyhedron_ligands_is_skipped_on_both_sides(self) -> None:
-        """Benzene's ring and a He-centred polyhedron over the same six C would draw two surfaces in one plane. The
+        """Benzene's ring and a He-centered polyhedron over the same six C would draw two surfaces in one plane. The
         polyhedron wins: the ring is skipped with a warning, the same warning from the TypeScript compile."""
         from ts_bundle import available, run
 
         if not available():
             self.skipTest("node or web/node_modules is missing (cd web && npm ci)")
-        poscar, raw = self._benzene_with_centre_he()
+        poscar, raw = self._benzene_with_center_he()
         raw["polyhedra"] = [{"center": "He", "ligands": ["C"], "min": 1.3, "max": 1.5}]
         scene, python_messages = self._compile_text(poscar, raw)
         self.assertEqual(len(python_messages), 1)
@@ -165,15 +165,15 @@ class TestGoldenScenes(unittest.TestCase):
         self.assertEqual(result["ok"]["warnings"], python_messages)
         self.assertEqual(len(result["ok"]["scene"]["primitives"]["polyhedra"]), 1)
 
-    def test_highlighted_centre_keeps_a_ring_cluster_solid(self) -> None:
-        """With highlight.shell_of, a cluster is solid when one of its members is a highlighted centre (a ring atom),
+    def test_highlighted_center_keeps_a_ring_cluster_solid(self) -> None:
+        """With highlight.shell_of, a cluster is solid when one of its members is a highlighted center (a ring atom),
         and a ghost when none is (an H, which is in no ring). Both: the same scene but for the highlight."""
         from gemmy.compile.pipeline import compile_scene_from_files
 
         directory = FIXTURES / "benzene"
         raw = json.loads((directory / "config.json").read_text(encoding="utf-8"))
 
-        def ring_colour(highlight: dict | None) -> list[float]:
+        def ring_color(highlight: dict | None) -> list[float]:
             config = dict(raw, highlight=highlight) if highlight is not None else raw
             with tempfile.TemporaryDirectory() as folder:
                 Path(folder, "config.json").write_text(json.dumps(config), encoding="utf-8")
@@ -181,9 +181,9 @@ class TestGoldenScenes(unittest.TestCase):
             (ring,) = scene.primitives.polyhedra
             return scene.materials[ring.material_id].base_color
 
-        plain = ring_colour(None)
-        self.assertEqual(ring_colour({"shell_of": 0}), plain)  # atom 0 is a ring carbon: solid
-        self.assertNotEqual(ring_colour({"shell_of": 6}), plain)  # atom 6 is an H: the ring is a ghost
+        plain = ring_color(None)
+        self.assertEqual(ring_color({"shell_of": 0}), plain)  # atom 0 is a ring carbon: solid
+        self.assertNotEqual(ring_color({"shell_of": 6}), plain)  # atom 6 is an H: the ring is a ghost
 
         from ts_bundle import available, run
 

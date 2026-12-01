@@ -1,0 +1,9 @@
+{
+  "id": "fixture",
+  "name": "Fixture theme",
+  "source": "Synthetic test theme (tests/fixtures/color-scheme-fixture): not a shipped scheme.",
+  "colors": {
+    "Si": "#ff0000",
+    "O": "#00ff00"
+  }
+}

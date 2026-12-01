@@ -114,7 +114,7 @@ function placed(mesh: THREE.Mesh, part: TriadPart, role: MeshRole["role"]): THRE
 }
 
 // The group of the triad: its solids with their passes, their curves (their own only: the triad has no crossings), and
-// their paint. Each axis is drawn in its colour, faded by its opacity; the ball is white and never faded.
+// their paint. Each axis is drawn in its color, faded by its opacity; the ball is white and never faded.
 interface TriadGroupInput {
   passes: Passes;
   project: Project;
@@ -130,11 +130,11 @@ function triadGroup({ passes, project, view, scale, parts, outlines }: TriadGrou
     material: null,
     alpha: 1,
     outlined: true,
-    centre: [part.position.x, part.position.y, part.position.z],
+    center: [part.position.x, part.position.y, part.position.z],
     matrix: partMatrix(part),
   }));
   const index = new Map(objects.map((obj, i) => [obj, i] as const));
-  const rgbOf = parts.map(({ part }) => hexRgb(part.colour));
+  const rgbOf = parts.map(({ part }) => hexRgb(part.color));
   const own = (id: number) => ownCurves(objects[id - 1], view);
   return {
     scale,
@@ -183,7 +183,7 @@ function triadNode(layers: Layers, letters: SVGElement[], top: number): SVGEleme
   ]);
 }
 
-// A colour from its CSS hex, as sRGB components in 0..1 (the form the fills take).
+// A color from its CSS hex, as sRGB components in 0..1 (the form the fills take).
 function hexRgb(hex: string): number[] {
   return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 }

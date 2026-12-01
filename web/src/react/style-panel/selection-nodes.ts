@@ -3,7 +3,7 @@ import { type BondEnd, type Readout, readoutTitle } from "../../ui/readout";
 import type { PaneNode } from "./pane-model";
 
 export interface SelectionActions {
-  centre(): void;
+  center(): void;
   along(axis: ViewAxis): void;
   copy(text: string): void;
 }
@@ -39,7 +39,7 @@ function bondRows(data: Picked<"bond">): PaneNode[] {
 
 function polyhedronRows(data: Picked<"polyhedron">): PaneNode[] {
   return [
-    { kind: "readonly", label: "Centre", value: data.centre },
+    { kind: "readonly", label: "Center", value: data.center },
     { kind: "readonly", label: "Bonds", value: `${data.bonds} Å` },
     { kind: "readonly", label: "Mean", value: `${data.mean} Å` },
     { kind: "readonly", label: "Δ", value: `${data.delta} × 10⁻⁴` },
@@ -57,18 +57,18 @@ function atomRows(data: Picked<"atom">, actions: SelectionActions): PaneNode[] {
   }
   if (data.fractional !== null) rows.push({ kind: "readonly", label: "Fractional", value: data.fractional });
   rows.push({ kind: "readonly", label: "Cartesian", value: `${data.cartesian} Å` });
-  if (data.host !== null && data.neighbours !== null) {
-    rows.push({ kind: "readonly", label: `${data.host} nbrs`, value: `${data.neighbours} Å` });
+  if (data.host !== null && data.neighbors !== null) {
+    rows.push({ kind: "readonly", label: `${data.host} nbrs`, value: `${data.neighbors} Å` });
   }
   return rows;
 }
 
-// The View buttons: Centre frames the object; a, b and c look along that cell axis.
+// The View buttons: Center frames the object; a, b and c look along that cell axis.
 function viewButtons(actions: SelectionActions): PaneNode[] {
   const along = (["a", "b", "c"] as const).map(
     (axis: ViewAxis): PaneNode => ({ kind: "button", title: axis, commit: () => actions.along(axis) }),
   );
-  return [{ kind: "button", title: "Centre", commit: () => actions.centre() }, ...along];
+  return [{ kind: "button", title: "Center", commit: () => actions.center() }, ...along];
 }
 
 // One end of a bond: its label, then its reference.

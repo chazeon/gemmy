@@ -15,35 +15,21 @@ def test_a_superseded_load_is_not_current() -> None:
     assert node_json("const result = viewer.attemptStory(args[0]);", ["load", "load"]) == [False, True]
 
 
+def test_only_the_latest_show_request_is_current() -> None:
+    # A tab shown, left and shown again while it loads: only the second show presents the scene.
+    assert node_json("const result = viewer.showStory(args[0]);", ["show", "show"]) == [False, True]
+    assert node_json("const result = viewer.showStory(args[0]);", ["show", "show", "show"]) == [False, False, True]
+
+
 def test_closing_the_tab_ends_its_load() -> None:
     assert node_json("const result = viewer.attemptStory(args[0]);", ["load", "close"]) == [False]
     assert node_json("const result = viewer.attemptStory(args[0]);", ["load"]) == [True]
-
-
-def test_a_small_supercell_is_within_the_atom_budget() -> None:
-    assert (
-        node_json("const result = viewer.atomBudgetProblem(args[0], args[1], args[2]);", "ice.cif", 96, [1, 1, 1])
-        is None
-    )
 
 
 def test_a_base_structure_past_the_budget_is_refused_before_its_bonds_are_derived() -> None:
     problem = node_json("const result = viewer.baseAtomBudgetProblem(args[0], args[1]);", "big.cif", 200_001)
     assert isinstance(problem, str)
     assert node_json("const result = viewer.baseAtomBudgetProblem(args[0], args[1]);", "ok.cif", 200_000) is None
-
-
-def test_an_atom_budget_problem_names_the_supercell() -> None:
-    problem = node_json(
-        "const result = viewer.atomBudgetProblem(args[0], args[1], args[2]);", "big.cif", 1000, [20, 20, 20]
-    )
-    assert isinstance(problem, str)
-    assert "cells.supercell" in problem
-    assert "8000000" in problem
-
-
-def test_the_atom_budget_counts_the_supercell_product() -> None:
-    assert node_json("const result = viewer.expandedAtomCount(args[0], args[1]);", 10, [2, 3, 4]) == 240
 
 
 def test_sidecars_within_the_budget_are_read_and_more_are_refused() -> None:

@@ -62,7 +62,7 @@ if (!captureMode) {
   try {
     attachOpeners({ openSources, openServed });
   } catch (error) {
-    note(`The page could not set up its file openers: ${errorText(error)}`, { ms: STAY, kind: "error" });
+    note({ title: "The page could not set up its file openers", detail: errorText(error), ms: STAY, kind: "error" });
   }
 }
 const firstTab = startTabs(pageSources);

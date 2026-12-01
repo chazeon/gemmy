@@ -1,6 +1,6 @@
 {
   "elements": {"default": {"radius": 0.3}},
-  "cells": {"supercell": [1, 1, 1], "periodic": [true, true, true]},
+  "cells": {"periodic": [true, true, true]},
   "polyhedra": [
     {"name": "CuO4", "center": "Cu", "ligands": ["O"], "min": 1.8, "max": 2.2,
      "min_coordination": 4, "max_coordination": 4},

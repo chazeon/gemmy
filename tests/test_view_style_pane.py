@@ -22,16 +22,18 @@ def _rocksalt() -> dict[str, Any]:
     return json.loads((ROCKSALT / "config.json").read_text(encoding="utf-8"))
 
 
-def test_rocksalt_atoms_are_one_folder_per_name_with_show_colour_and_radius() -> None:
+def test_rocksalt_atoms_are_one_folder_per_name_with_show_color_and_radius() -> None:
     result = node_json(
         """
 let result;
 const config = parseSceneConfig(args[0]);
-const colours = { scheme: "vesta", automatic: new Set(), change: () => config, defaultOf: () => null };
-const nodes = atomsNodes(config, ["Mg", "O"], () => {}, colours);
+const colors = { scheme: "vesta", table: {}, change: () => config,
+elementOf: (n) => n, countOf: () => 1 };
+const nodes = atomsNodesOf(config, ["Mg", "O"], () => {}, colors);
 result = {
   scheme: { kind: nodes[0].kind, label: nodes[0].label, value: nodes[0].value, options: nodes[0].options },
-  folders: nodes.slice(1).map((folder) => ({
+  reset: { kind: nodes[1].kind, title: nodes[1].title },
+  folders: nodes.slice(2).map((folder) => ({
     title: folder.title,
     children: folder.children.map((control) => [control.kind, control.label, control.value]),
   })),
@@ -41,7 +43,7 @@ result = {
     )
     assert result["scheme"] == {
         "kind": "list",
-        "label": "Colour scheme",
+        "label": "Color scheme",
         "value": "vesta",
         "options": [
             {"text": "Auto", "value": "auto"},
@@ -52,10 +54,10 @@ result = {
             {"text": "Print", "value": "print"},
             {"text": "Night", "value": "dark"},
             {"text": "Pastel", "value": "pastel"},
-            {"text": "Watercolour", "value": "watercolour"},
+            {"text": "Watercolor", "value": "watercolor"},
             {"text": "Mid-century", "value": "midcentury"},
             {"text": "Open Color", "value": "opencolor"},
-            {"text": "Colour-blind safe", "value": "cvd"},
+            {"text": "Color-blind safe", "value": "cvd"},
             {"text": "Nippon", "value": "nippon"},
             {"text": "Zhongguo", "value": "zhongguo"},
             {"text": "Hokusai", "value": "hokusai"},
@@ -64,14 +66,16 @@ result = {
             {"text": "Renoir", "value": "renoir"},
         ],
     }
+    assert result["reset"] == {"kind": "button", "title": "Reset colors to scheme"}
     folders = result["folders"]
     assert [folder["title"] for folder in folders] == ["Mg", "O"]
     mg = folders[0]["children"]
-    # The eye on the folder title is the show control: the folder holds the colour and the radius.
-    assert [kind for kind, _, _ in mg] == ["color", "number"]
-    assert [label for _, label, _ in mg] == ["Colour", "Radius"]
-    assert mg[0][2] == {"r": 0.2, "g": 0.7, "b": 0.3, "a": 1}
-    assert mg[1][2] == pytest.approx(0.4)
+    # The eye on the folder title is the show control: the folder holds the color and the radius.
+    assert [kind for kind, _, _ in mg] == ["list", "color", "number"]
+    assert [label for _, label, _ in mg] == ["Element", "Color", "Radius"]
+    assert mg[0][2] == "Mg"
+    assert mg[1][2] == {"r": 0.2, "g": 0.7, "b": 0.3, "a": 1}
+    assert mg[2][2] == pytest.approx(0.4)
 
 
 def test_a_control_commits_the_edited_config() -> None:
@@ -80,16 +84,17 @@ def test_a_control_commits_the_edited_config() -> None:
 let result;
 const config = parseSceneConfig(args[0]);
 const edits = [];
-const colours = { scheme: "vesta", automatic: new Set(), change: () => config, defaultOf: () => null };
-const nodes = atomsNodes(config, ["Mg", "O"], (edit) => edits.push(edit()), colours);
-const [colour, radius] = nodes[2].children;
-nodes[2].visible.commit(false);
+const colors = { scheme: "vesta", table: {}, change: () => config,
+elementOf: (n) => n, countOf: () => 1 };
+const nodes = atomsNodesOf(config, ["Mg", "O"], (edit) => edits.push(edit()), colors);
+const [, color, radius] = nodes[3].children;
+nodes[3].visible.commit(false);
 radius.commit(0.5);
-colour.commit({ r: 0, g: 0, b: 1, a: 1 });
+color.commit({ r: 0, g: 0, b: 1, a: 1 });
 result = {
   hidden: edits[0].elements.O.visible,
   radius: edits[1].elements.O.radius,
-  colour: edits[2].elements.O.color,
+  color: edits[2].elements.O.color,
   untouched: edits[2].elements.Mg.radius,
 };
 """,
@@ -97,7 +102,7 @@ result = {
     )
     assert result["hidden"] is False
     assert result["radius"] == pytest.approx(0.5)
-    assert result["colour"] == [0, 0, 1, 1]
+    assert result["color"] == [0, 0, 1, 1]
     assert result["untouched"] == pytest.approx(0.4)
 
 
@@ -107,8 +112,8 @@ def test_a_bond_folder_titles_its_pair_and_its_window_is_a_domain_from_zero() ->
 let result;
 const config = parseSceneConfig(args[0]);
 const distances = new Map([[elementPairKey("O", "Mg"), [1.9, 2.1, 2.2]]]);
-const [, bond] = bondsNodes({ config, names: ["Mg", "O"], distances, apply: () => {}, draft: null, onDraft: () => {},
-  automatic: new Set(), detected: new Map(),
+const [, bond] = bondsRuleNodes({ tabs: null, config, names: ["Mg", "O"], distances, apply: () => {}, draft: null,
+  onDraft: () => {}, automatic: new Set(), detected: new Map(),
   detection: { tolerance: 0.15, metalPairs: false }, onDetection: () => {}, detect: () => [],
 });
 const window = bond.children.find((control) => control.kind === "interval");
@@ -123,6 +128,28 @@ result = { title: bond.title, min: window.min, max: window.max, step: window.ste
     assert result["value"] == [1.8, 2.4]
 
 
+def test_an_element_rule_keeps_its_window_histogram_when_the_label_file_renames_its_element() -> None:
+    # R3.3: C is renamed C_surface, so the flat list's distances are keyed by that label; the rule names the element.
+    result = node_json(
+        """
+let result;
+const config = parseSceneConfig({ bonds: [{ a: "C", b: "O", match: "elements", min: 0.4, max: 1.6 }] });
+const labels = [{ label: "C_surface", element: "C", count: 1 }, { label: "O", element: "O", count: 1 }];
+const labelDistances = new Map([[elementPairKey("C_surface", "O"), [1.2]]]);
+const distances = withElementPairs(labelDistances, labels);
+const [, bond] = bondsRuleNodes({ tabs: null, config, names: ["C_surface", "O"], distances, apply: () => {},
+  draft: null, onDraft: () => {}, automatic: new Set(), detected: new Map(),
+  detection: { tolerance: 0.15, metalPairs: false }, onDetection: () => {}, detect: () => [],
+});
+const window = bond.children.find((control) => control.kind === "interval");
+result = { counts: window.histogram.counts, labelPair: distances.get(elementPairKey("C_surface", "O")) };
+""",
+        {},
+    )
+    assert sum(result["counts"]) == 1
+    assert result["labelPair"] == [1.2]
+
+
 def test_the_key_keeps_its_shape_when_only_values_change_and_moves_when_a_rule_is_added() -> None:
     result = node_json(
         """
@@ -130,22 +157,22 @@ let result;
 const config = parseSceneConfig(args[0]);
 const distances = new Map([[elementPairKey("Mg", "O"), [2.1]], [elementPairKey("O", "O"), [2.9]]]);
 const nodesFor = (cfg, draft = null) =>
-  bondsNodes({ config: cfg, names: ["Mg", "O"], distances, apply: () => {}, draft, onDraft: () => {},
+  bondsRuleNodes({ tabs: null, config: cfg, names: ["Mg", "O"], distances, apply: () => {}, draft, onDraft: () => {},
   automatic: new Set(), detected: new Map(),
   detection: { tolerance: 0.15, metalPairs: false }, onDetection: () => {}, detect: () => [],
 });
 const before = structureKey(nodesFor(config));
 const thinner = { ...args[0], bonds: [{ ...args[0].bonds[0], radius: 0.2 }] };
-const recoloured = structureKey(nodesFor(parseSceneConfig(thinner)));
+const recolored = structureKey(nodesFor(parseSceneConfig(thinner)));
 const withDraft = structureKey(nodesFor(config, ["Mg", "O"]));
-result = { same: before === recoloured, draft: before === withDraft };
+result = { same: before === recolored, draft: before === withDraft };
 """,
         _rocksalt(),
     )
     assert result == {"same": True, "draft": False}
 
 
-def test_a_colour_is_hex_with_eight_digits_when_its_row_takes_alpha() -> None:
+def test_a_color_is_hex_with_eight_digits_when_its_row_takes_alpha() -> None:
     result = node_json(
         """
 let result;
@@ -173,9 +200,9 @@ result = {
     assert result["notHex"] is None
 
 
-def test_a_colour_row_takes_alpha_while_it_is_solid() -> None:
-    # The flag is the colour's kind, not its value: a solid polyhedron offers alpha, and so do the atoms, whose config
-    # colour takes alpha too (ElementStyle, like every colour field of the config).
+def test_a_color_row_takes_alpha_while_it_is_solid() -> None:
+    # The flag is the color's kind, not its value: a solid polyhedron offers alpha, and so do the atoms, whose config
+    # color takes alpha too (ElementStyle, like every color field of the config).
     result = node_json(
         """
 let result;
@@ -183,22 +210,23 @@ let result;
 const solid = structuredClone(args[0]);
 solid.polyhedra[0].color = [0.2, 0.6, 1.0, 1.0];
 const config = parseSceneConfig(solid);
-const shapes = shapesNodes({
+const shapes = shapesNodes({ coloring: noColoring(), tabs: null,
   config, names: ["Mg", "O"], distances: new Map(), apply: () => {},
   draft: null, onDraft: () => {}, automatic: new Set(), automaticRings: new Set(), detected: new Map(),
   detect: () => [],
 });
-const colourOf = (folder) => folder.children.find((control) => control.kind === "color");
-// The polyhedron folder is the one with the Image centres control (only polyhedra have it).
-const polyhedron = shapes.find((node) => node.children?.some((control) => control.label === "Image centres"));
-const colours = { scheme: "vesta", automatic: new Set(), change: () => config, defaultOf: () => null };
-const atoms = atomsNodes(config, ["Mg", "O"], () => {}, colours);
+const colorOf = (folder) => folder.children.find((control) => control.kind === "color");
+// The polyhedron folder is the one with the Image centers control (only polyhedra have it).
+const polyhedron = shapes.find((node) => node.children?.some((control) => control.label === "Image centers"));
+const colors = { scheme: "vesta", table: {}, change: () => config,
+elementOf: (n) => n, countOf: () => 1 };
+const atoms = atomsNodesOf(config, ["Mg", "O"], () => {}, colors);
 result = {
-  polyhedronValue: colourOf(polyhedron).value,
+  polyhedronValue: colorOf(polyhedron).value,
   polyhedronTitle: polyhedron.title,
-  polyhedronAlpha: colourOf(polyhedron).alpha,
-  atomAlpha: colourOf(atoms[1]).alpha,
-  polyhedronHex: toHex(colourOf(polyhedron).value, colourOf(polyhedron).alpha),
+  polyhedronAlpha: colorOf(polyhedron).alpha,
+  atomAlpha: colorOf(atoms[2]).alpha,
+  polyhedronHex: toHex(colorOf(polyhedron).value, colorOf(polyhedron).alpha),
 };
 """,
         _rocksalt(),
@@ -215,13 +243,14 @@ def test_flatten_walks_a_folder_before_its_children() -> None:
         """
 let result;
 const config = parseSceneConfig(args[0]);
-const colours = { scheme: "vesta", automatic: new Set(), change: () => config, defaultOf: () => null };
-const flat = flattenPane(atomsNodes(config, ["Mg"], () => {}, colours));
+const colors = { scheme: "vesta", table: {}, change: () => config,
+elementOf: (n) => n, countOf: () => 1 };
+const flat = flattenPane(atomsNodesOf(config, ["Mg"], () => {}, colors));
 result = flat.map((node) => node.label ?? node.title);
 """,
         _rocksalt(),
     )
-    assert result == ["Colour scheme", "Mg", "Colour", "Radius"]
+    assert result == ["Color scheme", "Reset colors to scheme", "Mg", "Element", "Color", "Radius"]
 
 
 def test_a_name_the_structure_lacks_is_refused_with_its_name() -> None:
@@ -240,110 +269,87 @@ result = { picked: namesFromText(" O ,, Mg ", ["Mg", "O"]), message };
     assert result == {"picked": ["O", "Mg"], "message": '"Fe" is not an atom of this structure.'}
 
 
-def test_unticking_a_periodic_axis_sets_its_supercell_to_one_and_disables_its_box() -> None:
-    # One edit does both (one undo restores both): the axis's supercell goes to 1 and its box is disabled; ticking the
-    # axis again leaves the count at 1 and enables the box.
-    result = node_json(
-        """
-let result;
-const raw = structuredClone(args[0]);
-raw.cells = { supercell: [2, 2, 1], periodic: [true, true, true] };
-const config = parseSceneConfig(raw);
-const edits = [];
-const apply = (edit) => edits.push(edit());
-cellNodes(config, apply)[0].items[1].commit(false);
-const unticked = cellNodes(edits[0], apply);
-unticked[0].items[1].commit(true);
-const ticked = cellNodes(edits[1], apply);
-result = {
-  edits: edits.length,
-  untickedSupercell: edits[0].cell.supercell,
-  untickedPeriodic: edits[0].cell.periodic,
-  disabledAfterUntick: unticked[1].disabled,
-  tickedSupercell: edits[1].cell.supercell,
-  tickedPeriodic: edits[1].cell.periodic,
-  disabledAfterTick: ticked[1].disabled,
-  enabledCount: ticked[1].value,
-};
-""",
-        _rocksalt(),
-    )
-    assert result["edits"] == 2
-    assert result["untickedSupercell"] == [2, 1, 1]
-    assert result["untickedPeriodic"] == [True, False, True]
-    assert result["disabledAfterUntick"] == [False, True, False]
-    assert result["tickedSupercell"] == [2, 1, 1]
-    assert result["tickedPeriodic"] == [True, True, True]
-    assert result["disabledAfterTick"] == [False, False, False]
-    assert result["enabledCount"] == [2, 1, 1]  # the count stays at 1 after the tick
-
-
-def test_the_cell_rows_are_periodic_then_supercell_and_each_axis_commits_on_its_own() -> None:
-    # The Cell section (cell-nodes.ts): Periodic is a row of three checks, Supercell a row of three boxes, then the
-    # display box folder. Each tick keeps its own commit, and Reset box only edits a boxed cell.
+def test_the_cell_rows_are_periodic_then_the_box_and_each_axis_commits_on_its_own() -> None:
+    # The Cell section (cell-nodes.ts): Periodic is a row of three checks, then the display box's two corners, Keep
+    # molecules whole and Reset box, all at the section's top level. Each tick keeps its own commit, and Reset box only
+    # edits a boxed cell.
     result = node_json(
         """
 let result;
 const config = parseSceneConfig(args[0]);
 const edits = [];
-const nodes = cellNodes(config, (edit) => edits.push(edit()));
-nodes[1].commit([2, 1, 1]);
+const nodes = cellNodes(config, config.cell.periodic, false, (edit) => edits.push(edit()));
+const box = nodes[1].children;
+box[0].commit([0, 0, 0]);
 nodes[0].items[1].commit(false);
-nodes[2].children[2].commit();
+nodes[2].commit(true);
+box[2].commit();
+const open = cellNodes(config, [true, true, false], false, () => {});
+const madeUp = cellNodes(config, [false, false, false], true, () => {});
 result = {
   kinds: nodes.map((node) => node.kind),
+  boxRows: box.map((node) => node.label ?? node.title),
   titles: nodes.map((node) => node.title ?? node.label),
-  summaries: nodes.map((node) => node.summary ?? null),
   items: nodes[0].items.map((item) => [item.label, item.value]),
-  supercell: edits[0].cell.supercell,
   periodic: edits[1].cell.periodic,
+  whole: edits[2].cell.whole_molecules,
   edits: edits.length,
+  closedTitles: box[0].titles,
+  openTitles: open[1].children[0].titles,
+  madeUpKinds: madeUp.map((node) => node.kind),
+  madeUpText: madeUp[1].text,
 };
 """,
         _rocksalt(),
     )
-    assert result["kinds"] == ["checks", "point3d", "folder"]
-    assert result["titles"] == ["Periodic", "Supercell", "Display box"]
-    assert result["summaries"] == [None, None, "full cell"]
+    assert result["kinds"] == ["checks", "folder", "checkbox"]
+    assert result["titles"] == ["Periodic", "Display box", "Whole molecules"]
+    assert result["boxRows"] == ["From", "To", "Reset box"]
     assert result["items"] == [["a", True], ["b", True], ["c", True]]
-    assert result["supercell"][0] == 2
     assert result["periodic"] == [True, False, True]
-    assert result["edits"] == 2  # the count and the b tick; the reset of an unboxed cell is no edit
+    assert result["whole"] is True
+    assert (
+        result["edits"] == 3
+    )  # the From corner, the b tick and Keep molecules whole; the reset of an unboxed cell is no edit
+    assert result["closedTitles"] == [None, None, None]  # a periodic axis has no tooltip
+    assert result["openTitles"] == [None, None, "c is not periodic: the display box cuts"]
+    assert result["madeUpKinds"] == ["checks", "note", "folder", "checkbox"]
+    assert result["madeUpText"] == "No cell in the file: the box is made up around the atoms."
 
 
-def test_a_polyhedron_folder_has_image_centres_and_show_centre_atom() -> None:
+def test_a_polyhedron_folder_has_image_centers_and_show_center_atom() -> None:
     result = node_json(
         """
 let result;
 const config = parseSceneConfig(args[0]);
 const edits = [];
-const shapes = shapesNodes({
+const shapes = shapesNodes({ coloring: noColoring(), tabs: null,
   config, names: ["Mg", "O"], distances: new Map(), apply: (edit) => edits.push(edit()),
   draft: null, onDraft: () => {}, automatic: new Set(), automaticRings: new Set(), detected: new Map(),
   detect: () => [],
 });
 const [, polyhedron] = shapes;
 const labels = polyhedron.children.map((control) => control.label);
-const imageCentres = polyhedron.children.find((control) => control.label === "Image centres");
-const centreAtom = polyhedron.children.find((control) => control.label === "Show centre atom");
-imageCentres.commit(true);
-centreAtom.commit(false);
+const imageCenters = polyhedron.children.find((control) => control.label === "Image centers");
+const centerAtom = polyhedron.children.find((control) => control.label === "Show center atom");
+imageCenters.commit(true);
+centerAtom.commit(false);
 result = {
   labels,
-  imageCentresValue: imageCentres.value,
-  centreAtomValue: centreAtom.value,
-  imageCentres: edits[0].polyhedra[0].image_centers,
-  centreHidden: edits[1].elements[polyhedron.title.split(" ")[0]].visible,
-  centreName: polyhedron.title,
+  imageCentersValue: imageCenters.value,
+  centerAtomValue: centerAtom.value,
+  imageCenters: edits[0].polyhedra[0].image_centers,
+  centerHidden: edits[1].elements[polyhedron.title.split(" ")[0]].visible,
+  centerName: polyhedron.title,
 };
 """,
         _rocksalt(),
     )
-    assert "Image centres" in result["labels"]
-    assert "Show centre atom" in result["labels"]
-    assert result["imageCentres"] is True
-    assert result["centreHidden"] is False
-    assert result["centreAtomValue"] is True
+    assert "Image centers" in result["labels"]
+    assert "Show center atom" in result["labels"]
+    assert result["imageCenters"] is True
+    assert result["centerHidden"] is False
+    assert result["centerAtomValue"] is True
 
 
 def test_the_add_polyhedron_flow_hides_the_bonds_it_replaces() -> None:
@@ -352,8 +358,8 @@ def test_the_add_polyhedron_flow_hides_the_bonds_it_replaces() -> None:
 let result;
 const config = parseSceneConfig(args[0]);
 const edits = [];
-const draft = { kind: "polyhedron", centre: "O", ligands: "Mg", clusterKind: "molecule", atoms: "" };
-const shapes = shapesNodes({
+const draft = { kind: "polyhedron", center: "O", ligands: "Mg", clusterKind: "molecule", atoms: "" };
+const shapes = shapesNodes({ coloring: noColoring(), tabs: null,
   config, names: ["Mg", "O"], distances: new Map([[elementPairKey("O", "Mg"), [2.1]]]),
   apply: (edit) => edits.push(edit()), draft, onDraft: () => {}, automatic: new Set(), automaticRings: new Set(),
   detected: new Map(), detect: () => [],
@@ -375,12 +381,12 @@ result = {
     assert result["bondsHidden"] == [False] * len(result["bondsHidden"])
 
 
-def test_the_detect_group_leads_the_bonds_and_its_actions_are_labelled() -> None:
+def test_the_detect_group_leads_the_bonds_and_its_actions_are_labeled() -> None:
     result = node_json(
         """
 let result;
 const config = parseSceneConfig(args[0]);
-const nodes = bondsNodes({
+const nodes = bondsRuleNodes({ tabs: null,
   config, names: ["Mg", "O"], distances: new Map(), apply: () => {}, draft: null, onDraft: () => {},
   automatic: new Set(), detected: new Map(),
   detection: { tolerance: 0.15, metalPairs: false }, onDetection: () => {}, detect: () => [],
@@ -401,7 +407,7 @@ const config = parseSceneConfig(args[0]);
 const identity = pairOf({ a: "Mg", b: "O" });  // the automatic set holds element pairs
 const automatic = new Set([identity]);
 const edits = [];
-const [, bond] = bondsNodes({
+const [, bond] = bondsRuleNodes({ tabs: null,
   config, names: ["Mg", "O"], distances: new Map(), apply: (edit) => edits.push(edit()), draft: null, onDraft: () => {},
   automatic, detected: new Map(),
   detection: { tolerance: 0.15, metalPairs: false }, onDetection: () => {}, detect: () => [],
@@ -417,6 +423,31 @@ result = { tagged, stillAutomatic: automatic.has(identity), hidden: edits[0].bon
     assert result["hidden"] is False
 
 
+def test_a_second_rule_of_an_automatic_pair_is_the_users_and_editing_it_keeps_the_automatic_one() -> None:
+    # The automatic Mg-O rule is the first of its pair; a rule added after it is the user's. Editing the user's rule
+    # leaves the pair owned (Clear automatic still removes the first rule); editing the first ends its automatic status.
+    result = node_json(
+        """
+let result;
+const config = parseSceneConfig({ bonds: [{ a: "Mg", b: "O", min: 1, max: 3 }, { a: "Mg", b: "O", min: 3, max: 4 }] });
+const identity = pairOf({ a: "Mg", b: "O" });
+const automatic = new Set([identity]);
+const edits = [];
+const nodes = () => bondsRuleNodes({ tabs: null, config, names: ["Mg", "O"], distances: new Map(),
+  apply: (edit) => edits.push(edit()), draft: null, onDraft: () => {}, automatic, detected: new Map(),
+  detection: { tolerance: 0.15, metalPairs: false }, onDetection: () => {}, detect: () => [] });
+const [, first, second] = nodes();
+const origins = [first.origin, second.origin];
+second.visible.commit(false);
+const afterSecond = automatic.has(identity);
+first.visible.commit(false);
+result = { origins, afterSecond, afterFirst: automatic.has(identity) };
+""",
+        {},
+    )
+    assert result == {"origins": ["automatic", "manual"], "afterSecond": True, "afterFirst": False}
+
+
 def test_re_detect_replaces_the_automatic_rules_and_marks_the_detected_ones() -> None:
     result = node_json(
         """
@@ -426,7 +457,7 @@ const identity = pairOf({ a: "Mg", b: "O" });  // the automatic set holds elemen
 const automatic = new Set([identity]);
 const detected = parseSceneConfig({ bonds: [{ a: "O", b: "O", min: 2.5, max: 3.0 }] }).bonds;
 const edits = [];
-const nodes = bondsNodes({
+const nodes = bondsRuleNodes({ tabs: null,
   config, names: ["Mg", "O"], distances: new Map(), apply: (edit) => edits.push(edit()), draft: null, onDraft: () => {},
   automatic, detected: new Map(),
   detection: { tolerance: 0.15, metalPairs: false }, onDetection: () => {}, detect: () => detected,
@@ -448,7 +479,7 @@ result = {
 PRESS_HELPERS = """
 const press = (current, automatic, detected, detection, title) => {
   let next = null;
-  const nodes = bondsNodes({
+  const nodes = bondsRuleNodes({ tabs: null,
     config: current, names: ["Mg", "O"], distances: new Map(), apply: (edit) => { next = edit(); }, draft: null,
     onDraft: () => {}, automatic, detected: new Map(), detection, onDetection: () => {},
     detect: () => detected,
@@ -506,7 +537,7 @@ const config = parseSceneConfig(args[0]);
         + """
 const automatic = new Set([pairOf({ a: "Mg", b: "O" })]);
 let edited = null;
-const bond = bondsNodes({
+const bond = bondsRuleNodes({ tabs: null,
   config, names: ["Mg", "O"], distances: new Map(), apply: (edit) => { edited = edit(); }, draft: null,
   onDraft: () => {}, automatic, detected: new Map(),
   detection: { tolerance: 0.15, metalPairs: false }, onDetection: () => {},
@@ -548,7 +579,7 @@ result = {
 
 def test_a_pick_names_the_style_it_uses_an_atom_a_bond_a_polyhedron_or_none() -> None:
     # style-target.ts: the folder a click shows for each kind of object: the Atoms folder of its label; the Bonds
-    # folder of the first rule of its label pair whose window covers its length; the Shapes folder of its centre's rule.
+    # folder of the first rule of its label pair whose window covers its length; the Shapes folder of its center's rule.
     result = node_json(
         """
 let result;
@@ -558,7 +589,7 @@ const middle = (rule.min_distance + rule.max_distance) / 2;
 const pair = [{ label: rule.a, ref: null }, { label: rule.b, ref: null }];
 result = {
   atom: styleTargetOf(
-    { kind: "atom", label: "Mg", ref: null, fractional: null, cartesian: "0", host: null, neighbours: null },
+    { kind: "atom", label: "Mg", ref: null, fractional: null, cartesian: "0", host: null, neighbors: null },
     config,
   ),
   bond: styleTargetOf({ kind: "bond", name: "bond", length: String(middle), ends: pair }, config),
@@ -571,7 +602,7 @@ result = {
 """,
         _rocksalt(),
     )
-    assert result["atom"] == {"section": "atoms", "key": "Mg"}
+    assert result["atom"] == {"section": "atoms", "key": "Mg", "tab": "labels"}
     assert result["bond"]["section"] == "bonds"
     assert result["outside"] is None
     assert result["none"] is None
@@ -579,7 +610,7 @@ result = {
 
 def test_a_pick_of_a_c_dna_atom_reveals_the_c_dna_folder_and_the_rules_that_name_it() -> None:
     # The species label is the identity: a C_dna atom is styled by the C_dna folder, its bond by the C_dna–O rule, and
-    # its polyhedron by the rule centred on C_dna. A rule centred on the element C does not match the label C_dna.
+    # its polyhedron by the rule centered on C_dna. A rule centered on the element C does not match the label C_dna.
     result = node_json(
         """
 let result;
@@ -590,11 +621,11 @@ const polyhedron = { ...config.polyhedra[0], center: "C_dna" };
 const withBond = { ...config, bonds: [bond], polyhedra: [polyhedron] };
 const ends = [{ label: "C_dna", ref: "1" }, { label: "O", ref: "2" }];
 const onElement = { ...withBond, polyhedra: [{ ...polyhedron, center: "C" }] };
-const centre = "C_dna at (0.0, 0.0, 0.0)";
-const polyhedronPick = { kind: "polyhedron", name: "C6", centre, bonds: "", mean: "", delta: "" };
+const center = "C_dna at (0.0, 0.0, 0.0)";
+const polyhedronPick = { kind: "polyhedron", name: "C6", center, bonds: "", mean: "", delta: "" };
 result = {
   atom: styleTargetOf(
-    { kind: "atom", label: "C_dna", ref: "1", fractional: null, cartesian: "0", host: null, neighbours: null },
+    { kind: "atom", label: "C_dna", ref: "1", fractional: null, cartesian: "0", host: null, neighbors: null },
     withBond,
   ),
   bond: styleTargetOf({ kind: "bond", name: "C_dna–O bond", length: String(middle), ends }, withBond),
@@ -608,8 +639,8 @@ result = {
 """,
         _rocksalt(),
     )
-    assert result["atom"] == {"section": "atoms", "key": "C_dna"}
-    assert result["bond"] == {"section": "bonds", "key": "C_dna–O"}
+    assert result["atom"] == {"section": "atoms", "key": "C_dna", "tab": "labels"}
+    assert result["bond"] == {"section": "bonds", "key": "bond:0", "tab": "labels"}
     assert result["polyhedron"]["section"] == "shapes"
     assert result["polyhedronOnElement"] is None
     assert result["bondOnElement"] is None
@@ -662,9 +693,9 @@ def test_a_new_pick_of_the_same_shape_retitles_the_selection_folder() -> None:
     result = node_json(
         """
 let result;
-const actions = { centre() {}, along() {}, copy() {} };
+const actions = { center() {}, along() {}, copy() {} };
 const atom = (label) => ({
-  kind: "atom", label, ref: "1", fractional: "0, 0, 0", cartesian: "1, 2, 3", host: null, neighbours: null,
+  kind: "atom", label, ref: "1", fractional: "0, 0, 0", cartesian: "1, 2, 3", host: null, neighbors: null,
 });
 const oxygen = selectionNodes(atom("O"), actions);
 const silicon = selectionNodes(atom("Si"), actions);
@@ -690,21 +721,22 @@ user.a = "O"; user.b = "O";
 config.bonds.push(user);
 const edits = [];
 const apply = (edit) => edits.push(edit());
-const scheme = { color: [0.9, 0.1, 0.1, 1], radius: 0.7 };
-const colours = { scheme: "vesta", automatic: new Set(), change: () => config,
-  defaultOf: (name) => (name === "O" ? scheme : null) };
-const atoms = atomsNodes(config, ["Mg", "O"], apply, colours);
-const [oColour, oRadius] = atoms[2].children;
-const [mgColour, mgRadius] = atoms[1].children;
-const detected = new Map([[bondDefaultKey(pairOf(config.bonds[0])), { radius: 0.1, color: [0, 0, 1, 1] }]]);
-const bonds = bondsNodes({ config, names: ["Mg", "O"], distances: new Map(), apply,
+const withStyle = parseSceneConfig({ ...args[0], element_styles: { O: { color: [0.9, 0.1, 0.1, 1], radius: 0.7 } } });
+config.element_styles = withStyle.element_styles;
+const colors = { scheme: "vesta", table: {}, change: () => config,
+  elementOf: (n) => n, countOf: () => 1 };
+const atoms = atomsNodesOf(config, ["Mg", "O"], apply, colors);
+const [, oColor, oRadius] = atoms[3].children;
+const [, mgColor, mgRadius] = atoms[2].children;
+const detected = new Map([[bondDefaultKey(pairOf(config.bonds[0])), { radius: 0.1 }]]);
+const bonds = bondsRuleNodes({ tabs: null, config, names: ["Mg", "O"], distances: new Map(), apply,
   draft: null, onDraft: () => {}, automatic: new Set(), detected, detection: { tolerance: 0.15, metalPairs: false },
   onDetection: () => {}, detect: () => [] });
 const detectedRule = bonds.find((node) => node.title === "Mg–O");
 const userRule = bonds.find((node) => node.title === "O–O");
 oRadius.commit(oRadius.default);
 result = {
-  atomDefaults: { O: [oColour.default, oRadius.default], Mg: [mgColour.default ?? null, mgRadius.default ?? null] },
+  atomDefaults: { O: [oColor.default, oRadius.default], Mg: [mgColor.default, mgRadius.default] },
   detectedDefaults: detectedRule.children.filter((c) => c.default !== undefined).map((c) => [c.label, c.default]),
   userDefaults: userRule.children.filter((c) => c.default !== undefined).map((c) => c.label),
   changed: [isChangedFromDefault(oRadius), isChangedFromDefault(mgRadius)],
@@ -713,11 +745,16 @@ result = {
 """,
         _rocksalt(),
     )
-    assert result["atomDefaults"] == {"O": [{"r": 0.9, "g": 0.1, "b": 0.1, "a": 1}, 0.7], "Mg": [None, None]}
-    assert result["detectedDefaults"] == [["Radius", 0.1], ["Colour", {"r": 0, "g": 0, "b": 1, "a": 1}]]
-    assert result["userDefaults"] == []
-    assert result["changed"] == [True, False]  # the O radius (0.28) differs from its scheme's 0.7; Mg has no default
-    assert result["resetRadius"] == pytest.approx(0.7)
+    # A label's reset dot returns to what its element gives it: O's element style, the "default" entry for Mg.
+    gray = {"r": 0.8, "g": 0.8, "b": 0.8, "a": 1}
+    assert result["atomDefaults"] == {"O": [{"r": 0.9, "g": 0.1, "b": 0.1, "a": 1}, 0.7], "Mg": [gray, 0.3]}
+    # A bond's color row always has a reset target: the color it follows (its material's gray while it follows the
+    # scheme). A rule's own color is removed by it.
+    gray = {"r": 0.85, "g": 0.85, "b": 0.85, "a": 1}
+    assert result["detectedDefaults"] == [["Radius", 0.1], ["Color", gray]]
+    assert result["userDefaults"] == ["Color"]
+    assert result["changed"] == [True, True]  # each label's own radius differs from its element's
+    assert result["resetRadius"] is None  # a reset gives the field back to the element
 
 
 def test_a_bond_draft_lands_after_the_last_bond_rule_and_is_expanded() -> None:
@@ -726,7 +763,7 @@ def test_a_bond_draft_lands_after_the_last_bond_rule_and_is_expanded() -> None:
 let result;
 const config = parseSceneConfig(args[0]);
 const twoRules = { ...config, bonds: [...config.bonds, { ...config.bonds[0], a: "O", b: "O" }] };
-const nodes = bondsNodes({
+const nodes = bondsRuleNodes({ tabs: null,
   config: twoRules, names: ["Mg", "O"], distances: new Map(), apply: () => {}, draft: ["O", "Mg"], onDraft: () => {},
   automatic: new Set(), detected: new Map(), detection: { tolerance: 0.15, metalPairs: false },
   onDetection: () => {}, detect: () => [],
@@ -748,18 +785,18 @@ let result;
 const base = parseSceneConfig(args[0]);
 const cluster = { kind: "molecule", atoms: ["Mg", "O"], min: 1.8, max: 2.4 };
 const config = parseSceneConfig({ ...args[0], clusters: [cluster] });
-const input = (draft) => ({
+const input = (draft) => ({ coloring: noColoring(), tabs: null,
   config, names: ["Mg", "O"], distances: new Map(), apply: () => {}, draft, onDraft: () => {},
   automatic: new Set(), automaticRings: new Set(), detected: new Map(), detect: () => [],
 });
 const titlesOf = (draft) => shapesNodes(input(draft)).map((node) => node.title);
-const polyhedronDraft = { kind: "polyhedron", centre: "", ligands: "", clusterKind: "molecule", atoms: "" };
+const polyhedronDraft = { kind: "polyhedron", center: "", ligands: "", clusterKind: "molecule", atoms: "" };
 const clusterDraft = { ...polyhedronDraft, kind: "cluster" };
 result = {
   none: titlesOf(null),
   polyhedron: titlesOf(polyhedronDraft),
   cluster: titlesOf(clusterDraft),
-  base: shapesNodes({ ...input(null), config: base }).map((node) => node.title),
+  base: shapesNodes({ coloring: noColoring(), tabs: null, ...input(null), config: base }).map((node) => node.title),
 };
 """,
         _rocksalt(),
@@ -781,7 +818,7 @@ const config = parseSceneConfig({ ...args[0], clusters: [
   { kind: "ring", atoms: ["C"], min: 1.3, max: 1.6 },
   { kind: "molecule", atoms: ["Mg", "O"], min: 1.8, max: 2.4, min_size: 4, max_size: null },
 ] });
-const detected = new Map([[ringDefaultKey("ring C,N 5–6-ring"), { color: [1, 0, 0], sizes: [5, 6] }]]);
+const detected = new Map([[ringDefaultKey("ring C,N 5–6-ring"), { sizes: [5, 6] }]]);
 const automaticRings = new Set(["ring C,N 5–6-ring"]);
 const edits = [];
 let refused = null;
@@ -794,7 +831,7 @@ const apply = (edit) => {
     return false;
   }
 };
-const nodesFor = (current) => shapesNodes({
+const nodesFor = (current) => shapesNodes({ coloring: noColoring(), tabs: null,
   config: current, names: ["Mg", "O", "C", "N"], distances: new Map(), apply, draft: null, onDraft: () => {},
   automatic: new Set(), automaticRings, detected, detect: () => ({ polyhedra: [], rings: [] }),
 });
@@ -912,3 +949,480 @@ result = {
     assert result["titles"] == ["Detect shapes", "Mg (O)", "C, N 5–6-ring", "C 5–7-ring", "Mg, O 4–6-molecule"]
     assert result["defaultOfEdited"] == [5, 6]
     assert result["reset"] == [5, 6]
+
+
+def test_motion_controls_write_hysteresis_as_a_fraction_and_debounce_in_frames() -> None:
+    # The Motion section (motion-nodes.ts): Hysteresis is shown in percent and written as a fraction; Ignore blips is
+    # written in frames. Each shows its schema default for its reset dot.
+    result = node_json(
+        """
+let result;
+const config = parseSceneConfig(args[0]);
+const edits = [];
+const [, folder] = motionNodes(config, (edit) => edits.push(edit()));
+const nodes = folder.children;
+nodes[0].commit(7);
+nodes[1].commit(0);
+result = {
+  folder: [folder.title, folder.expanded],
+  labels: nodes.map((node) => node.label),
+  units: nodes.map((node) => node.unit ?? null),
+  values: nodes.map((node) => node.value),
+  defaults: nodes.map((node) => node.default),
+  hysteresis: edits[0].motion,
+  debounce: edits[1].motion,
+};
+""",
+        _rocksalt(),
+    )
+    assert result["folder"] == ["Bonds over time", True]
+    assert result["labels"] == ["Hysteresis (%)", "Ignore blips"]
+    assert result["units"] == [None, "frames"]
+    assert result["values"] == [5, 3]
+    assert result["defaults"] == [5, 3]
+    assert result["hysteresis"] == {"hysteresis": 0.07, "debounce": 3}
+    assert result["debounce"] == {"hysteresis": 0.05, "debounce": 0}
+
+
+def test_the_loop_row_leads_the_motion_section_and_sets_the_end_mode_not_the_config() -> None:
+    result = node_json(
+        """
+let result;
+const config = parseSceneConfig(args[0]);
+const edits = [];
+const nodes = motionNodes(config, (edit) => edits.push(edit()));
+const loop = nodes[0];
+const before = { label: loop.label, kind: loop.kind, value: loop.value };
+loop.commit(false);
+result = { before, mode: playback.endMode.value, edits: edits.length, after: motionNodes(config, () => {})[0].value };
+""",
+        _rocksalt(),
+    )
+    assert result == {
+        "before": {"label": "Loop", "kind": "checkbox", "value": True},
+        "mode": "once",
+        "edits": 0,
+        "after": False,
+    }
+
+
+def test_the_first_untick_of_an_inherited_cell_writes_all_three() -> None:
+    # A config that leaves cells.periodic out inherits its file's flags (here all three, the panel's resolved flags).
+    # The first Periodic edit writes all three, so the file's pbc no longer decides the config's cell.
+    result = node_json(
+        """
+let result;
+const config = parseSceneConfig(args[0]);
+const edits = [];
+const apply = (edit) => edits.push(edit());
+cellNodes(config, [true, true, true], false, apply)[0].items[1].commit(false);
+result = {
+  edits: edits.length,
+  periodic: edits[0].cell.periodic,
+};
+""",
+        {},
+    )
+    assert result["edits"] == 1
+    assert result["periodic"] == [True, False, True]
+
+
+def test_the_element_picker_writes_only_the_labels_element() -> None:
+    result = node_json(
+        """
+let result;
+const config = parseSceneConfig(args[0]);
+const edits = [];
+const colors = { scheme: "vesta", table: {}, change: () => config, elementOf: (n) => n, countOf: () => 3 };
+const nodes = atomsNodesOf(config, ["Mg", "O"], (edit) => edits.push(edit()), colors);
+const picker = nodes[3].children[0];
+picker.commit("S");
+result = {
+  summary: nodes[3].summary,
+  options: [picker.options[0], picker.options[16]],
+  element: edits[0].labels.elements.O,
+  styles: Object.keys(edits[0].element_styles),
+};
+""",
+        _rocksalt(),
+    )
+    assert result["summary"] == "O · 3"
+    assert result["options"] == [{"text": "?", "value": "X"}, {"text": "S", "value": "S"}]
+    assert result["element"] == "S"
+    assert result["styles"] == []  # the scheme gives S its color and radius: nothing is written for it
+
+
+WATER = {
+    "labels": {"elements": {"OW": "O", "HW1": "H", "HW2": "H", "CA": "C"}},
+    "element_styles": {"H": {"radius": 0.25, "color": [1, 1, 1, 1]}, "O": {"radius": 0.6, "color": [1, 0, 0, 1]}},
+    "elements": {"HW1": {"color": [0.2, 0.4, 1, 1]}},
+}
+WATER_JS = """
+let result;
+const config = parseSceneConfig(args[0]);
+const edits = [];
+const apply = (edit) => edits.push(edit());
+const elements = { OW: "O", HW1: "H", HW2: "H", CA: "C" };
+const table = { H: { color: [0.5, 0.5, 0.5, 1], radius: 0.4 }, O: { color: [0.5, 0.5, 0.5, 1], radius: 0.4 },
+  C: { color: [0.5, 0.5, 0.5, 1], radius: 0.4 } };
+const colors = { scheme: "vesta", table, change: () => config, elementOf: (n) => elements[n], countOf: () => 10 };
+const labels = ["OW", "HW1", "HW2", "CA"];
+"""
+
+
+def test_atoms_have_elements_and_labels_tabs_when_an_element_has_two_labels() -> None:
+    result = node_json(
+        WATER_JS
+        + """
+const nodes = atomsNodesOf(config, labels, apply, colors, { tab: "labels" });
+const single = atomsNodesOf(config, ["OW", "CA"], apply, colors);
+const [tabs] = nodes;
+result = {
+  kinds: nodes.map((node) => node.kind),
+  pages: tabs.pages.map((page) => ({
+    title: page.title,
+    first: page.children[0].label,
+    second: page.children[1].title,
+    titles: page.children.slice(2).map((n) => n.title ?? n.label),
+  })),
+  selected: tabs.selected,
+  singleKinds: single.map((node) => node.kind),
+};
+""",
+        WATER,
+    )
+    assert result["kinds"] == ["tabs"]
+    assert [page["title"] for page in result["pages"]] == ["Elements", "Labels"]
+    assert all(page["first"] == "Color scheme" for page in result["pages"])
+    assert all(page["second"] == "Reset colors to scheme" for page in result["pages"])
+    # The elements come in the order the labels are given (the section sorts them by element first).
+    assert result["pages"][0]["titles"] == ["O", "H", "C"]
+    assert result["pages"][1]["titles"] == ["OW", "HW1", "HW2", "CA"]
+    assert result["selected"] == 1
+    # Every label its own element: the list as before, after the scheme row and the reset button.
+    assert result["singleKinds"] == ["list", "button", "folder", "folder"]
+
+
+def test_an_element_folder_edits_element_styles_and_marks_a_field_a_label_overrides() -> None:
+    result = node_json(
+        WATER_JS
+        + """
+const [tabs] = atomsNodesOf(config, labels, apply, colors);
+const h = tabs.pages[0].children.find((node) => node.title === "H");
+const [color, radius] = h.children;
+radius.commit(0.3);
+color.commit({ r: 0, g: 1, b: 0, a: 1 });
+h.visible.commit(false);
+const o = tabs.pages[0].children.find((node) => node.title === "O");
+result = {
+  summary: h.summary,
+  mixed: [color.mixed, radius.mixed],
+  oMixed: o.children.map((c) => c.mixed),
+  radius: edits[0].element_styles.H.radius,
+  color: edits[1].element_styles.H.color,
+  hwColor: edits[1].elements.HW1.color,
+  hiddenLabels: Object.keys(edits[2].elements).filter((l) => edits[2].elements[l].visible === false),
+  default: [color.default, radius.default],
+};
+""",
+        WATER,
+    )
+    assert result["summary"] == "2 labels · 20"
+    assert result["mixed"] == [True, False]  # HW1 sets its color, not its radius
+    assert result["oMixed"] == [False, False]
+    assert result["radius"] == pytest.approx(0.3)
+    assert result["color"] == [0, 1, 0, 1]
+    assert result["hwColor"] == [0.2, 0.4, 1, 1]  # the label's own style is left alone
+    assert sorted(result["hiddenLabels"]) == ["HW1", "HW2"]
+    assert result["default"] == [{"r": 0.5, "g": 0.5, "b": 0.5, "a": 1}, 0.4]
+
+
+def test_a_label_takes_its_elements_style_and_a_filter_hides_folders_without_a_rebuild() -> None:
+    result = node_json(
+        WATER_JS
+        + """
+const shown = atomsNodesOf(config, labels, apply, colors, { tab: "labels" })[0].pages[1].children.slice(2);
+const filtered = atomsNodesOf(config, labels, apply, colors, { tab: "labels", filter: "hw" });
+const folders = filtered[0].pages[1].children.slice(2);
+const hw2 = shown.find((n) => n.title === "HW2");
+const hw1 = shown.find((n) => n.title === "HW1");
+hw1.children[1].commit({ r: 1, g: 1, b: 1, a: 1 });
+hw2.children[2].commit(0.25);
+result = {
+  hw2: [hw2.children[1].value, hw2.children[2].value],
+  hw1: [hw1.children[1].value, hw1.children[2].value],
+  hidden: folders.map((n) => [n.title, n.hidden]),
+  sameKey: structureKey(atomsNodesOf(config, labels, apply, colors, { tab: "labels" })) === structureKey(filtered),
+  hw1Reset: edits[0].elements.HW1 ?? null,
+  hw2Reset: edits[1].elements.HW2 ?? null,
+};
+""",
+        WATER,
+    )
+    assert result["hw2"] == [{"r": 1, "g": 1, "b": 1, "a": 1}, 0.25]
+    assert result["hw1"] == [{"r": 0.2, "g": 0.4, "b": 1, "a": 1}, 0.25]
+    assert result["hidden"] == [["OW", True], ["HW1", False], ["HW2", False], ["CA", True]]
+    assert (
+        result["sameKey"] is True
+    )  # a filter hides folders, so the pane is not rebuilt (a focused field keeps its focus)
+    # Setting a field to what the element gives is a reset: the label gives its own value back (an empty entry goes).
+    assert result["hw1Reset"] is None
+    assert result["hw2Reset"] is None
+
+
+def test_bonds_have_an_elements_tab_and_a_labels_tab_and_an_exception_makes_the_element_rule_mixed() -> None:
+    result = node_json(
+        """
+let result;
+const config = parseSceneConfig({
+  bonds: [
+    { a: "H", b: "O", match: "elements", min: 0.4, max: 1.2 },
+    { a: "HW1", b: "OW", min: 0.4, max: 0.9 },
+  ],
+});
+const labels = [
+  { label: "OW", element: "O", count: 1 },
+  { label: "HW1", element: "H", count: 1 },
+  { label: "HW2", element: "H", count: 1 },
+];
+const tabs = ruleTabsOf(labels, new Map(), "elements", () => {});
+const nodes = bondsNodes({ tabs, config, names: ["OW", "HW1", "HW2"], distances: new Map(), apply: () => {},
+  draft: null, onDraft: () => {}, automatic: new Set(), detected: new Map(),
+  detection: { tolerance: 0.15, metalPairs: false }, onDetection: () => {}, detect: () => [] });
+const pageTitles = (page) => page.children.filter((node) => node.kind === "folder").map((node) => node.title);
+const windowOf = (page, title) =>
+  page.children.find((node) => node.title === title).children.find((node) => node.kind === "interval");
+const [tabsNode] = nodes;
+const [elements, labelsPage] = tabsNode.pages;
+result = {
+  top: nodes.map((node) => node.kind),
+  titles: tabsNode.pages.map((page) => page.title),
+  elements: pageTitles(elements),
+  labels: pageTitles(labelsPage),
+  elementWindowMixed: windowOf(elements, "H–O").mixed,
+  labelWindowMixed: windowOf(labelsPage, "HW1–OW").mixed,
+  flat: ruleTabsOf(
+    [{ label: "Mg", element: "Mg", count: 1 }, { label: "O", element: "O", count: 1 }],
+    new Map(), "labels", () => {},
+  ),
+};
+""",
+        {},
+    )
+    assert result["top"] == ["tabs"]
+    assert result["titles"] == ["Elements", "Labels"]
+    assert result["elements"] == ["Detect from radii", "H–O"]
+    assert result["labels"] == ["Detect from radii", "HW1–OW"]
+    assert result["elementWindowMixed"] is True
+    assert result["labelWindowMixed"] is False
+    assert result["flat"] is None
+
+
+def test_the_atoms_header_counts_are_compact_and_its_title_is_exact() -> None:
+    result = node_json(
+        """
+let result;
+const counts = [1, 999, 4321, 9999, 10000, 19385, 99949, 99950, 100000, 119600, 999499, 999500, 1200000];
+result = {
+  counts: counts.map(compactCount),
+  header: atomsHeaderText(19385, 86),
+  singular: atomsHeaderText(1, 1),
+  title: atomsHeaderTitle(19385, 86),
+  singularTitle: atomsHeaderTitle(1, 1),
+};
+""",
+        {},
+    )
+    assert result["counts"] == [
+        "1",
+        "999",
+        "4,321",
+        "9,999",
+        "10k",
+        "19.4k",
+        "99.9k",
+        "100k",
+        "100k",
+        "120k",
+        "999k",
+        "1M",
+        "1.2M",
+    ]
+    assert result["header"] == "19.4k atoms · 86 labels"
+    assert result["singular"] == "1 atom · 1 label"
+    assert result["title"] == "19,385 atoms in 86 labels"
+    assert result["singularTitle"] == "1 atom in 1 label"
+
+
+def test_a_pick_of_a_bond_or_polyhedron_of_an_element_rule_names_the_elements_tab() -> None:
+    result = node_json(
+        """
+let result;
+const config = parseSceneConfig({
+  bonds: [{ a: "H", b: "O", match: "elements", min: 0.4, max: 1.2 }],
+  polyhedra: [{ center: "Si", ligands: ["O"], match: "elements", min: 0, max: 2 }],
+});
+const ends = [{ label: "HW1", element: "H", ref: null }, { label: "OW", element: "O", ref: null }];
+const pick = { kind: "polyhedron", name: "P", center: "SiA at (0, 0, 0)", centerElement: "Si",
+  bonds: "", mean: "", delta: "" };
+result = {
+  bond: styleTargetOf({ kind: "bond", name: "b", length: "0.96", ends }, config),
+  polyhedron: styleTargetOf(pick, config),
+};
+""",
+        {},
+    )
+    assert result["bond"] == {"section": "bonds", "key": "bond:0", "tab": "elements"}
+    assert result["polyhedron"]["tab"] == "elements"
+
+
+# ---- the color model: the scheme rows, the follow rows and Reset colors to scheme (docs/ui.md "Colors") ----
+
+
+def test_the_bonds_scheme_row_leads_the_section_and_a_change_writes_only_the_scheme_table() -> None:
+    result = node_json(
+        """
+let result;
+const config = parseSceneConfig(args[0]);
+const edits = [];
+const nodes = bondsNodes({ tabs: null, config, names: ["Mg", "O"], distances: new Map(),
+  apply: (edit) => edits.push(edit()), draft: null, onDraft: () => {}, automatic: new Set(), detected: new Map(),
+  detection: { tolerance: 0.15, metalPairs: false }, onDetection: () => {}, detect: () => [] });
+const [scheme] = nodes;
+scheme.commit("gray");
+result = {
+  kind: scheme.kind, label: scheme.label, value: scheme.value, options: scheme.options,
+  written: edits[0].scheme,
+  rest: { ...edits[0], scheme: null, materials: null },
+  before: { ...config, scheme: null, materials: null },
+};
+""",
+        _rocksalt(),
+    )
+    assert result["kind"] == "list" and result["label"] == "Color scheme" and result["value"] == "atoms"
+    assert result["options"] == [
+        {"text": "By atoms", "value": "atoms"},
+        {"text": "Gray", "value": "gray"},
+        {"text": "White", "value": "white"},
+    ]
+    assert result["written"] == {"atoms": "auto", "bonds": "gray"}
+    assert result["rest"] == result["before"]
+
+
+def test_a_bond_rule_dot_is_split_in_its_two_atoms_colors_while_it_follows_them() -> None:
+    result = node_json(
+        """
+let result;
+const table = { Mg: { color: [0.2, 0.7, 0.3, 1], radius: 0.4 }, O: { color: [0.9, 0.1, 0.1, 1], radius: 0.6 } };
+const dotOf = (patch, rule = {}) => {
+  const config = parseSceneConfig({ bonds: [{ a: "Mg", b: "O", min: 1, max: 3, ...rule }], scheme: patch });
+  const coloring = new Coloring(config, table, new Map([["Mg", "Mg"], ["O", "O"]]));
+  const [, folder] = bondsRuleNodes({ coloring, tabs: null, config, names: ["Mg", "O"], distances: new Map(),
+    apply: () => {}, draft: null, onDraft: () => {}, automatic: new Set(), detected: new Map(),
+    detection: { tolerance: 0.15, metalPairs: false }, onDetection: () => {}, detect: () => [] });
+  const { rgba, second } = folder.swatch;
+  const flat = (c) => (c === undefined ? null : [c.r, c.g, c.b, c.a]);
+  return { first: flat(rgba), second: flat(second) };
+};
+result = {
+  atoms: dotOf({ atoms: "vesta", bonds: "atoms" }),
+  gray: dotOf({ atoms: "vesta", bonds: "gray" }),
+  own: dotOf({ atoms: "vesta", bonds: "atoms" }, { color: [1, 0, 1, 1] }),
+};
+""",
+        {},
+    )
+    assert result["atoms"] == {"first": [0.2, 0.7, 0.3, 1], "second": [0.9, 0.1, 0.1, 1]}
+    assert result["gray"]["second"] is None and result["gray"]["first"][:3] == [0.85, 0.85, 0.85]
+    assert result["own"] == {"first": [1, 0, 1, 1], "second": None}
+
+
+def test_two_rules_of_one_pair_have_distinct_titles_and_keys_the_newer_one_second() -> None:
+    result = node_json(
+        """
+let result;
+const config = parseSceneConfig({
+  bonds: [
+    { a: "H", b: "O", min: 0.4, max: 1.12 },
+    { a: "C", b: "C", min: 0.4, max: 1.8 },
+    { a: "H", b: "O", min: 1.5, max: 2.2 },
+  ],
+});
+const nodes = bondsRuleNodes({ tabs: null, config, names: ["H", "O", "C"], distances: new Map(), apply: () => {},
+  draft: null, onDraft: () => {}, automatic: new Set(), detected: new Map(),
+  detection: { tolerance: 0.15, metalPairs: false }, onDetection: () => {}, detect: () => [] });
+const folders = nodes.filter((node) => node.kind === "folder" && node.foldKey !== undefined);
+result = folders.map((node) => [node.title, node.foldKey]);
+""",
+        {},
+    )
+    # The pair C–C has one rule: its bare name. The two H–O rules: the windows, the older (config index 0) first.
+    assert result == [
+        ["C–C", "bond:1"],
+        ["H–O 0.4–1.12 Å", "bond:0"],
+        ["H–O 1.5–2.2 Å", "bond:2"],
+    ]
+
+
+def test_a_shape_color_follows_its_center_and_its_reset_removes_the_color() -> None:
+    result = node_json(
+        """
+let result;
+const config = parseSceneConfig({ ...args[0], polyhedra: [{ ...args[0].polyhedra[0], color: undefined }] });
+const edits = [];
+const table = { Mg: { color: [0.2, 0.7, 0.3, 1], radius: 0.4 } };
+const coloringOf = (cfg) => new Coloring(cfg, table, new Map([["Mg", "Mg"]]));
+const folder = (cfg) => shapesNodes({ coloring: coloringOf(cfg), tabs: null, config: cfg,
+  names: ["Mg", "O"], distances: new Map(), apply: (edit) => edits.push(edit()), draft: null, onDraft: () => {},
+  automatic: new Set(), automaticRings: new Set(), detected: new Map(), detect: () => [] })[1];
+const colorOf = (node) => node.children.find((control) => control.kind === "color");
+const following = colorOf(folder(config));
+following.commit({ r: 1, g: 0, b: 1, a: 1 });
+const own = edits[0];
+const owned = colorOf(folder(own));
+owned.commit(owned.default);
+result = {
+  followingValue: following.value, followingDefault: following.default,
+  own: own.polyhedra[0].color, ownValue: owned.value, ownDefault: owned.default,
+  afterReset: edits[1].polyhedra[0].color,
+};
+""",
+        _rocksalt(),
+    )
+    green = {"r": 0.2, "g": 0.7, "b": 0.3, "a": 1}
+    assert result["followingValue"] == result["followingDefault"] == green  # follows the center's resolved color
+    assert result["own"] == [1, 0, 1, 1] and result["ownValue"] == {"r": 1, "g": 0, "b": 1, "a": 1}
+    assert result["ownDefault"] == green  # the reset dot returns to the center's color
+    assert result["afterReset"] is None  # and removes the field
+
+
+def test_reset_colors_to_scheme_is_one_edit_that_removes_every_color() -> None:
+    result = node_json(
+        """
+let result;
+const config = parseSceneConfig({ ...args[0], element_styles: { Mg: { color: [1, 0, 0, 1], radius: 0.7 } },
+  polyhedra: [{ ...args[0].polyhedra[0], color: [0, 1, 0, 1] }] });
+const edits = [];
+const colors = { scheme: "vesta", table: {}, change: () => config, elementOf: (n) => n, countOf: () => 1 };
+const nodes = atomsNodesOf(config, ["Mg", "O"], (edit) => edits.push(edit()), colors);
+const reset = nodes[1];
+reset.commit();
+const [after] = edits;
+result = {
+  edits: edits.length,
+  labelColors: Object.values(after.elements).map((entry) => entry.color),
+  styles: after.element_styles,
+  shapes: after.polyhedra.map((rule) => rule.color),
+  bonds: after.bonds.map((rule) => rule.color),
+  before: { bonds: config.bonds.map((rule) => rule.color) },
+};
+""",
+        _rocksalt(),
+    )
+    assert result["edits"] == 1
+    assert all(color is None for color in result["labelColors"])
+    assert result["styles"] == {
+        "Mg": {**dict.fromkeys(("visible", "representation", "material")), "radius": 0.7, "color": None}
+    }
+    assert result["shapes"] == [None]
+    assert result["bonds"] == result["before"]["bonds"]  # bond colors are left alone

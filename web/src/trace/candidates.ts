@@ -9,7 +9,7 @@ import { ellipseFromBasis, ellipseRms } from "./ellipse";
 const SEGMENT_MARGIN_PX = 2; // a line candidate covers its segment plus this much at each end
 const MIN_SPAN_PX = 1e-6; // a segment shorter than this has no direction, so its length (or squared length) is guarded
 const PARALLEL_COS = 1e-6; // a plane whose normal is this nearly perpendicular to a cylinder's axis is parallel to it
-const HALF_AXIS = 0.5; // an instance's axis column runs from its centre half its length each way
+const HALF_AXIS = 0.5; // an instance's axis column runs from its center half its length each way
 
 // A curve a stretch may lie on: a segment, or an ellipse.
 export type Curve = { kind: "line"; a: Pt; b: Pt } | EllipseCurve;
@@ -45,10 +45,10 @@ export function onLine(a: Pt, b: Pt, p: Pt): Pt {
   return [a[0] + t * dx, a[1] + t * dy];
 }
 
-// An instance's frame from its matrix (column-major, as instancing.ts writes it): its centre, the half axis (column 1 is
+// An instance's frame from its matrix (column-major, as instancing.ts writes it): its center, the half axis (column 1 is
 // the full axis, from one end to the other), and the two radius columns, ux (column 0) and uz (column 2).
 interface InstanceFrame {
-  centre: THREE.Vector3;
+  center: THREE.Vector3;
   axis: THREE.Vector3;
   ux: THREE.Vector3;
   uz: THREE.Vector3;
@@ -56,48 +56,48 @@ interface InstanceFrame {
 export function instanceFrame(matrix: number[]): InstanceFrame {
   const col = (i: number) => new THREE.Vector3(matrix[4 * i], matrix[4 * i + 1], matrix[4 * i + 2]);
   return {
-    centre: new THREE.Vector3(matrix[12], matrix[13], matrix[14]),
+    center: new THREE.Vector3(matrix[12], matrix[13], matrix[14]),
     axis: col(1).multiplyScalar(HALF_AXIS),
     ux: col(0),
     uz: col(2),
   };
 }
 
-// The screen basis of a circle: its centre, and the two conjugate offsets (CSS px) that the points centre + u and
-// centre + v project to. ellipseFromBasis reads the ellipse off it.
+// The screen basis of a circle: its center, and the two conjugate offsets (CSS px) that the points center + u and
+// center + v project to. ellipseFromBasis reads the ellipse off it.
 interface ScreenBasis {
   c: Pt;
   ua: Pt;
   ub: Pt;
 }
-function screenBasis(screen: Screen, centre: THREE.Vector3, u: THREE.Vector3, v: THREE.Vector3): ScreenBasis {
-  const c = screen(centre);
-  const a = screen(centre.clone().add(u));
-  const b = screen(centre.clone().add(v));
+function screenBasis(screen: Screen, center: THREE.Vector3, u: THREE.Vector3, v: THREE.Vector3): ScreenBasis {
+  const c = screen(center);
+  const a = screen(center.clone().add(u));
+  const b = screen(center.clone().add(v));
   return { c, ua: [a[0] - c[0], a[1] - c[1]], ub: [b[0] - c[0], b[1] - c[1]] };
 }
 
-// The ellipse that a circle of the offsets u and v around `centre` projects to: a cylinder's end or a cone's base, and
+// The ellipse that a circle of the offsets u and v around `center` projects to: a cylinder's end or a cone's base, and
 // the section of a sphere or cylinder by a plane.
-function capEllipse(screen: Screen, centre: THREE.Vector3, u: THREE.Vector3, v: THREE.Vector3): Ellipse {
-  const { c, ua, ub } = screenBasis(screen, centre, u, v);
+function capEllipse(screen: Screen, center: THREE.Vector3, u: THREE.Vector3, v: THREE.Vector3): Ellipse {
+  const { c, ua, ub } = screenBasis(screen, center, u, v);
   return ellipseFromBasis(c, ua, ub);
 }
 
 // A circle or ellipse of a sphere (an atom or a dot): its silhouette, the image of the sphere in the view.
-export function sphereCurves(view: View, centre: THREE.Vector3, radius: number): Curve[] {
-  const image = view.sphereImage(view.toCam(centre), radius);
+export function sphereCurves(view: View, center: THREE.Vector3, radius: number): Curve[] {
+  const image = view.sphereImage(view.toCam(center), radius);
   return image
     ? [{ kind: "ellipse", e: { cx: image.cx, cy: image.cy, rx: image.rx, ry: image.ry, phi: image.phi } }]
     : [];
 }
 
 // A cylinder from its instance matrix (column-major, as instancing.ts writes it): column 0 the x radius, column 1 the
-// axis from one end to the other, column 2 the z radius, and the translation the centre. Its two end circles, and the
+// axis from one end to the other, column 2 the z radius, and the translation the center. Its two end circles, and the
 // two side lines that touch the projected ends on either side.
 export function cylinderCurves(matrix: number[], screen: Screen): Curve[] {
-  const { centre, axis, ux, uz } = instanceFrame(matrix);
-  const ends = [centre.clone().sub(axis), centre.clone().add(axis)];
+  const { center, axis, ux, uz } = instanceFrame(matrix);
+  const ends = [center.clone().sub(axis), center.clone().add(axis)];
   const caps = ends.map((end) => capEllipse(screen, end, ux, uz));
   const pa = screen(ends[0]);
   const pb = screen(ends[1]);
@@ -127,9 +127,9 @@ export function cylinderCurves(matrix: number[], screen: Screen): Curve[] {
 // base ellipse, and the two silhouette lines from the apex to that ellipse, when the apex projects outside it. Seen
 // tip-on the apex projects inside the base, and the cone is the base ellipse alone.
 export function coneCurves(matrix: number[], screen: Screen): Curve[] {
-  const { centre, axis, ux, uz } = instanceFrame(matrix);
-  const apex = screen(centre.clone().add(axis));
-  const { c, ua, ub } = screenBasis(screen, centre.clone().sub(axis), ux, uz);
+  const { center, axis, ux, uz } = instanceFrame(matrix);
+  const apex = screen(center.clone().add(axis));
+  const { c, ua, ub } = screenBasis(screen, center.clone().sub(axis), ux, uz);
   const ellipse: Curve = { kind: "ellipse", e: ellipseFromBasis(c, ua, ub) };
   const touches = tangentPoints(c, ua, ub, apex);
   if (!touches) return [ellipse];
@@ -164,23 +164,23 @@ export function edgeCurves(edges: [THREE.Vector3, THREE.Vector3][], screen: Scre
 // The section of a sphere by the plane of a polyhedron face (normal n through point p0): a circle, projected. Null when
 // the plane misses the sphere.
 export function sectionCurve(
-  centre: THREE.Vector3,
+  center: THREE.Vector3,
   radius: number,
   face: [THREE.Vector3, THREE.Vector3, THREE.Vector3],
   screen: Screen,
 ): Curve | null {
   const [p0, p1, p2] = face;
   const n = new THREE.Triangle(p0, p1, p2).getNormal(new THREE.Vector3());
-  const d = n.dot(new THREE.Vector3().subVectors(centre, p0));
+  const d = n.dot(new THREE.Vector3().subVectors(center, p0));
   if (Math.abs(d) >= radius) return null;
-  const foot = centre.clone().addScaledVector(n, -d);
+  const foot = center.clone().addScaledVector(n, -d);
   const rho = Math.sqrt(radius * radius - d * d);
   const u = new THREE.Vector3().subVectors(p1, p0).normalize();
   const v = new THREE.Vector3().crossVectors(n, u).normalize();
   return { kind: "ellipse", e: capEllipse(screen, foot, u.clone().multiplyScalar(rho), v.clone().multiplyScalar(rho)) };
 }
 
-// The section of a cylinder (instance matrix, as cylinderCurves reads it) by the plane of a face: an ellipse centred
+// The section of a cylinder (instance matrix, as cylinderCurves reads it) by the plane of a face: an ellipse centered
 // where the axis meets the plane, with its major semi-axis r / cos(alpha) along the axis's projection into the plane
 // (alpha is the angle between the plane's normal and the axis) and its minor one r. Null when the plane is parallel to
 // the axis.
@@ -198,14 +198,14 @@ export function cylinderSectionCurve(
   const cosAlpha = Math.abs(n.dot(dir));
   if (cosAlpha < PARALLEL_COS) return null;
   const t = n.dot(new THREE.Vector3().subVectors(p0, c)) / n.dot(dir);
-  const centre = c.clone().addScaledVector(dir, t);
+  const center = c.clone().addScaledVector(dir, t);
   const along = dir.clone().addScaledVector(n, -dir.dot(n)).normalize(); // the axis's projection into the plane
   const across = new THREE.Vector3().crossVectors(n, along).normalize();
   return {
     kind: "ellipse",
     e: capEllipse(
       screen,
-      centre,
+      center,
       along.clone().multiplyScalar(radius / cosAlpha),
       across.clone().multiplyScalar(radius),
     ),

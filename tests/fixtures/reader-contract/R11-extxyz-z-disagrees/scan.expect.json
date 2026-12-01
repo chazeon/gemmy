@@ -1,0 +1,12 @@
+{
+  "frames": [
+    {
+      "number": 1,
+      "timestep": null,
+      "start": 0,
+      "end": 100,
+      "canonical": "2\nLattice=\"4 0 0 0 4 0 0 0 4\" Properties=species:S:1:Z:I:1:pos:R:3\nFe 8 0.0 0.0 0.0\nO 8 2.0 2.0 2.0\n"
+    }
+  ],
+  "droppedTail": false
+}

@@ -1,4 +1,4 @@
-# Ice Ih: O-H covalent bonds plus dashed H-bonds, H1 (up) and H2 (down) in different colours.
+# Ice Ih: O-H covalent bonds plus dashed H-bonds, H1 (up) and H2 (down) in different colors.
 # Same content as config.json (tests/test_examples.py checks they agree).
 structure = "POSCAR"  # relative to this file
 polyhedra = []
@@ -29,9 +29,8 @@ base_color = [0.3, 0.3, 0.3, 1.0]
 roughness = 0.5
 
 [cells]
-supercell = [1, 1, 1]
 periodic = [true, true, true]
-box = { x = [0, 1], y = [0, 1], z = [0, 1] }
+box = { a = [0, 1], b = [0, 1], c = [0, 1] }
 
 # Covalent O-H, one rule per H label (bonds match species labels exactly). "ends": an H across the box boundary is
 # still drawn with its O.

@@ -1,4 +1,4 @@
-// The pure part of the SVG export: number formatting and colours. Path data (trace/) and attribute values are built
+// The pure part of the SVG export: number formatting and colors. Path data (trace/) and attribute values are built
 // from these; the DOM that holds them is made in svg-dom.ts, which escapes the text itself. Nothing here touches the
 // DOM.
 import { Color, LinearSRGBColorSpace, SRGBColorSpace } from "three";
@@ -14,20 +14,20 @@ export const fmt = (x: number): string =>
 // A point as an SVG coordinate pair, "x y".
 export const fmtPt = (p: readonly number[]): string => `${fmt(p[0])} ${fmt(p[1])}`;
 
-// The CSS hex (#rrggbb) of an sRGB colour, as it is.
+// The CSS hex (#rrggbb) of an sRGB color, as it is.
 export function srgbHex(rgb: number[]): string {
   return `#${new Color().setRGB(rgb[0], rgb[1], rgb[2], SRGBColorSpace).getHexString()}`;
 }
 
-// The CSS hex of a colour given as linear components: the outline colour of the live view's shader and of Blender's
+// The CSS hex of a color given as linear components: the outline color of the live view's shader and of Blender's
 // Freestyle line, both read as linear (see render/draw.ts). getHexString encodes it to sRGB for the file.
 export function linearHex(rgb: readonly number[]): string {
   return `#${new Color().setRGB(rgb[0], rgb[1], rgb[2], LinearSRGBColorSpace).getHexString()}`;
 }
 
-// The toon material darkens the linear colour, so the shaded band does too: sRGB -> linear, times `darkening`, back
+// The toon material darkens the linear color, so the shaded band does too: sRGB -> linear, times `darkening`, back
 // to sRGB. setRGB converts into THREE's working (linear) space and getHexString converts back out. Checked: this
-// gives the same hex as the explicit convertSRGBToLinear / convertLinearToSRGB chain for every example colour.
+// gives the same hex as the explicit convertSRGBToLinear / convertLinearToSRGB chain for every example color.
 export function shadedBand(base: number[], darkening: number): string {
   return `#${new Color().setRGB(base[0], base[1], base[2], SRGBColorSpace).multiplyScalar(darkening).getHexString()}`;
 }

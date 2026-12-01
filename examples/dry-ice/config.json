@@ -35,16 +35,25 @@
     }
   },
   "cells": {
-    "supercell": [
-      3,
-      3,
-      3
-    ],
     "periodic": [
       true,
       true,
       true
-    ]
+    ],
+    "box": {
+      "a": [
+        0,
+        3
+      ],
+      "b": [
+        0,
+        3
+      ],
+      "c": [
+        0,
+        3
+      ]
+    }
   },
   "bonds": [
     {

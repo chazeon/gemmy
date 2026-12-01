@@ -1,0 +1,26 @@
+{
+  "frames": [
+    {
+      "number": 1,
+      "timestep": null,
+      "start": 0,
+      "end": 121,
+      "canonical": "Fe O\n1.0\n  4.0 0.0 0.0\n  0.0 4.0 0.0\n  0.0 0.0 4.0\nFe O\n1 1\nCartesian configuration=     1\n3.60 2.00 2.00\n2.00 2.00 2.00\n"
+    },
+    {
+      "number": 2,
+      "timestep": null,
+      "start": 121,
+      "end": 182,
+      "canonical": "Fe O\n1.0\n  4.0 0.0 0.0\n  0.0 4.0 0.0\n  0.0 0.0 4.0\nFe O\n1 1\nCartesian configuration=     2\n0.20 2.00 2.00\n2.00 2.00 2.00\n"
+    },
+    {
+      "number": 3,
+      "timestep": null,
+      "start": 182,
+      "end": 243,
+      "canonical": "Fe O\n1.0\n  4.0 0.0 0.0\n  0.0 4.0 0.0\n  0.0 0.0 4.0\nFe O\n1 1\nCartesian configuration=     3\n0.40 2.00 2.00\n2.00 2.00 2.00\n"
+    }
+  ],
+  "droppedTail": false
+}

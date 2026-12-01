@@ -75,7 +75,7 @@ class WorldMixin:
             nodes.remove(node)
         output = nodes.get("World Output")
         if self._look.toon_bands and output is not None:
-            # Toon bands need dim ambient light, but the picture background should stay the world colour:
+            # Toon bands need dim ambient light, but the picture background should stay the world color:
             # camera rays see the full-strength world, everything else the dim one.
             seen = nodes.new("ShaderNodeBackground")
             seen.name = "PBB_WorldSeen"
@@ -145,7 +145,7 @@ class WorldMixin:
                 floor.is_shadow_catcher = False
 
     def set_camera(self, camera: Camera, extent: float) -> None:
-        """Place the single scene camera. `camera.target` is in the runner's recentred coordinates."""
+        """Place the single scene camera. `camera.target` is in the runner's recentered coordinates."""
         bpy = self._bpy
         location, quat = look_at(camera.target, camera.direction, camera_distance(extent, camera.zoom), camera.up)
         obj = bpy.data.objects.get("PBB_Camera")

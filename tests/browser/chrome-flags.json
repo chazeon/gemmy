@@ -1,0 +1,10 @@
+{
+  "software": ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+  "gpu": {
+    "darwin": [["--use-angle=metal"]],
+    "linux": [
+      ["--use-angle=vulkan", "--enable-features=Vulkan"],
+      ["--use-gl=angle", "--use-angle=gl-egl"]
+    ]
+  }
+}

@@ -107,6 +107,7 @@ export const PANELS = {
   help: { group: "popup", place: "corner", ...flag(false) },
   "file-menu": { group: "popup", place: "top", ...flag(false) },
   "export-menu": { group: "popup", place: "top", ...flag(false) },
+  "player-speed": { group: "popup", place: "player", ...flag(false) },
 } satisfies Record<string, Panel>;
 export type PanelId = keyof typeof PANELS;
 export const POPUPS = (Object.keys(PANELS) as PanelId[]).filter((id) => PANELS[id].group === "popup");

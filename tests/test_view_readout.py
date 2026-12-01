@@ -1,5 +1,5 @@
 """The selection readout (web/src/ui/readout.ts) on a small scene: a benzene ring of six C_dna atoms, a cluster whose
-centre is a computed centroid (ring6), a He-centred polyhedron over the same six atoms (He6), and a C_dna–O bond. The
+center is a computed centroid (ring6), a He-centered polyhedron over the same six atoms (He6), and a C_dna–O bond. The
 readout names each object by its species label, never by its element. The readout of the ring counts its six real
 members and no zero-length bond to the centroid; a ring atom's host is He, never the cluster's centroid. The module runs
 in node, bundled by tests/viewer_bundle.py."""
@@ -8,13 +8,12 @@ from __future__ import annotations
 
 import json
 import math
-import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from viewer_bundle import available, header
+from viewer_bundle import ARGS_LINE, available, header, run_node
 
 pytestmark = pytest.mark.skipif(not available(), reason="node or web/node_modules is missing (cd web && npm ci)")
 RING_RADIUS = 1.4  # angstroms: a C-C distance of a benzene ring
@@ -29,7 +28,7 @@ def _scene() -> dict[str, Any]:
         points.append(
             {"id": f"p{k}", "element": "C", "label": "C_dna", "position": position, "fractional": None, "ref": str(k)}
         )
-    # The cluster's centroid: a computed point (no reference, no atom draws it), at the ring's centre.
+    # The cluster's centroid: a computed point (no reference, no atom draws it), at the ring's center.
     points.append(
         {"id": "p6", "element": "X", "label": "X", "position": [0.0, 0.0, 0.0], "fractional": None, "ref": None}
     )
@@ -94,8 +93,8 @@ def _scene() -> dict[str, Any]:
 
 def _run(body: str, args: Any, tmp_path: Path) -> Any:
     script = tmp_path / "readout.mjs"
-    script.write_text(header() + "\nconst args = JSON.parse(process.argv[2]);\n" + body, encoding="utf-8")
-    result = subprocess.run(["node", str(script), json.dumps(args)], capture_output=True, text=True)
+    script.write_text(header() + ARGS_LINE + body, encoding="utf-8")
+    result = run_node(script, args)
     assert result.returncode == 0, result.stderr
     return json.loads(result.stdout)
 
@@ -110,13 +109,13 @@ loaded.value = {
 };
 const [ring, he] = args.polyhedra;
 const readouts = {};
-describe({ kind: "polyhedron", poly: ring });
+describe({ kind: "polyhedron", poly: ring }, null);
 readouts.ring = readout.value;
-describe({ kind: "polyhedron", poly: he });
+describe({ kind: "polyhedron", poly: he }, null);
 readouts.he = readout.value;
-describe({ kind: "atom", atom: args.atoms[0] });
+describe({ kind: "atom", atom: args.atoms[0] }, null);
 readouts.atom = readout.value;
-describe({ kind: "bond", bond: args.bonds[0] });
+describe({ kind: "bond", bond: args.bonds[0] }, null);
 readouts.bond = readout.value;
 """
 
@@ -137,14 +136,14 @@ def test_a_ring_counts_its_six_members_and_no_centroid_bond(readouts: dict[str, 
     assert ring["delta"] == "0.00"
 
 
-def test_a_cluster_centre_is_named_a_centroid_not_an_element(readouts: dict[str, Any]) -> None:
-    assert readouts["ring"]["centre"] == "centroid"
+def test_a_cluster_center_is_named_a_centroid_not_an_element(readouts: dict[str, Any]) -> None:
+    assert readouts["ring"]["center"] == "centroid"
 
 
-def test_a_polyhedron_centred_on_an_atom_names_the_atom(readouts: dict[str, Any]) -> None:
+def test_a_polyhedron_centered_on_an_atom_names_the_atom(readouts: dict[str, Any]) -> None:
     he = readouts["he"]
     assert he["name"] == "He₆"
-    assert he["centre"] == "He"
+    assert he["center"] == "He"
     assert he["bonds"] == f"6 × {RING_RADIUS:.3f}"
 
 
@@ -155,10 +154,10 @@ def test_an_atom_names_its_label_not_its_element(readouts: dict[str, Any]) -> No
     assert "element" not in atom
 
 
-def test_a_corner_atoms_host_is_the_real_centre_not_the_centroid(readouts: dict[str, Any]) -> None:
+def test_a_corner_atoms_host_is_the_real_center_not_the_centroid(readouts: dict[str, Any]) -> None:
     atom = readouts["atom"]
     assert atom["host"] == "He"
-    assert atom["neighbours"] == f"{RING_RADIUS:.3f}"
+    assert atom["neighbors"] == f"{RING_RADIUS:.3f}"
 
 
 def test_a_bond_names_its_two_labels(readouts: dict[str, Any]) -> None:

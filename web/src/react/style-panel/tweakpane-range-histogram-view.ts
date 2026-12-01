@@ -1,5 +1,5 @@
 // The DOM of a range histogram: a short strip with the bars, the window's band and two handles, and under its ends the
-// two number fields. The colours are Tweakpane's own CSS variables (--in-fg, --mo-fg, --in-bg and the like, set on the
+// two number fields. The colors are Tweakpane's own CSS variables (--in-fg, --mo-fg, --in-bg and the like, set on the
 // pane), so the strip follows the pane's theme. The controller (tweakpane-range-histogram-controller.ts) owns the events.
 import type { View } from "@tweakpane/core";
 import type { Histogram } from "../../compile/pair-distances";

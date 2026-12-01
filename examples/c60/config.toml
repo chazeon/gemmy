@@ -1,4 +1,4 @@
-# Solid C60 (idealised: all molecules in one orientation), fcc, 2x2x2 conventional cells (1920 atoms).
+# Solid C60 (idealized: all molecules in one orientation), fcc, 2x2x2 conventional cells (1920 atoms).
 # Each molecule is drawn as a cage: the hull of its 60 carbons, a truncated icosahedron (12 pentagons, 20 hexagons).
 structure = "POSCAR"
 
@@ -13,8 +13,9 @@ base_color = [0.85, 0.85, 0.85, 1.0]
 roughness = 0.4
 
 [cells]
-supercell = [2, 2, 2]
 periodic = [true, true, true]
+# The window, in fractions of the unit cell: 2x2x2 periods along a, b and c.
+box = { a = [0, 2], b = [0, 2], c = [0, 2] }
 
 # C60 bonds are 1.40 and 1.45 A; intermolecular C-C is about 3 A, outside the window.
 [[bonds]]

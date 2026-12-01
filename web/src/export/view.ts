@@ -3,6 +3,7 @@
 import { Quaternion, Vector2, Vector3 } from "three";
 import { EPS, GEMMY } from "../config";
 import { baseDistance, orthoFrame } from "../camera/framing";
+import type { Drawn } from "../scene/drawn";
 import type { Scene, Vec3 } from "../types";
 
 // Angstrom: the floor on the view depth, so a point in the eye plane never divides by zero.
@@ -11,7 +12,7 @@ const MIN_DEPTH = 1e-3;
 const HORIZON_MARGIN = 1e-3;
 
 interface ViewOptions {
-  centre: Vec3; // the scene's centre, added back to the page coordinates
+  center: Vec3; // the scene's center, added back to the page coordinates
   target: Vec3; // the orbit target, in page coordinates
   quaternion: number[]; // the camera orientation, x y z w (three.js order)
   zoom: number;
@@ -22,17 +23,18 @@ interface ViewOptions {
   lens?: number; // mm, perspective only
 }
 
-// What the SVG export draws: the view, the scene, and what the page shows of it (the atoms and the box, the outlines).
+// What the SVG export draws: the view, the scene, and what the page shows of it (the atoms, bonds and shapes, the box, the outlines).
 export interface SvgOptions extends ViewOptions {
   data: Scene;
-  show: { atoms: boolean; box: boolean; axes: boolean };
+  drawn: Drawn | null; // the points as drawn (3 per point, scene.points order) and their cell, or null for the scene's own
+  show: { atoms: boolean; bonds: boolean; shapes: boolean; box: boolean; displayBox: boolean; axes: boolean };
   outlines: boolean;
   outlineScale: number; // the user's outline width (ui/outline-scale.ts): a multiplier on the automatic width
   lattice: Vec3[]; // the a, b, c vectors, for the triad
-  boxColor: string; // CSS colour of the cell box and the triad hub
+  boxColor: string; // CSS color of the cell box and the triad hub
 }
 
-// An ellipse on screen: its centre, radii and the angle of the rx axis.
+// An ellipse on screen: its center, radii and the angle of the rx axis.
 export interface Ellipse {
   cx: number;
   cy: number;
@@ -69,7 +71,7 @@ export function makeView(o: ViewOptions): View {
   const right = new Vector3(1, 0, 0).applyQuaternion(orientation);
   const up = new Vector3(0, 1, 0).applyQuaternion(orientation);
   const back = new Vector3(0, 0, 1).applyQuaternion(orientation);
-  const offset = vec3(o.centre).add(vec3(o.target));
+  const offset = vec3(o.center).add(vec3(o.target));
   const inverse = orientation.clone().invert();
   const persp = o.projection === "persp";
   const lens = o.lens ?? GEMMY.defaultLens;
@@ -123,9 +125,9 @@ export function viewOfCorner(orientation: Quaternion, origin: [number, number]):
   };
 }
 
-// The image of a sphere (camera-space centre c, radius r) under the pinhole as an ellipse. Exact: the silhouette cone
-// about the line to the centre meets the image plane at radial angles theta -/+ alpha, which fixes the major axis and
-// the centre (it is NOT the projected centre); the minor axis is where the cone meets the line across it. Null when
+// The image of a sphere (camera-space center c, radius r) under the pinhole as an ellipse. Exact: the silhouette cone
+// about the line to the center meets the image plane at radial angles theta -/+ alpha, which fixes the major axis and
+// the center (it is NOT the projected center); the minor axis is where the cone meets the line across it. Null when
 // the sphere reaches the eye plane.
 function perspectiveSphereImage(c: Vector3, r: number, pinhole: Pinhole): Ellipse | null {
   const { eyeZ, focal, W, H } = pinhole;
@@ -137,15 +139,15 @@ function perspectiveSphereImage(c: Vector3, r: number, pinhole: Pinhole): Ellips
   if (dist <= r || theta + alpha >= Math.PI / 2 - HORIZON_MARGIN) return null;
   const nearEdgePx = focal * Math.tan(theta - alpha);
   const farEdgePx = focal * Math.tan(theta + alpha);
-  const centreOffsetPx = (nearEdgePx + farEdgePx) / 2;
-  const across = (centreOffsetPx * Math.sin(theta) + focal * Math.cos(theta)) / Math.cos(alpha);
+  const centerOffsetPx = (nearEdgePx + farEdgePx) / 2;
+  const across = (centerOffsetPx * Math.sin(theta) + focal * Math.cos(theta)) / Math.cos(alpha);
   const dx = rho > EPS ? c.x / rho : 1;
   const dy = rho > EPS ? -c.y / rho : 0; // radial direction on screen (y down)
   return {
-    cx: W / 2 + dx * centreOffsetPx,
-    cy: H / 2 + dy * centreOffsetPx,
+    cx: W / 2 + dx * centerOffsetPx,
+    cy: H / 2 + dy * centerOffsetPx,
     rx: (farEdgePx - nearEdgePx) / 2,
-    ry: Math.sqrt(Math.max(across * across - centreOffsetPx * centreOffsetPx - focal * focal, 0)),
+    ry: Math.sqrt(Math.max(across * across - centerOffsetPx * centerOffsetPx - focal * focal, 0)),
     phi: Math.atan2(dy, dx),
   };
 }

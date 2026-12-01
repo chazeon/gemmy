@@ -1,7 +1,7 @@
 // A Tweakpane input plugin for a {min, max} window drawn with a mini histogram of the distances it can take (the bond and
 // shape windows). It accepts a value only when its params carry a histogram; any other {min, max} stays with Tweakpane's
 // own interval. The adapter registers this bundle, and Tweakpane asks the newest registration first. The strip is in
-// tweakpane-range-histogram-view.ts and its behaviour in tweakpane-range-histogram-controller.ts.
+// tweakpane-range-histogram-view.ts and its behavior in tweakpane-range-histogram-controller.ts.
 import type { BaseInputParams, InputBindingPlugin } from "@tweakpane/core";
 import { Semver } from "tweakpane";
 import type { Histogram } from "../../compile/pair-distances";

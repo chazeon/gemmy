@@ -24,17 +24,20 @@ from pathlib import Path
 from typing import Any
 
 from .datafile import DataFileError, read_data
-from .view import VIEWER, read_scene, render_live_page, validate_scene_dict
+from .view import CHEMFILES_FILE, VIEWER, read_scene, render_live_page, validate_scene_dict
 
 Stamp = tuple[tuple[str, int | None, int | None], ...]
-# The structure compiler, served beside the page: a relative href, so the /k/ previews reach it as /k/compile.js.
+# The structure compiler and the motion worker, served beside the page: relative hrefs, so the /k/ previews reach them
+# as /k/compile.js and /k/motion.js.
 COMPILER_FILE = "compile.js"
+MOTION_FILE = "motion.js"
 
 _file_cache: dict[Path, tuple[int, bytes]] = {}
 
 
 def _cached_bytes(path: Path) -> bytes:
-    """The file's bytes, read again when its mtime changes: a rebuilt compile.js reaches the next page, no restart."""
+    """The file's bytes, read again when its mtime changes: a rebuilt compile.js or motion.js reaches the next page, no
+    restart."""
     mtime = path.stat().st_mtime_ns  # before the read: a write in between is read again on the next call
     hit = _file_cache.get(path)
     if hit is None or hit[0] != mtime:
@@ -47,6 +50,8 @@ def _cached_bytes(path: Path) -> bytes:
 # routes (/, /scene.json, /status, /events) are answered in do_GET.
 ASSETS: dict[str, tuple[str, str]] = {
     f"/{COMPILER_FILE}": (COMPILER_FILE, "text/javascript; charset=utf-8"),
+    f"/{MOTION_FILE}": (MOTION_FILE, "text/javascript; charset=utf-8"),
+    f"/{CHEMFILES_FILE}": (CHEMFILES_FILE, "text/javascript; charset=utf-8"),
 }
 
 
@@ -111,18 +116,23 @@ def compile_build(
 class BlenderRender:
     """The render step for `gemmy render`'s settings: resolve a plan for the scene, run Blender in the background.
 
-    `use_view` swaps in the camera and cell box of a view exported from the page."""
+    `use_view` swaps in the camera of a view exported from the page and its two box toggles; the boxes' colors and
+    widths stay as the command line set them."""
 
     def __init__(self, blender: str, settings: Any, output: Path) -> None:
         self.blender = blender
         self.settings = dataclasses.replace(settings, out=str(Path(output).resolve()))
 
     def use_view(self, raw: dict[str, Any]) -> None:
-        """Take `camera` and `cell_box` from page-exported render settings; ValueError names a bad key."""
+        """Take the camera and the two boxes from page-exported render settings; ValueError names a bad key."""
         from .config import validate_settings
 
         view = validate_settings(raw)
-        self.settings = dataclasses.replace(self.settings, camera=view.camera, cell_box=view.cell_box)
+        cell_box = dataclasses.replace(self.settings.cell_box, show=view.cell_box.show)
+        display_box = dataclasses.replace(self.settings.display_box, show=view.display_box.show)
+        self.settings = dataclasses.replace(
+            self.settings, camera=view.camera, cell_box=cell_box, display_box=display_box
+        )
 
     def __call__(self, scene_path: Path) -> None:
         from .render.launch import build_command
@@ -172,7 +182,9 @@ class Preview:
         """`tabs` is (name, "k") for every preview the server holds (the k-th is served at /k/); this one is `tab`."""
         self._build, self._watch, self._render, self.poll = build, watch, render, poll
         self._apply_view = apply_view
-        self.page = render_live_page(title, subtitle, scene_file, tabs, tab, compiler=COMPILER_FILE).encode("utf-8")
+        self.page = render_live_page(
+            title, subtitle, scene_file, tabs, tab, compiler=COMPILER_FILE, motion=MOTION_FILE
+        ).encode("utf-8")
         self.cond = threading.Condition()
         self.closed = False
         self.seq = 0

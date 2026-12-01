@@ -1,6 +1,6 @@
 // Polylines to SVG path data: resample at a fixed spacing, split at sharp corners, and fit each smooth piece with cubic
 // Béziers (Schneider's algorithm, fit-curve). Corners stay sharp because every piece starts and ends on one, so the
-// neighbouring pieces meet there with their own tangents.
+// neighboring pieces meet there with their own tangents.
 import fitCurve from "fit-curve";
 import { MathUtils } from "three";
 import { fmt, fmtPt } from "../export/markup";

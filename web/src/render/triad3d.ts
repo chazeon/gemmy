@@ -12,7 +12,7 @@ import {
   OUTLINE_THICKNESS,
   OUTLINE_VERTEX_SHADER,
   addToonLights,
-  colourVar,
+  colorVar,
   outlineMaterial,
   renderer,
   stage,
@@ -22,7 +22,7 @@ import { type TriadItem, latticeInView, triadLayout } from "./triad-layout";
 import { type TriadPart, placeTriadCamera, shapeGeometry, triadCorner, triadModel } from "./triad-model";
 
 // Every solid is drawn with its outline: a toon-shaded mesh, and the inverted-hull shell behind it (draw.ts
-// OUTLINE_VERTEX_SHADER), which has its own colour and opacity so that the fade reaches the outline too.
+// OUTLINE_VERTEX_SHADER), which has its own color and opacity so that the fade reaches the outline too.
 interface Solid {
   mesh: THREE.Mesh;
   outline: THREE.Mesh;
@@ -65,12 +65,12 @@ export function renderTriad(transparent = false, inset = 0): void {
   const parts = triadModel(layout.length, loaded.value.lattice);
   ensureGeometry(parts, layout.length);
   placeTriadCamera(triadCamera, camera.value.quaternion, corner, layout.length);
-  const background = transparent ? null : new THREE.Color(colourVar("--bg"));
+  const background = transparent ? null : new THREE.Color(colorVar("--bg"));
   paintSolids(parts, layout.items, background);
   placeSolids(parts);
 
   const autoClear = renderer.autoClear;
-  renderer.autoClear = false; // the colour stays: the triad goes over the structure
+  renderer.autoClear = false; // the color stays: the triad goes over the structure
   renderer.setViewport(0, 0, corner.width, corner.height);
   renderer.setScissor(0, 0, corner.width, corner.height);
   renderer.setScissorTest(true);
@@ -81,14 +81,14 @@ export function renderTriad(transparent = false, inset = 0): void {
   renderer.autoClear = autoClear;
 }
 
-// Colours, fades and the Outlines toggle for this frame. On the page an axis pointing away is mixed toward the background
+// Colors, fades and the Outlines toggle for this frame. On the page an axis pointing away is mixed toward the background
 // by its fade (as the 2D triad was); in a transparent image it is drawn at its opacity instead. The outlines follow the
 // same rule, and the ball is never faded.
 function paintSolids(parts: TriadPart[], items: TriadItem[], background: THREE.Color | null): void {
   parts.forEach((part, index) => {
     const fade = part.axis === null ? 0 : (items.find((item) => item.index === part.axis)?.fade ?? 0);
     const { toon: material, shell } = solids[index];
-    const base = new THREE.Color(part.colour);
+    const base = new THREE.Color(part.color);
     const outlineBase = new THREE.Color().fromArray(LOOK.outline);
     material.color.copy(background === null ? base : base.lerp(background, fade));
     shell.uniforms.outlineColor.value.copy(background === null ? outlineBase : outlineBase.lerp(background, fade));
@@ -122,15 +122,15 @@ function placeSolids(parts: TriadPart[]): void {
   });
 }
 
-// The toon material of the arrows and the ball: the atoms' shading (toon(null, {}) is the arrow colour; its clone takes
-// the same gradient and its own colour). Transparent, so an arrow can be drawn at its opacity in a transparent image.
+// The toon material of the arrows and the ball: the atoms' shading (toon(null, {}) is the arrow color; its clone takes
+// the same gradient and its own color). Transparent, so an arrow can be drawn at its opacity in a transparent image.
 function toonMaterial(): THREE.MeshToonMaterial {
   const material = toon(null, {}).clone();
   material.transparent = true;
   return material;
 }
 
-// The inverted-hull outline of the atoms (draw.ts OUTLINE_VERTEX_SHADER), with its own colour and opacity uniforms.
+// The inverted-hull outline of the atoms (draw.ts OUTLINE_VERTEX_SHADER), with its own color and opacity uniforms.
 function outlineShell(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     side: THREE.BackSide,

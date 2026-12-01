@@ -1,10 +1,12 @@
 // Builds the viewer from web/ into src/gemmy/viewer (or into the directory given as the argument, which the freshness
 // check in scripts/check.sh uses). Dev only: the wheel ships the built files, nothing from web/. Two bundles, one loop:
-// viewer.js (the page's script; three.js is external, the importmap points it at the pinned CDN build) and compile.js
-// (the structure compiler, a separate script that only pages with a gemmy-compiler meta load). Neither is inlined into
-// a page. The page itself is copied with a generated-file comment.
+// viewer.js (the page's script; three.js is external, the importmap points it at the pinned CDN build), compile.js
+// (the structure compiler, a separate script that only pages with a gemmy-compiler meta load), motion.js (the
+// trajectory worker, which only pages with a gemmy-motion meta load) and chemfiles.mjs (the binary trajectory reader,
+// copied, loaded only when a binary file is dropped). None is inlined into a page. The page itself is copied with a
+// generated-file comment.
 import { execFileSync } from "node:child_process";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
@@ -54,10 +56,21 @@ const bundles = [
     // fastatoms's wasm glue carries a binary string; esbuild's default (ascii) escapes it, about 190 KB more raw.
     charset: "utf8",
   },
+  // The motion worker (scene/motion-client.ts starts it): the trajectory reader and its own fastatoms, as a module worker
+  // (an ES module the page opens with { type: "module" }). No externals, so the same plugin and charset as the compiler.
+  {
+    entryPoints: [path.join(here, "src", "motion", "entry.ts")],
+    outfile: path.join(out, "motion.js"),
+    plugins: [nodeModuleStub],
+    charset: "utf8",
+  },
 ];
 
 await mkdir(out, { recursive: true });
 for (const bundle of bundles) await build({ ...shared, ...bundle });
+// The chemfiles module (Track G), copied beside the scripts and not bundled: a binary trajectory's worker imports it from its
+// own address (binary/chemfiles.ts), so only a dropped binary file loads its 6 MB.
+await copyFile(path.join(here, "vendor", "chemfiles", "chemfiles.mjs"), path.join(out, "chemfiles.mjs"));
 
 // The stylesheet: the Tailwind utilities for the React overlay (tailwind.css, compiled by the Tailwind CLI), then the
 // page's own style.css. The layers are declared first, so the page's rules (the `legacy` layer) sit under the utilities.
@@ -78,7 +91,7 @@ await writeFile(
 );
 
 // The page keeps its markers (/*__STYLE__*/ and //__SCRIPT__) for gemmy.view to fill; the comment goes after the doctype.
-// The favicon (assets/favicon.svg, its colours following the system's light or dark) goes into the page as a data URL, so
+// The favicon (assets/favicon.svg, its colors following the system's light or dark) goes into the page as a data URL, so
 // a single-file page carries it too.
 const favicon = await readFile(path.join(here, "assets", "favicon.svg"));
 const page = (await readFile(path.join(here, "page.html"), "utf8")).replace(

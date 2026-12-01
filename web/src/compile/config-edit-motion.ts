@@ -1,0 +1,21 @@
+// Part of the config edits: the shared machinery is in config-edit-draft.ts, read it first.
+//
+// Motion: how bonds and polyhedra form and break in a trajectory (config.motion, docs/plans/motion.md §4). Both settings are
+// the schema's: the hysteresis is a fraction from 0 to 1 and the debounce is a whole number of frames, and a value outside
+// them is refused at its key (config.ts motionConfig).
+import type { SceneConfig } from "./config";
+import { type Row, editDraft } from "./config-edit-draft";
+
+// The band by which a bond's break distance exceeds its form distance, as a fraction (0.05 is 5 %).
+export function setHysteresis(config: SceneConfig, hysteresis: number): SceneConfig {
+  return editMotion(config, { hysteresis });
+}
+
+// The frames a form or a break must last to count: a state change that reverses within this many frames is ignored.
+export function setDebounce(config: SceneConfig, debounce: number): SceneConfig {
+  return editMotion(config, { debounce });
+}
+
+function editMotion(config: SceneConfig, fields: Row): SceneConfig {
+  return editDraft(config, (draft) => ({ ...draft, motion: { ...draft.motion, ...fields } }));
+}

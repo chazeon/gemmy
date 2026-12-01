@@ -8,6 +8,8 @@ import { type Example, type Gallery, galleryNear, structureOf } from "../scene/e
 import { type SceneSource, type Source, gistSourceOf, resolveWebUrl } from "../scene/source";
 import { errorText } from "../errors";
 import type { TypePrompt } from "./types-needed";
+import type { FormatPrompt } from "./format-needed";
+import type { LabelsPrompt } from "./labels-needed";
 import { setScene } from "./layout-modes";
 
 interface HomeActions {
@@ -17,15 +19,27 @@ interface HomeActions {
 }
 
 // The card: shown over the stage or not, the status of a scene that is loading, its error, the name of the scene a
-// gemmy serve page serves (null on any other page), and the type map a structure needs (null when none is asked for).
+// gemmy serve page serves (null on any other page), the type map a structure needs (null when none is asked for), and the
+// format a structure's name does not say (null when none is asked for), and the elements of its labels that have none (null
+// when none is asked for).
 export interface CardState {
   shown: boolean;
   status: string;
   error: string | null;
   served: string | null;
   typePrompt: TypePrompt | null;
+  formatPrompt: FormatPrompt | null;
+  labelsPrompt: LabelsPrompt | null;
 }
-export const card = signal<CardState>({ shown: false, status: "", error: null, served: null, typePrompt: null });
+export const card = signal<CardState>({
+  shown: false,
+  status: "",
+  error: null,
+  served: null,
+  typePrompt: null,
+  formatPrompt: null,
+  labelsPrompt: null,
+});
 
 // Whether the Open card has its address box: a gemmy serve page has no loader for an address, so it has none (ui/live.ts).
 export const addressShown = signal(true);
@@ -37,8 +51,14 @@ let actions: HomeActions;
 let galleryRead = false;
 let focusPending = false;
 
-// What every card state sets to nothing: a status, an error and a type prompt are each one at a time.
-const CLEARED = { status: "", error: null, typePrompt: null } satisfies Partial<CardState>;
+// What every card state sets to nothing: a status, an error and a prompt are each one at a time.
+const CLEARED = {
+  status: "",
+  error: null,
+  typePrompt: null,
+  formatPrompt: null,
+  labelsPrompt: null,
+} satisfies Partial<CardState>;
 
 // ---- the card: shown over the stage, with the status and the error of the scene being loaded ----
 function show(patch: Partial<CardState>): void {
@@ -55,9 +75,17 @@ export function fail(text: string): void {
 export function askTypes(prompt: TypePrompt): void {
   show({ ...CLEARED, typePrompt: prompt });
 }
-// The type prompt goes at once when the selection or its load changes, so it never outlives its load.
-export function clearTypePrompt(): void {
-  card.value = { ...card.value, typePrompt: null };
+// The prompts go at once when the selection or its load changes, so they never outlive their load.
+export function clearPrompts(): void {
+  card.value = { ...card.value, typePrompt: null, formatPrompt: null, labelsPrompt: null };
+}
+// The card asks for a structure's format: the form is drawn in it, with no status or error.
+export function askFormat(prompt: FormatPrompt): void {
+  show({ ...CLEARED, formatPrompt: prompt });
+}
+// The card asks for the elements of a structure's labels that have none: the form is drawn in it, with no status or error.
+export function askLabels(prompt: LabelsPrompt): void {
+  show({ ...CLEARED, labelsPrompt: prompt });
 }
 export function hideCard(): void {
   card.value = { ...card.value, ...CLEARED, shown: false };

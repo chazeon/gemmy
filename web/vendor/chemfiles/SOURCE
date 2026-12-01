@@ -1,0 +1,9 @@
+repo: git@github.com:chazeon/chemfiles.js.git
+branch: master
+commit: b971e61d355fedf1f5eb50986774660e1c15d606 (the fork's maintained master: adaptive read-ahead in BlobReader, size-optimized build with
+  WebAssembly exceptions, -fwasm-exceptions in the legacy EH format; needs Chrome/Edge 95, Firefox 100, Safari 15.2, Node 17)
+build: the fork's dist/ (npm run build), copied by scripts/vendor_chemfiles.sh; built in /tmp/chemfiles.js so the source paths
+  embedded in the wasm name no machine folder
+licence: chemfiles/LICENSE copied ("BSD-3-Clause" in package.json)
+chemfiles.mjs: 1927454 bytes raw, 624052 bytes gzip -9 (the wasm is embedded; the viewer's copy)
+node/: the node build for node tests only (not shipped)

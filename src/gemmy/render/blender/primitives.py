@@ -62,7 +62,7 @@ class PrimitivesMixin:
         return mesh
 
     def _add_unit_object(self, name: str, kind: str, center, rotation, scale, material: str):
-        """One object on the shared unit mesh; its material is linked to the object so it recolours alone."""
+        """One object on the shared unit mesh; its material is linked to the object so it recolors alone."""
         bpy = self._bpy
         obj = bpy.data.objects.new(name, self._unit_mesh(kind))
         obj.location = center

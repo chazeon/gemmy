@@ -4,7 +4,7 @@ The human glucose transporter GLUT1, protein atoms only, free-standing in a box 
 
 Source: RCSB PDB 4PYP (https://files.rcsb.org/download/4PYP.cif), "Crystal structure of the human glucose transporter GLUT1". The primary citation is in the entry's mmCIF file (https://www.rcsb.org/structure/4PYP).
 
-Licence: wwPDB data is released under CC0 (public domain).
+License: wwPDB data is released under CC0 (public domain).
 
 Changes:
 

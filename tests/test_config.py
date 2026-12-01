@@ -31,8 +31,8 @@ class TestConfig(unittest.TestCase):
             }
         )
         self.assertIn("matte", cfg.materials)
-        self.assertEqual(cfg.cell.supercell, (1, 1, 1))
-        self.assertEqual(cfg.cell.periodic, (False, False, False))
+        self.assertEqual(cfg.cell.box, {})
+        self.assertIsNone(cfg.cell.periodic)  # left out: the structure file decides (R25)
         self.assertEqual(cfg.elements["default"].color[3], 1.0)
         self.assertEqual(cfg.bonds[0].a, "Si")
         self.assertEqual(cfg.polyhedra[0].center, "Si")
@@ -59,7 +59,7 @@ class TestConfig(unittest.TestCase):
         bad = [
             ({"cells": {"eps": float("inf")}}, "cells.eps"),
             ({"cells": {"eps": 0.5}}, "cells.eps"),
-            ({"cells": {"box": {"x": [0.0, float("inf")]}}}, "cells.box.x.1"),
+            ({"cells": {"box": {"a": [0.0, float("inf")]}}}, "cells.box.a.1"),
             ({"cells": {"limits": {"z": [float("-inf"), 1.0]}}}, "cells.limits.z.0"),
         ]
         for raw, key in bad:

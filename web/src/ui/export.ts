@@ -4,7 +4,7 @@
 // Two signals hold what the menu shows: the text the clipboard refused (a dialog to copy it by hand), and the serve
 // page's Render item (set by ui/live.ts).
 import { signal } from "@preact/signals-core";
-import { colourVar, renderer, scene, stage } from "../render/draw";
+import { colorVar, renderer, scene, stage } from "../render/draw";
 import { buildTracedSvg } from "../trace/traced";
 import { exportView, renderCommand, settingsJson, settingsToml } from "../export/settings";
 import { drawTriad } from "../render/triad";
@@ -14,10 +14,22 @@ import type { SceneConfig } from "../compile/config";
 import { ConfigError } from "../compile/config-errors";
 import { configToJson, configToToml } from "../compile/config-export";
 import { configNameFor } from "../compile/files";
-import { camera, loaded, outlines, requestRender, showAtoms, showAxes, showBox } from "../state";
+import {
+  camera,
+  loaded,
+  outlines,
+  requestRender,
+  showAtoms,
+  showAxes,
+  showBonds,
+  showDisplayBox,
+  showShapes,
+  showUnitCell,
+} from "../state";
 import { outlineScale } from "./outline-scale";
 import { activeModel, type StructureModel } from "./structure-model";
 import { note } from "./message";
+import { displayedFrame, shownScene } from "./trajectory-motion";
 
 const PNG_SCALE = 2; // the PNG is twice the window in each direction, whatever the screen's own pixel ratio
 const KB = 1024;
@@ -28,8 +40,9 @@ const DEFAULT_SCENE_FILE = "scene.json";
 export const currentView = () =>
   exportView({
     ...pageCamera(),
-    centre: loaded.value.centre,
-    box: showBox.value,
+    center: loaded.value.center,
+    box: showUnitCell.value,
+    displayBox: showDisplayBox.value,
   });
 
 // The text the clipboard refused: the menu shows it in a dialog, selected, for the user to copy.
@@ -49,17 +62,21 @@ function download(name: string, blob: Blob) {
 }
 function saveFile(name: string, type: string, text: string) {
   download(name, new Blob([text], { type }));
-  note(`Saved ${name}.`);
+  note({ title: `Saved ${name}.` });
 }
 
 // Copy inside the click (browsers only allow it there); when the clipboard refuses, the dialog shows the text instead.
 function copyText(text: string, what: string) {
   const refused = () => {
     copyFallback.value = { text, what };
-    note(`Could not use the clipboard: ${what} is shown, press Ctrl/Cmd+C to copy it.`, { kind: "warning" });
+    note({
+      title: "Could not use the clipboard",
+      detail: `${what} is shown, press Ctrl/Cmd+C to copy it.`,
+      kind: "warning",
+    });
   };
   try {
-    navigator.clipboard.writeText(text).then(() => note(`Copied ${what}.`), refused);
+    navigator.clipboard.writeText(text).then(() => note({ title: `Copied ${what}.` }), refused);
   } catch {
     refused();
   }
@@ -95,9 +112,9 @@ async function exportPng(transparent: boolean) {
   const blob = await makePng(transparent);
   if (blob) {
     download("view.png", blob);
-    note(`Saved view.png (${PNG_SCALE * stage.clientWidth} × ${PNG_SCALE * stage.clientHeight}).`);
+    note({ title: `Saved view.png (${PNG_SCALE * stage.clientWidth} × ${PNG_SCALE * stage.clientHeight}).` });
   } else {
-    note("The browser could not make the PNG.", { kind: "error" });
+    note({ title: "The browser could not make the PNG.", kind: "error" });
   }
 }
 function triadAt(scale: number, transparent: boolean): HTMLCanvasElement {
@@ -106,18 +123,27 @@ function triadAt(scale: number, transparent: boolean): HTMLCanvasElement {
   return canvas;
 }
 
-// The SVG export (trace/traced.ts): the same view, drawn from the GPU's object ids. Its one page colour is the cell box's.
+// The SVG export (trace/traced.ts): the same view, drawn from the GPU's object ids. Its one page color is the cell box's.
 export function makeSvg(): ReturnType<typeof buildTracedSvg> {
-  const { data } = loaded.value;
+  // A trajectory's pieces that are not alive on the shown frame are left out, as the canvas hides them.
+  const data = shownScene();
   if (!data) throw new Error("Load a scene first: there is no scene on show to export.");
-  const boxColor = colourVar("--box");
+  const boxColor = colorVar("--box");
   try {
     return buildTracedSvg({
       data,
-      centre: loaded.value.centre,
+      drawn: displayedFrame(),
+      center: loaded.value.center,
       extent: loaded.value.extent,
       ...pageCamera(),
-      show: { atoms: showAtoms.value, box: showBox.value, axes: showAxes.value },
+      show: {
+        atoms: showAtoms.value,
+        bonds: showBonds.value,
+        shapes: showShapes.value,
+        box: showUnitCell.value,
+        displayBox: showDisplayBox.value,
+        axes: showAxes.value,
+      },
       outlines: outlines.value,
       outlineScale: outlineScale.value,
       lattice: loaded.value.lattice.map((v) => v.toArray()),
@@ -129,24 +155,33 @@ export function makeSvg(): ReturnType<typeof buildTracedSvg> {
 }
 function exportSvg() {
   if (!loaded.value.data) {
-    note("Load a scene first: there is no scene on show to export.", { kind: "warning" });
+    note({ title: "Load a scene first", detail: "There is no scene on show to export.", kind: "warning" });
     return;
   }
   let result: ReturnType<typeof buildTracedSvg>;
   try {
     result = makeSvg();
   } catch (error) {
-    note(`The SVG export failed: ${error instanceof Error ? error.message : String(error)}`, { kind: "error" });
+    note({
+      title: "The SVG export failed",
+      detail: error instanceof Error ? error.message : String(error),
+      kind: "error",
+    });
     return;
   }
   download("view.svg", new Blob([result.text], { type: "image/svg+xml" }));
   if (result.paths === 0) {
-    note("Saved view.svg, but nothing in this view is visible: the file has no shapes.", { kind: "warning" });
+    note({
+      title: "Saved view.svg",
+      detail: "Nothing in this view is visible, so the file has no shapes.",
+      kind: "warning",
+    });
     return;
   }
-  note(
-    `Saved view.svg (${Math.round(result.text.length / KB)} kB, ${result.paths} paths, ${Math.round(result.ms)} ms).`,
-  );
+  note({
+    title: "Saved view.svg",
+    detail: `${Math.round(result.text.length / KB)} kB, ${result.paths} paths, ${Math.round(result.ms)} ms`,
+  });
 }
 
 function sceneFileName(): string {
@@ -162,21 +197,28 @@ function exportedConfig(model: StructureModel): SceneConfig {
   return { ...config, structure: model.fileName, types: { ...config.types, ...model.types } };
 }
 
+// A model's config as the file the export saves: the name `gemmy compile` matches it to the structure by, and the text.
+// JSON cannot hold inf or nan: configToJson refuses them (a ConfigError), and TOML, which keeps them, is the export for that.
+export function configFileOf(model: StructureModel, format: "toml" | "json"): { name: string; text: string } {
+  const config = exportedConfig(model);
+  const name = configNameFor(model.fileName, format);
+  return { name, text: format === "toml" ? configToToml(config) : configToJson(config) };
+}
+
 // The shown structure's config, saved under the name `gemmy compile` matches it to the structure by. Its `structure` is
-// the file's name. JSON cannot hold inf or nan: the export says so, and TOML, which keeps them, is the export for that.
+// the file's name.
 function saveConfig(format: "toml" | "json") {
   const model = activeModel.peek();
   if (model === null) {
-    note("Open a structure first: its config is what the style panel edits.", { kind: "warning" });
+    note({ title: "Open a structure first", detail: "Its config is what the style panel edits.", kind: "warning" });
     return;
   }
-  const config = exportedConfig(model);
   try {
-    if (format === "toml") saveFile(configNameFor(model.fileName, "toml"), "application/toml", configToToml(config));
-    else saveFile(configNameFor(model.fileName, "json"), "application/json", configToJson(config));
+    const { name, text } = configFileOf(model, format);
+    saveFile(name, format === "toml" ? "application/toml" : "application/json", text);
   } catch (error) {
     if (!(error instanceof ConfigError)) throw error;
-    note(error.message, { kind: "error" });
+    note({ title: "Could not save the config", detail: error.message, kind: "error" });
   }
 }
 

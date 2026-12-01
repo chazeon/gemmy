@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
+from gemmy.color_schemes import element_table
 from gemmy.compile.clusters import ClusterRule, matching_atoms, molecule_name
 from gemmy.compile.labels import LabelError, load_label_file, run_labeler
 from gemmy.compile.pipeline import compile_scene, compile_scene_from_files
@@ -54,7 +55,9 @@ class TestLabels(unittest.TestCase):
         self.assertEqual(molecule_name(dna_molecule, [c_dna, c_dna2]), "C_dna2")
         # a selection by label keeps only the atoms with that exact label
         cell = np.eye(3) * 10.0
-        kept = apply_selection([c_dna, c], SelectConfig(labels=["C"]), {0: c_dna, 1: c}, {}, [], cell)
+        kept = apply_selection(
+            [c_dna, c], SelectConfig(labels=["C"]), {0: c_dna, 1: c}, {}, [], cell, (True, True, True)
+        )
         self.assertEqual([s.index for s in kept], [1])
 
     def test_names_match_the_label_exactly(self) -> None:
@@ -62,6 +65,7 @@ class TestLabels(unittest.TestCase):
         structure = Structure(
             comment="two carbons",
             lattice=((10.0, 0, 0), (0, 10.0, 0), (0, 0, 10.0)),
+            pbc=(False, False, False),
             atoms=[AtomRecord("C", (0.0, 0.0, 0.0), style_key="C_dna"), AtomRecord("C", (1.5, 0.0, 0.0))],
         )
         config = scene_config_from_dict(
@@ -73,7 +77,10 @@ class TestLabels(unittest.TestCase):
         )
         scene = compile_scene(structure, config)
         self.assertEqual(scene.primitives.bonds, [])
-        self.assertEqual({atom.label: atom.radius for atom in scene.primitives.atoms}, {"C_dna": 0.3, "C": 0.5})
+        # C_dna sets nothing of its own and carbon has a scheme radius, which the "default" entry (for elements the
+        # scheme lacks) does not override.
+        carbon = element_table("jmol")["C"].radius
+        self.assertEqual({atom.label: atom.radius for atom in scene.primitives.atoms}, {"C_dna": carbon, "C": 0.5})
 
     def test_sidecar_and_hook_override_in_order(self) -> None:
         structure = load_structure(DIR / "POSCAR")
@@ -90,6 +97,20 @@ class TestLabels(unittest.TestCase):
         # sidecar relabels all three H as H2, then the hook sets atoms 4 and 5 to H1
         self.assertEqual(sorted(_radii(scene)["H"]), [0.1, 0.2, 0.2])
         self.assertEqual(sorted(_radii(scene)["O"]), sorted(_radii(plain)["O"]))
+
+    def test_a_label_in_labels_elements_takes_that_element(self) -> None:
+        structure = load_structure(DIR / "POSCAR")
+        raw = json.loads((DIR / "config.json").read_text())
+        raw["labels"] = {"elements": {"H2": "he"}}
+        scene = compile_scene(structure, scene_config_from_dict(raw))
+        self.assertEqual(scene.primitives.atoms and {a.label: a.element for a in scene.primitives.atoms}["H2"], "He")
+        self.assertEqual({a.label: a.element for a in scene.primitives.atoms}["H1"], "H")
+
+    def test_labels_elements_must_name_element_symbols(self) -> None:
+        self.assertEqual(scene_config_from_dict({"labels": {"elements": {"CA": "cA"}}}).labels.elements, {"CA": "Ca"})
+        for bad in ("Qq", "Fe1", ""):
+            with self.assertRaises(ValueError):
+                scene_config_from_dict({"labels": {"elements": {"CA": bad}}})
 
     def test_one_atom_with_two_labels_is_an_error(self) -> None:
         # The lowest atom with two labels is named, its labels sorted (JS keeps integer-like keys first).

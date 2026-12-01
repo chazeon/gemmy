@@ -7,7 +7,7 @@ import numpy as np
 from ..config import PolyhedronRule, SelectConfig
 from .bonds import NeighborGraph
 from .polyhedra import find_polyhedra
-from .sites import Site, name_matches, point_key
+from .sites import Site, name_matches, point_key, wrap_sites
 
 
 class SelectionError(ValueError):
@@ -29,34 +29,36 @@ def parse_site_ref(ref: int | str) -> tuple[int, tuple[int, int, int] | None]:
     return index, (sx, sy, sz)
 
 
-def resolve_centre(ref: int | str, shown: list[Site], by_index: dict[int, Site], cell: np.ndarray) -> Site:
-    """The atom `ref` names. It is the atom as placed in the cell (wrapped, not a boundary copy); a shift in
-    `ref` (parse_site_ref) moves it by whole lattice vectors from there."""
+def resolve_center(
+    ref: int | str, by_index: dict[int, Site], cell: np.ndarray, periodic: tuple[bool, bool, bool]
+) -> Site:
+    """The atom `ref` names. It is the atom wrapped into the cell, wherever the window or whole_molecules places its
+    copies; a shift in `ref` (parse_site_ref) moves it by whole lattice vectors from there."""
     index, shift = parse_site_ref(ref)
     if index not in by_index:
         raise SelectionError(f"atom {index} does not exist; the structure has {len(by_index)} atoms")
-    centre = next((s for s in shown if s.index == index and not s.copy), by_index[index])
-    return centre if shift is None else centre.translate(shift, cell)
+    (center,) = wrap_sites([by_index[index]], cell, periodic)
+    return center if shift is None else center.translate(shift, cell)
 
 
 def polyhedron_shell(
     ref: int | str,
-    shown: list[Site],
     by_index: dict[int, Site],
     graph: NeighborGraph,
     rules: list[PolyhedronRule],
     cell: np.ndarray,
+    periodic: tuple[bool, bool, bool],
 ) -> tuple[Site, list[Site]]:
-    """Centre `ref` (see resolve_centre) and its polyhedron ligands."""
-    centre = resolve_centre(ref, shown, by_index, cell)
+    """Center `ref` (see resolve_center) and its polyhedron ligands."""
+    center = resolve_center(ref, by_index, cell, periodic)
     ligands: list[Site] = []
     seen: set = set()
-    for spec in find_polyhedra([centre], by_index, graph, rules, cell):
+    for spec in find_polyhedra([center], by_index, graph, rules, cell):
         for s in spec.ligands:
             if point_key(s) not in seen:
                 seen.add(point_key(s))
                 ligands.append(s)
-    return centre, ligands
+    return center, ligands
 
 
 def apply_selection(
@@ -66,11 +68,12 @@ def apply_selection(
     graph: NeighborGraph,
     rules: list[PolyhedronRule],
     cell: np.ndarray,
+    periodic: tuple[bool, bool, bool],
 ) -> list[Site]:
     """Keep sites matching `labels`/`indices` (all box copies), plus the exact shell of `shell_of`.
 
-    `indices` are supercell atom indices; `shell_of` also accepts an image like "5+1_0_0". A shell is
-    the centre and the ligand images of its polyhedra, so only that one polyhedron's atoms are added. Bonds and
+    `indices` are unit-cell atom indices; `shell_of` also accepts an image like "5+1_0_0". A shell is
+    the center and the ligand images of its polyhedra, so only that one polyhedron's atoms are added. Bonds and
     polyhedra later add whatever else they need. Empty selection returns `shown` unchanged.
     """
     if not select.is_active():
@@ -81,7 +84,7 @@ def apply_selection(
     wanted = set(select.indices)
     kept = [s for s in shown if s.index in wanted or any(name_matches(label, s) for label in select.labels)]
     if select.shell_of is not None:
-        centre, ligands = polyhedron_shell(select.shell_of, shown, by_index, graph, rules, cell)
+        center, ligands = polyhedron_shell(select.shell_of, by_index, graph, rules, cell, periodic)
         have = {point_key(s) for s in kept}
-        kept.extend(s for s in (centre, *ligands) if point_key(s) not in have)
+        kept.extend(s for s in (center, *ligands) if point_key(s) not in have)
     return kept

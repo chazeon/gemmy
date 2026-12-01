@@ -84,17 +84,20 @@ def _site_dict(site: Any) -> dict[str, Any]:
 # lattice.py
 # ---------------------------------------------------------------------------
 
+ALL = [True, True, True]
 SNAP_CASES = [
     # 0.99999 and -1e-6 snap; 0.5 does not (its nearest integer, 0, is 0.5 away, beyond eps).
-    ([0.99999, 0.5, -1e-6], [1.0, 2.0, 3.0], 1e-4),
+    ([0.99999, 0.5, -1e-6], [1.0, 2.0, 3.0], 1e-4, ALL),
     # Round half to even: 2.5 -> 2, 3.5 -> 4, -2.5 -> -2 (eps wide enough to reach a half).
-    ([2.5, 3.5, -2.5], [0.0, 0.0, 0.0], 0.6),
+    ([2.5, 3.5, -2.5], [0.0, 0.0, 0.0], 0.6, ALL),
     # Exactly eps away snaps; just beyond does not.
-    ([0.0001, 0.0, 0.0], [0.0, 0.0, 0.0], 1e-4),
-    ([0.00011, 0.0, 0.0], [0.0, 0.0, 0.0], 1e-4),
+    ([0.0001, 0.0, 0.0], [0.0, 0.0, 0.0], 1e-4, ALL),
+    ([0.00011, 0.0, 0.0], [0.0, 0.0, 0.0], 1e-4, ALL),
     # Nothing moves: null in Python, {moved: false} from the TS test wrapper.
-    ([0.5, 0.25, 0.1], [0.0, 0.0, 0.0], 1e-4),
-    ([1.0, 2.0, 3.0], [0.0, 0.0, 0.0], 1e-4),
+    ([0.5, 0.25, 0.1], [0.0, 0.0, 0.0], 1e-4, ALL),
+    ([1.0, 2.0, 3.0], [0.0, 0.0, 0.0], 1e-4, ALL),
+    # A slab (periodic a, b): c is open, so 0.99999 stays and a, b snap.
+    ([0.99999, 0.99999, 0.99999], [1.0, 2.0, 3.0], 1e-4, [True, True, False]),
 ]
 
 WRAP_CASES = [
@@ -110,11 +113,11 @@ BOX_SHIFT_CASES = [
     ([0.5, 0.0, 0.3], {}, [True, True, False], 1e-4),  # a face: 2 copies
     ([1.0, 0.5, 0.0], {}, [True, True, True], 1e-4),  # ordering: origin first, then lexicographic
     ([0.5, 0.0, 0.0], {}, [True, True, True], 1e-4),
-    ([0.7, 0.2, 0.2], {"x": [0.0, 0.5]}, [False, False, False], 1e-4),  # outside an explicit non-periodic axis
-    ([0.0, 0.0, 0.0], {"x": [0.2, 0.6]}, [True, True, True], 1e-4),  # the periodic image lands outside the box
-    ([0.3, 0.3, 0.3], {"x": [0.0, 1.0], "y": [0.25, 0.5]}, [True, False, True], 1e-4),
-    ([0.3, 0.6, 0.3], {"y": [0.25, 0.5]}, [True, False, True], 1e-4),  # outside, non-periodic and explicit
-    ([0.3, 0.6, 0.3], {"y": [0.25, 0.5]}, [True, True, True], 1e-4),  # outside, periodic: no image in the box
+    ([0.7, 0.2, 0.2], {"a": [0.0, 0.5]}, [False, False, False], 1e-4),  # outside an explicit non-periodic axis
+    ([0.0, 0.0, 0.0], {"a": [0.2, 0.6]}, [True, True, True], 1e-4),  # the periodic image lands outside the box
+    ([0.3, 0.3, 0.3], {"a": [0.0, 1.0], "b": [0.25, 0.5]}, [True, False, True], 1e-4),
+    ([0.3, 0.6, 0.3], {"b": [0.25, 0.5]}, [True, False, True], 1e-4),  # outside, non-periodic and explicit
+    ([0.3, 0.6, 0.3], {"b": [0.25, 0.5]}, [True, True, True], 1e-4),  # outside, periodic: no image in the box
     ([1.0 - 1e-5, 0.0, 0.0], {}, [True, True, True], 1e-4),  # within eps of the far face
 ]
 
@@ -127,15 +130,15 @@ AXIS_CASES = [
 ]
 
 LIMIT_CASES = [
-    ([0.5, 0.0, 0.0], {"x": [0.0, 1.0]}),
-    ([1.5, 0.0, 0.0], {"x": [0.0, 1.0]}),
-    ([1.0, 0.0, 0.0], {"x": [0.0, 1.0]}),  # inclusive
+    ([0.5, 0.0, 0.0], {"a": [0.0, 1.0]}),
+    ([1.5, 0.0, 0.0], {"a": [0.0, 1.0]}),
+    ([1.0, 0.0, 0.0], {"a": [0.0, 1.0]}),  # inclusive
     ([0.0, 5.0, 0.0], None),
     ([0.0, 5.0, 0.0], {}),
     ([0.0, 5.0, 0.0], {"y": [0.0, 1.0]}),
 ]
 
-BOX_CASES = [{}, {"y": [0.2, 0.4]}, {"x": [0.1, 0.6], "z": [0.0, 0.5]}]
+BOX_CASES = [{}, {"b": [0.2, 0.4]}, {"a": [0.1, 0.6], "c": [0.0, 0.5]}]
 
 
 @functools.cache
@@ -148,9 +151,9 @@ def _lattice_results() -> list[dict[str, Any]]:
     cell = np.asarray(CELL, dtype=float)
     jobs: list[dict[str, Any]] = []
     expected: list[Any] = []
-    for fractional, position, eps in SNAP_CASES:
-        jobs.append(_job("snapOutcome", fractional, position, CELL, eps))
-        moved = lattice.snap(tuple(fractional), tuple(position), cell, eps)
+    for fractional, position, eps, periodic in SNAP_CASES:
+        jobs.append(_job("snapOutcome", fractional, position, CELL, eps, periodic))
+        moved = lattice.snap(tuple(fractional), tuple(position), cell, eps, tuple(periodic))
         expected.append(
             {"moved": False} if moved is None else {"moved": True, "fractional": moved[0], "position": moved[1]}
         )
@@ -160,9 +163,17 @@ def _lattice_results() -> list[dict[str, Any]]:
     for fractional, box, periodic, eps in BOX_SHIFT_CASES:
         jobs.append(_job("boxShifts", fractional, box, periodic, eps))
         expected.append([list(n) for n in lattice.box_shifts(tuple(fractional), box, tuple(periodic), eps)])
-    for args in AXIS_CASES:
-        jobs.append(_job("axisRange", "x", *args))
-        first, last = lattice._axis_range("x", *args)
+    for fractional, lo, hi, eps, periodic, explicit in AXIS_CASES:
+        query = {
+            "axis": "x",
+            "fractional": fractional,
+            "range": [lo, hi],
+            "eps": eps,
+            "periodic": periodic,
+            "explicit": explicit,
+        }
+        jobs.append(_job("axisRange", query))
+        first, last = lattice._axis_range("x", fractional, lo, hi, eps, periodic, explicit)
         expected.append({"first": first, "last": last})
     for point, limits in LIMIT_CASES:
         jobs.append(_job("withinLimits", point, limits))
@@ -185,18 +196,18 @@ def test_snap_wrap_box_shifts_axis_shifts_and_limits_match_python() -> None:
 
 def test_a_box_too_large_for_the_page_is_refused_before_any_copy_is_made() -> None:
     """The billion-image box (1000 images on each axis) and the 1e16 range are errors on both sides, at once."""
-    too_big = {"x": [0, 1000], "y": [0, 1000], "z": [0, 1000]}
+    too_big = {"a": [0, 1000], "b": [0, 1000], "c": [0, 1000]}
     cases = [
         _job("boxShifts", [0.5, 0.5, 0.5], too_big, [True, True, True], 1e-6),
-        _job("boxShifts", [0.5, 0.5, 0.5], {"x": [1e16, 1e16]}, [True, False, False], 1e-6),
-        _job("boxShifts", [0.5, 0.5, 0.5], {"x": [0, 1e16]}, [True, False, False], 1e-6),
+        _job("boxShifts", [0.5, 0.5, 0.5], {"a": [1e16, 1e16]}, [True, False, False], 1e-6),
+        _job("boxShifts", [0.5, 0.5, 0.5], {"a": [0, 1e16]}, [True, False, False], 1e-6),
     ]
     refused = run(cases)
     for result in refused:
         assert result["type"] == "Error", result
     assert "MAX_BOX_SITES" in refused[0]["error"]
     assert "past" in refused[1]["error"] and "past" in refused[2]["error"]
-    (normal,) = run([_job("boxShifts", [0.5, 0.5, 0.5], {"x": [0, 2]}, [True, True, True], 1e-6)])
+    (normal,) = run([_job("boxShifts", [0.5, 0.5, 0.5], {"a": [0, 2]}, [True, True, True], 1e-6)])
     assert normal["ok"][0] == [0, 0, 0] and len(normal["ok"]) == 2
 
 
@@ -214,14 +225,14 @@ def test_a_total_box_over_the_site_budget_is_refused() -> None:
         }
         for i in range(30_000)
     ]
-    (result,) = run([_job("baseBox", sites, CELL, {"x": [0, 2], "y": [0, 2], "z": [0, 2]}, [True, True, True], 1e-6)])
+    (result,) = run([_job("baseBox", sites, CELL, {"a": [0, 2], "b": [0, 2], "c": [0, 2]}, [True, True, True], 1e-6)])
     assert result["type"] == "Error", result
     assert "MAX_BOX_SITES" in result["error"]
 
 
 def test_snap_rounds_half_to_even() -> None:
     # np.round rounds 2.5 to 2 where Math.round would give 3; the match above checks it too, this states it.
-    (result,) = run([_job("snapOutcome", [2.5, 0.0, 0.0], [0.0, 0.0, 0.0], CELL, 0.6)])
+    (result,) = run([_job("snapOutcome", [2.5, 0.0, 0.0], [0.0, 0.0, 0.0], CELL, 0.6, ALL)])
     assert result["ok"]["fractional"][0] == 2.0
 
 
@@ -248,7 +259,7 @@ def test_site_ref_and_name_matches_match_python() -> None:
         assert result == {"ok": site_ref(site, wrap)}
     assert results[0] == {"ok": "5+0_0_-1"}
     assert results[2] == {"ok": "2+-1_1_0"}
-    # labels only: "Fe" (the element) does not match the atom labelled Fe1
+    # labels only: "Fe" (the element) does not match the atom labeled Fe1
     assert [result["ok"]["matched"] for result in results[len(refs) :]] == [name_matches(name, fe) for name in names]
     assert [result["ok"]["matched"] for result in results[len(refs) :]] == [True, False, False, False]
 
@@ -296,15 +307,15 @@ def _small_cases() -> list[StageCase]:
     skewed = "skewed\n1.0\n4.0 0.0 0.0\n1.0 3.5 0.0\n0.5 0.5 4.5\nMg O\n1 2\nDirect\n"
     skewed += "0.2 -0.7 1.6\n-1.25 0.5 0.5\n0.9 0.9 -0.1\n"
     cases += [
-        StageCase("outside-cubic", _file("outside-POSCAR", outside), {"supercell": [2, 1, 1], "periodic": [True] * 3}),
+        StageCase("outside-cubic", _file("outside-POSCAR", outside), {"box": {"a": [0, 2]}, "periodic": [True] * 3}),
         StageCase(
             "outside-partial",
             _file("skewed-POSCAR", skewed),
-            {"periodic": [True, False, True], "box": {"x": [0.0, 0.5]}, "limits": {"x": [-1.0, 4.0]}},
+            {"periodic": [True, False, True], "box": {"a": [0.0, 0.5]}, "limits": {"x": [-1.0, 4.0]}},
         ),
     ]
     rocksalt = FIXTURES / "rocksalt" / "POSCAR"
-    super2 = {"supercell": [2, 1, 1], "periodic": [True, True, True]}
+    super2 = {"box": {"a": [0, 2]}, "periodic": [True, True, True]}
     cases += [
         StageCase("rocksalt-2x1x1", rocksalt, super2),
         StageCase("rocksalt-labels", rocksalt, _fixture_cells("rocksalt"), LABEL_TEXT),
@@ -329,19 +340,20 @@ def _python_stages(name: str) -> dict[str, list[Any]]:
     import numpy as np
 
     from gemmy.compile import labels, sites
-    from gemmy.config import scene_config_from_dict
+    from gemmy.config import resolved_periodic, scene_config_from_dict
     from gemmy.readers import load_structure
 
     case = CASES.get(name) or LARGE_CASES[name]
     cell_config = scene_config_from_dict({"cells": case.cells}).cell
     structure = load_structure(case.structure)
-    atoms = sites.repeat_structure(structure, cell_config.supercell, cell_config.periodic)
+    periodic = resolved_periodic(cell_config, structure.pbc)
+    atoms = sites.unit_cell_atoms(structure, periodic)
     cell = np.asarray(atoms.cell.array, dtype=float)
     label_map = labels.load_label_file(_file(f"{name}.labels.json", case.labels)) if case.labels else {}
-    built = labels.apply_labels(sites.build_sites(structure, atoms), label_map, len(structure.atoms))
-    snapped = sites.snap_sites(built, cell, cell_config.eps)
-    wrapped = sites.wrap_sites(snapped, cell, cell_config.periodic)
-    boxed = sites.base_box(wrapped, cell, cell_config.box, cell_config.periodic, cell_config.eps)
+    built = labels.apply_labels(sites.build_sites(structure, atoms), label_map)
+    snapped = sites.snap_sites(built, cell, cell_config.eps, periodic)
+    wrapped = sites.wrap_sites(snapped, cell, periodic)
+    boxed = sites.base_box(wrapped, cell, cell_config.box, periodic, cell_config.eps)
     selected = sites.select_sites(boxed, cell_config.cartesian_limits)
     return {"built": built, "snapped": snapped, "wrapped": wrapped, "boxed": boxed, "selected": selected}
 
@@ -448,8 +460,8 @@ def test_load_label_file_matches_python() -> None:
             assert result["ok"] == expected["ok"], text
 
 
-def test_apply_labels_matches_python_on_a_supercell() -> None:
-    # A supercell atom takes the label of its base atom (index % base count): 20 sites over 8 base atoms here.
+def test_apply_labels_matches_python() -> None:
+    # A site takes the label of its unit-cell atom index: 20 sites here, labels for index 0 and 7.
     from gemmy.compile.labels import apply_labels, load_label_file
     from gemmy.compile.sites import Site
 
@@ -458,19 +470,18 @@ def test_apply_labels_matches_python_on_a_supercell() -> None:
     sites = [
         Site(index=i, element="O", label="O", fractional=(0.0, 0.0, 0.0), position=(0.0, 0.0, 0.0)) for i in range(20)
     ]
-    expected = [_site_dict(site) for site in apply_labels(sites, labels, 8)]
+    expected = [_site_dict(site) for site in apply_labels(sites, labels)]
     (result,) = run(
         [
             _job(
                 "applyLabels",
                 [_site_dict(site) for site in sites],
                 {str(k): v for k, v in labels.items()},
-                8,
             )
         ]
     )
     _match(result["ok"], expected, "applyLabels")
-    assert result["ok"][8]["label"] == "Q" and result["ok"][15]["label"] == "R"
+    assert result["ok"][0]["label"] == "Q" and result["ok"][7]["label"] == "R"
 
 
 # ---------------------------------------------------------------------------
@@ -522,15 +533,13 @@ def test_load_displacement_file_matches_python() -> None:
         ("rocksalt-2x1x1", "arrow", 2.0, "last", "disp"),
         ("rocksalt", "arrow", 1.0, "origin", "custom"),
     ],
-    ids=["arrow", "line-inward", "supercell-modulo", "supercell-inward", "custom-vectors"],
+    ids=["arrow", "line-inward", "window-unknown-style", "window-inward", "custom-vectors"],
 )
 def test_make_displacements_matches_python(case: tuple[str, str, float, str | None, str]) -> None:
     from gemmy.compile.displacements import load_displacement_file, make_displacements
-    from gemmy.readers import load_structure
 
     name, style, scale, inward_rule, source = case
     shown = _python_stages(name)["selected"]
-    base_count = len(load_structure(CASES[name].structure).atoms)
     if source == "disp":
         vectors = load_displacement_file(FIXTURES / "rocksalt" / "disp.json")
     else:
@@ -545,7 +554,7 @@ def test_make_displacements_matches_python(case: tuple[str, str, float, str | No
             "mode": arrow.mode,
             "anchor": arrow.anchor,
         }
-        for arrow in make_displacements(shown, vectors, base_count, scale, style, inward_from)
+        for arrow in make_displacements(shown, vectors, scale, style, inward_from)
     ]
     (result,) = run(
         [
@@ -553,7 +562,6 @@ def test_make_displacements_matches_python(case: tuple[str, str, float, str | No
                 "makeDisplacements",
                 [_site_dict(site) for site in shown],
                 {str(k): list(v) for k, v in vectors.items()},
-                base_count,
                 scale,
                 style,
                 None if inward_from is None else list(inward_from),

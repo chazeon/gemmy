@@ -6,10 +6,12 @@ import { Check, Copy, Scan, ScanBox, X } from "lucide-react";
 import { type CSSProperties, type ReactNode, useState } from "react";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { DISTORTION_NOTE, type BondEnd, type Readout, SUPERCELL_NOTE, readout, readoutTitle } from "../ui/readout";
-import { centreShown, centreShownAlong } from "../ui/readout-centre";
+import { NO_CELL_NOTE } from "../structure/made-up-box";
+import { activeModel } from "../ui/structure-model";
+import { DISTORTION_NOTE, type BondEnd, type Readout, CELL_NOTE, readout, readoutTitle } from "../ui/readout";
+import { centerShown, centerShownAlong } from "../ui/readout-center";
 import { chooseDetails, detailsOpen } from "../ui/panels";
-import { AXES, axisColour } from "./axis-view-icon";
+import { AXES, axisColor } from "./axis-view-icon";
 import { Group } from "./group";
 import { ICON_SMALL, MENU_ICON } from "./icons";
 import { TipButton } from "./tip";
@@ -20,6 +22,8 @@ const COPY_FEEDBACK_MS = 1500;
 export function SelectionCard() {
   const open = useSignal(detailsOpen);
   const data = useSignal(readout);
+  // A structure with no cell is shown in a made-up box, and the card says so while it is open (docs/ui.md).
+  const madeUp = useSignal(activeModel)?.structure.madeUpCorner != null;
   if (!open) return null;
   return (
     <Card
@@ -47,6 +51,7 @@ export function SelectionCard() {
       </CardHeader>
       <CardContent id="info-body" aria-live="polite" className="grid gap-3 px-3">
         <Body data={data} />
+        {madeUp && <p className="text-xs text-muted-foreground">{NO_CELL_NOTE}</p>}
       </CardContent>
     </Card>
   );
@@ -72,7 +77,7 @@ function Body({ data }: { data: Readout }) {
     return (
       <>
         <Rows>
-          <Row label="Centre">{data.centre}</Row>
+          <Row label="Center">{data.center}</Row>
           <Row label="Bonds">{data.bonds} Å</Row>
           <Row label="Mean">{data.mean} Å</Row>
           <Row label="Δ">{data.delta} × 10⁻⁴</Row>
@@ -96,13 +101,13 @@ function Body({ data }: { data: Readout }) {
         )}
         {data.fractional !== null && <Row label="Fractional">{data.fractional}</Row>}
         <Row label="Cartesian">{data.cartesian} Å</Row>
-        {data.host !== null && data.neighbours !== null && <Row label={`${data.host} nbrs`}>{data.neighbours} Å</Row>}
+        {data.host !== null && data.neighbors !== null && <Row label={`${data.host} nbrs`}>{data.neighbors} Å</Row>}
         <Row label="View">
           <ViewButtons />
         </Row>
       </Rows>
       <Separator />
-      <p className="text-xs text-muted-foreground">{SUPERCELL_NOTE}</p>
+      <p className="text-xs text-muted-foreground">{CELL_NOTE}</p>
     </>
   );
 }
@@ -168,7 +173,7 @@ function ViewButtons() {
         size="icon-sm"
         aria-label="Center and fit this object"
         tip="Center and fit this object"
-        onClick={centreShown}
+        onClick={centerShown}
         className="size-7 rounded-none first:rounded-l-md"
       >
         <ScanBox {...ICON_SMALL} />
@@ -180,8 +185,8 @@ function ViewButtons() {
           size="icon-sm"
           aria-label={`Look along ${axis} at this object`}
           tip={`Look along ${axis} at this object`}
-          onClick={() => centreShownAlong(axis)}
-          style={{ "--axis": axisColour(axis) } as CSSProperties}
+          onClick={() => centerShownAlong(axis)}
+          style={{ "--axis": axisColor(axis) } as CSSProperties}
           className="group/view relative size-7 rounded-none border-l border-border last:rounded-r-md"
         >
           <Scan {...ICON_SMALL} />

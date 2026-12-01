@@ -4,7 +4,7 @@ The human voltage-gated sodium channel Nav1.7 with its auxiliary beta subunits, 
 
 Source: RCSB PDB 6J8I (https://files.rcsb.org/download/6J8I.cif), "Structure of human voltage-gated sodium channel Nav1.7 in complex with auxiliary beta subunits, ProTx-II and tetrodotoxin (Y1755 up)". The primary citation is in the entry's mmCIF file (https://www.rcsb.org/structure/6J8I).
 
-Licence: wwPDB data is released under CC0 (public domain).
+License: wwPDB data is released under CC0 (public domain).
 
 Changes:
 

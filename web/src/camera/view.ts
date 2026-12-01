@@ -2,7 +2,7 @@
 // writes it to the three.js camera. The trackball moves the camera itself, so `readBack` takes its drags into the
 // state.
 import * as THREE from "three";
-import { baseDistance, clipPlanesAround, depthOfCentre, type Projection } from "./framing";
+import { baseDistance, clipPlanesAround, depthOfCenter, type Projection } from "./framing";
 import {
   type Frame,
   type ViewState,
@@ -145,7 +145,7 @@ export function setView(next: ViewState): void {
 export function syncClip(): void {
   if (!isPersp()) return;
   const cam = camera.value;
-  const depth = depthOfCentre(cam.position.toArray(), cam.quaternion.toArray());
+  const depth = depthOfCenter(cam.position.toArray(), cam.quaternion.toArray());
   const { near, far } = clipPlanesAround(depth, extentNow());
   if (Math.abs(cam.near - near) > CLIP_CHANGE_TOLERANCE || Math.abs(cam.far - far) > CLIP_CHANGE_TOLERANCE) {
     Object.assign(cam, { near, far });
@@ -259,16 +259,16 @@ function glideMove(change: (state: ViewState) => ViewState): void {
   glideTo(change(viewNow()));
 }
 
-// Centres on an object (its centre and size in scene units), glided to.
-export function centreOn(centre: THREE.Vector3, size: number): void {
-  glideTo(framed(viewNow(), centre.toArray(), size, extentNow(), frameSize()));
+// Centers on an object (its center and size in scene units), glided to.
+export function centerOn(center: THREE.Vector3, size: number): void {
+  glideTo(framed(viewNow(), center.toArray(), size, extentNow(), frameSize()));
 }
 
 // Looks along a direction at an object: the view turns to the direction and frames the object, in one glide (the
 // selection card's a, b and c).
-export function centreOnFrom(centre: THREE.Vector3, size: number, dir: THREE.Vector3, up: THREE.Vector3): void {
+export function centerOnFrom(center: THREE.Vector3, size: number, dir: THREE.Vector3, up: THREE.Vector3): void {
   const turned = viewedFrom(viewNow(), dir.toArray(), up.toArray());
-  glideTo(framed(turned, centre.toArray(), size, extentNow(), frameSize()));
+  glideTo(framed(turned, center.toArray(), size, extentNow(), frameSize()));
 }
 
 // Glides so that `point` comes to the middle of the screen (a double-click), the camera moving with the target.

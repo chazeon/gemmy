@@ -1,7 +1,7 @@
 // The outline of one object's region, sub-pixel. The region's binary mask is blurred into a coverage field, and the 0.5
 // iso-line of that field is traced with d3-contour (linear interpolation along the cell edges). A straight edge between
 // an inside and an outside pixel blurs to values 1/3 and 2/3 either side of the boundary, so the 0.5 line falls on the
-// true boundary, and curved edges get the same sub-pixel placement from their neighbouring values.
+// true boundary, and curved edges get the same sub-pixel placement from their neighboring values.
 import { contours } from "d3-contour";
 import type { Passes } from "./buffers";
 import type { Pt } from "./curves";
@@ -18,7 +18,7 @@ export interface Box {
 } // inclusive pixel bounds; x1 < x0 when empty
 
 // The rings of the pixels whose key matches `match`, within `box`. The rings in render-scale pixel coordinates, top row
-// first. Pixel (x, y) spans x..x+1 by y..y+1, so its centre is x + 0.5.
+// first. Pixel (x, y) spans x..x+1 by y..y+1, so its center is x + 0.5.
 export function regionRings(passes: Passes, box: Box, match: (key: number) => boolean): Pt[][] {
   if (box.x1 < box.x0) return [];
   const cols = box.x1 - box.x0 + 1 + 2 * FIELD_BORDER_PX;
@@ -32,7 +32,7 @@ export function regionRings(passes: Passes, box: Box, match: (key: number) => bo
   }
   const field = boxBlur(boxBlur(mask, cols, rows, FIELD_RADIUS_PX, true), cols, rows, FIELD_RADIUS_PX, false);
   const multi = contours().size([cols, rows]).thresholds([ISO_LEVEL])(Array.from(field))[0];
-  const offsetX = box.x0 - FIELD_BORDER_PX + 0.5; // grid index i is the centre of pixel i (the field's samples)
+  const offsetX = box.x0 - FIELD_BORDER_PX + 0.5; // grid index i is the center of pixel i (the field's samples)
   const offsetY = box.y0 - FIELD_BORDER_PX + 0.5;
   const rings: Pt[][] = [];
   for (const polygon of multi.coordinates) {

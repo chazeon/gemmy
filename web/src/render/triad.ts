@@ -5,7 +5,7 @@ import { Color } from "three";
 import { AXIS_FONT, AXIS_LETTERS, LOOK } from "../config";
 import { camera, loaded, requestRender, showAxes } from "../state";
 import { captureMode } from "../ui/capture";
-import { MAX_PIXEL_RATIO, colourVar, cssVar, stage } from "./draw";
+import { MAX_PIXEL_RATIO, colorVar, cssVar, stage } from "./draw";
 import { type TriadItem, type TriadLayout, latticeInView, triadLayout } from "./triad-layout";
 
 // The size in the font-loading request. Any size loads the face, so this only names it.
@@ -50,17 +50,17 @@ export function drawTriad(
   ctx.clearRect(0, 0, width, height);
   if (!axisFontReady || captureMode || !showAxes.value) return; // capture mode and the Axes toggle off draw no letters
   const lattice = latticeInView(loaded.value.lattice, camera.value.quaternion);
-  const background = transparent ? null : colourVar("--bg");
+  const background = transparent ? null : colorVar("--bg");
   drawLetters(ctx, triadLayout(lattice, width, height, inset), background);
 }
 
-// The letters of a laid-out triad, each at its label. Background null: the full colour, the fade being applied as
+// The letters of a laid-out triad, each at its label. Background null: the full color, the fade being applied as
 // opacity.
 function drawLetters(ctx: CanvasRenderingContext2D, triad: TriadLayout, background: string | null): void {
   for (const item of triad.items) drawLetter(ctx, item, triad.fontSize, background);
 }
 
-// One letter at its label. Its colour is mixed toward the background by how far its axis points away.
+// One letter at its label. Its color is mixed toward the background by how far its axis points away.
 function drawLetter(ctx: CanvasRenderingContext2D, item: TriadItem, fontSize: number, background: string | null): void {
   const base = LOOK.axisColors[item.index];
   ctx.save();

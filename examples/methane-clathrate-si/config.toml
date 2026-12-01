@@ -1,5 +1,5 @@
 # sI methane hydrate, Pm-3n, 1x1x1 conventional cell. Water H dropped (disordered, half occupancy).
-# Methane C only (small grey spheres). Dashed O-O "bonds" mark the hydrogen-bond network.
+# Methane C only (small gray spheres). Dashed O-O "bonds" mark the hydrogen-bond network.
 structure = "POSCAR"
 
 [elements.O]
@@ -18,7 +18,6 @@ base_color = [0.3, 0.3, 0.3, 1.0]
 roughness = 0.5
 
 [cells]
-supercell = [1, 1, 1]
 periodic = [true, true, true]
 
 # O-O hydrogen bonds: 2.6-3.0 A, dashed.

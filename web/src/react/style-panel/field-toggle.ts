@@ -34,7 +34,7 @@ export function mountFieldToggle(row: HTMLElement, onChange: (on: boolean) => vo
   return toggle;
 }
 
-// Dims and disables the number boxes of a point row, one per axis (the Supercell row): the same look the Outlines number
+// Dims and disables the number boxes of a point row, one per axis (a point row): the same look the Outlines number
 // has while its toggle is off. `disabled[index]` is the box at that index.
 export function showPointDisabled(row: HTMLElement, disabled: readonly boolean[]): void {
   Array.from(row.querySelectorAll("input")).forEach((input, index) => {
@@ -42,6 +42,19 @@ export function showPointDisabled(row: HTMLElement, disabled: readonly boolean[]
     input.disabled = off;
     input.closest(".tp-txtv")?.classList.toggle("tp-v-disabled", off);
   });
+}
+
+// Gives each number box of a point row its tooltip (null: none), one per axis.
+export function showPointTitles(row: HTMLElement, titles: readonly (string | null)[]): void {
+  Array.from(row.querySelectorAll("input")).forEach((input, index) => {
+    input.title = titles[index] ?? "";
+  });
+}
+
+// Puts a word after a number's box (style.css draws it from data-unit): the unit is no part of the value the box holds.
+export function showUnit(row: HTMLElement, unit: string): void {
+  row.classList.add("gemmy-unit");
+  row.querySelector<HTMLElement>(".tp-lblv_v")?.setAttribute("data-unit", unit);
 }
 
 // Writes the state: the checkbox, and the other controls of the value cell dimmed and disabled while it is off.

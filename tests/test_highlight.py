@@ -56,7 +56,7 @@ class TestHighlightCompile(unittest.TestCase):
         points = {pt.id: pt for pt in scene.points}
         self.assertEqual(points[solid[0].center_point_id].position, (0.0, 0.0, 0.0))
         r, g, b, _ = scene.materials[ghosts[0].material_id].base_color
-        h, s, v = colorsys.rgb_to_hsv(r, g, b)  # rule colour [0.2, 0.6, 1.0]: hue kept, saturation x0.3
+        h, s, v = colorsys.rgb_to_hsv(r, g, b)  # rule color [0.2, 0.6, 1.0]: hue kept, saturation x0.3
         h0, s0, _ = colorsys.rgb_to_hsv(0.2, 0.6, 1.0)
         self.assertAlmostEqual(h, h0)
         self.assertAlmostEqual(s, s0 * 0.3)

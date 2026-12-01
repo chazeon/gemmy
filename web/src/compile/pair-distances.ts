@@ -1,17 +1,18 @@
 // What the structure offers the style panel (docs/plans/stage6-panel.md, section 2): the names a new rule can use, the
 // distances between each pair of elements (the bond slider's range and ticks), and a histogram of those distances.
 // Pairs are keyed by label (the names a rule uses), in the order of their elements' atomic numbers: "O-Mg", "O-Si".
+import { determinant } from "../geom/lattice";
 import { atomicNumber, elementOfLabel } from "../structure/elements";
 import type { NeighborSource, Structure } from "../structure/structure";
 import type { Vec3 } from "../types";
 
-// Two distances closer than this are one distance. The neighbour search reports each pair from both atoms, and rounding
+// Two distances closer than this are one distance. The neighbor search reports each pair from both atoms, and rounding
 // can split one shell into two values a hair apart.
 export const DISTANCE_TOLERANCE = 1e-6;
 // The element of a dummy atom (a LAMMPS type the map does not resolve, or a placeholder). It is no pair the panel shows.
 const DUMMY_ELEMENT = "X";
 
-// The most neighbour pairs the distances read. The panel reads the cell out to 4 A, and a dense cluster (10k atoms in 1 A^3)
+// The most neighbor pairs the distances read. The panel reads the cell out to 4 A, and a dense cluster (10k atoms in 1 A^3)
 // has about 1e8 pairs at that cutoff, more than the page can hold. Past this the read stops at a shorter reach, and the
 // distances are partial.
 export const MAX_HISTOGRAM_PAIRS = 2_000_000;
@@ -24,16 +25,12 @@ export interface PairDistanceRead {
 }
 
 // The pairs within a cutoff, estimated from the cell's density (every atom sees the atoms of its density in a sphere), so
-// the neighbour list is not built when it would be too large. A cell with no volume (a molecule with no cell) takes the
+// the neighbor list is not built when it would be too large. A cell with no volume (a molecule with no cell) takes the
 // volume of its atoms' bounding box, each side at least the cutoff thick.
 function estimatedPairs(source: NeighborSource, cutoff: number): number {
   const atoms = source.positions.length;
-  const volume = Math.abs(determinant(source.cell)) || boundingVolume(source.positions, cutoff);
+  const volume = Math.abs(determinant(source.cell.flat())) || boundingVolume(source.positions, cutoff);
   return (atoms * atoms * (4 / 3) * Math.PI * cutoff ** 3) / volume;
-}
-
-function determinant([a, b, c]: [Vec3, Vec3, Vec3]): number {
-  return a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
 }
 
 function boundingVolume(positions: readonly Vec3[], minimumSide: number): number {
@@ -51,7 +48,7 @@ function boundingVolume(positions: readonly Vec3[], minimumSide: number): number
 }
 
 // The distances of each unordered label pair up to `cutoff`, sorted, with repeats within DISTANCE_TOLERANCE dropped.
-// One neighbour query serves every pair. A pair with a dummy element is left out. A cutoff whose pairs would pass the
+// One neighbor query serves every pair. A pair with a dummy element is left out. A cutoff whose pairs would pass the
 // budget is read out to the shorter reach that holds about the budget, and the read is partial.
 export function pairDistances(source: NeighborSource, cutoff: number): PairDistanceRead {
   const estimate = estimatedPairs(source, cutoff);

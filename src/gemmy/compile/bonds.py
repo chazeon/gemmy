@@ -1,4 +1,4 @@
-"""Bonds: neighbour search, rule matching, bond detection, secondary completion and
+"""Bonds: neighbor search, rule matching, bond detection, secondary completion and
 closing, the last pass over the final shown set."""
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ from ase import Atoms
 from ase.neighborlist import neighbor_list
 
 from ..config import BondRule
-from .sites import PointKey, Site, name_matches, point_key
+from .sites import PointKey, Site, point_key, rule_name_matches
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,16 +47,31 @@ def cell_array(atoms: Atoms) -> np.ndarray:
 
 def bond_matches(rule: BondRule, a: Site, b: Site) -> bool:
     """Whether a bond rule names the pair, in either orientation."""
-    return (name_matches(rule.a, a) and name_matches(rule.b, b)) or (
-        name_matches(rule.a, b) and name_matches(rule.b, a)
+    match = rule.match
+    return (rule_name_matches(match, rule.a, a) and rule_name_matches(match, rule.b, b)) or (
+        rule_name_matches(match, rule.a, b) and rule_name_matches(match, rule.b, a)
     )
 
 
+def label_rule_names(rules: list[BondRule], a: Site, b: Site) -> bool:
+    """Whether some label rule names the pair (a label rule is the pair's own: element rules give way to it)."""
+    return any(rule.match == "labels" and bond_matches(rule, a, b) for rule in rules)
+
+
 def best_bond_rule(rules: list[BondRule], a: Site, b: Site, distance: float) -> BondRule | None:
-    """The first visible rule that names the pair and whose window contains `distance`; earlier rules win."""
+    """The rule that draws the pair: the first visible label rule that names it and whose window contains `distance`.
+    When a label rule names the pair at all (whatever its window or visibility), no element rule draws it; otherwise
+    the first visible element rule that names it and whose window contains `distance`."""
     for rule in rules:
-        if rule.visible and rule.min_distance <= distance <= rule.max_distance and bond_matches(rule, a, b):
-            return rule
+        if rule.match == "labels" and rule.visible and rule.min_distance <= distance <= rule.max_distance:
+            if bond_matches(rule, a, b):
+                return rule
+    if label_rule_names(rules, a, b):
+        return None
+    for rule in rules:
+        if rule.match == "elements" and rule.visible and rule.min_distance <= distance <= rule.max_distance:
+            if bond_matches(rule, a, b):
+                return rule
     return None
 
 
@@ -75,23 +90,19 @@ def find_bonds(
     cell: np.ndarray,
     strict: bool = False,
 ) -> list[BondSpec]:
-    """Bonds from every shown site to neighbour images; the first matching rule wins.
+    """Bonds from every shown site to neighbor images; the first matching rule wins.
 
-    Every shown site (including box copies) starts bonds to all its neighbour images, so a bond
-    leaving the box shows its far end (one hop). A bond whose far atom is not in `shown` (by index) is
-    skipped. Rules with `complete: none` also skip bonds whose far end is outside the box (closing_bonds draws
-    them later if both ends end up shown).
+    Every shown site (including box copies) starts bonds to all its neighbor images, so a bond
+    leaving the box shows its far end (one hop), even where the box crops every copy of that atom. Rules with
+    `complete: none` skip bonds whose far end is not shown (closing_bonds draws them later if both ends end up shown).
     `strict` (an active selection) acts as `none` for every rule.
     Each geometric bond is returned once.
     """
-    shown_indices = {site.index for site in shown}
     shown_keys = {point_key(site) for site in shown}
     seen: set[frozenset[PointKey]] = set()
     out: list[BondSpec] = []
     for a in shown:
         for nb in graph.get(a.index, []):
-            if nb.index not in shown_indices:
-                continue
             b = by_index[nb.index].image(add_shifts(a.shift, nb.shift), cell)
             key = frozenset((point_key(a), point_key(b)))
             if key in seen:
@@ -154,9 +165,11 @@ def complete_ligand(
     by_index: dict[int, Site],
     graph: NeighborGraph,
     rules: list[BondRule],
+    all_rules: list[BondRule],
     cell: np.ndarray,
 ) -> list[Completion]:
-    """Nearest bonded partner per rule (one per ligand per rule), one hop only. Works for any pair of names."""
+    """Nearest bonded partner per rule (one per ligand per rule), one hop only. Works for any pair of names. `rules`
+    are the completing rules, `all_rules` every rule: an element rule leaves a pair that a label rule names."""
     out: list[Completion] = []
     for rule in rules:
         best = None
@@ -165,6 +178,8 @@ def complete_ligand(
             if not bond_matches(rule, ligand, partner):
                 continue
             if not (rule.min_distance <= nb.distance <= rule.max_distance):
+                continue
+            if rule.match == "elements" and label_rule_names(all_rules, ligand, partner):
                 continue
             if best is None or nb.distance < best[0]:
                 best = (nb.distance, partner.image(add_shifts(ligand.shift, nb.shift), cell))

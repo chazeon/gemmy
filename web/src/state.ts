@@ -5,6 +5,9 @@ import { signal } from "@preact/signals-core";
 import * as THREE from "three";
 import { GEMMY } from "./config";
 import type { Projection } from "./camera/framing";
+import type { MotionMap } from "./compile/motion";
+import type { MotionFrame } from "./render/motion-frame";
+import type { PolyhedronGroup } from "./render/polyhedra";
 import type { AtomPrimitive, BondPrimitive, Point, PolyhedronPrimitive, Scene, Vec3 } from "./types";
 
 type Camera = THREE.OrthographicCamera | THREE.PerspectiveCamera;
@@ -19,39 +22,71 @@ export type PolyTarget = Extract<Target, { kind: "polyhedron" }>;
 
 // The scene on show (`loaded`), replaced whole when a scene loads. Before the first load it is the empty stage: its
 // data is undefined, and its groups are empty, so the picking and the readout find nothing there.
+// The meshes that draw the scene on show, in the order instanceGroups and polyhedronGroups list them. render/animate.ts
+// moves them with the points.
+export interface DrawnMeshes {
+  instanced: THREE.InstancedMesh[];
+  polyhedra: { faces: THREE.Mesh; edges: THREE.LineSegments }[];
+}
+
+// A trajectory on the scene on show (ui/trajectory-motion.ts): which points move and how, the meshes' buffers, and the frame
+// and share the positions were last written for (-1 and NaN before the first write). Written in place.
+export interface LoadedMotion {
+  map: MotionMap;
+  frame: MotionFrame;
+  positions: Float32Array; // the points as drawn (scene.points order), the card's and the export's positions
+  cell: Float64Array; // the trajectory's lattice at the shown time, row-major (compile/motion.ts cellAt): the frame the positions are in
+  shownFrame: number;
+  shownAlpha: number;
+}
+
 export interface LoadedScene {
   data: Scene | undefined;
   points: Map<string, Point>;
   polyhedra: PolyhedronPrimitive[];
-  centre: Vec3;
+  center: Vec3;
   extent: number;
   lattice: THREE.Vector3[];
   atomGroup: THREE.Group;
-  bondGroup: THREE.Group; // the bonds and the arrows (picking takes the bonds only)
+  bondGroup: THREE.Group; // the bonds (picking takes them; the Bonds toggle hides them)
+  arrowGroup: THREE.Group; // the displacement arrows: not bonds, so the Bonds toggle leaves them on show
   polyGroup: THREE.Group;
-  box: THREE.LineSegments | null;
+  unitCell: THREE.LineSegments | null; // the unit cell's outline, from the origin
+  displayBox: THREE.LineSegments | null; // the display box's outline (solid, lighter); null when the scene has none
   polyTargets: PolyTarget[]; // one pickable target per polyhedron, in scene order
+  polyGroups: PolyhedronGroup[]; // the scene's polyhedra per material (render/polyhedra.ts), made once with the scene
+  drawn: DrawnMeshes;
+  motion: LoadedMotion | null; // null for a scene with no trajectory
 }
 
 const EMPTY_SCENE: LoadedScene = {
   data: undefined, // no scene yet
   points: new Map(),
   polyhedra: [],
-  centre: [0, 0, 0],
+  center: [0, 0, 0],
   extent: 1,
   lattice: [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)],
   atomGroup: new THREE.Group(),
   bondGroup: new THREE.Group(),
+  arrowGroup: new THREE.Group(),
   polyGroup: new THREE.Group(),
-  box: null,
+  unitCell: null,
+  displayBox: null,
   polyTargets: [],
+  polyGroups: [],
+  drawn: { instanced: [], polyhedra: [] },
+  motion: null,
 };
 export const loaded = signal<LoadedScene>(EMPTY_SCENE);
 
-// The Show toggles of the dock's View section (react/style-panel/view-nodes.ts), and the outlines (ui/stage.ts binds each to
+// The Show toggles of the dock's View section (Atoms, Bonds and Shapes in one row; Unit cell, Display box and Axes) (react/style-panel/view-nodes.ts), and the outlines (ui/stage.ts binds each to
 // what it shows). The axes toggle is read by the triad's drawing (render/triad3d.ts, render/triad.ts) and by the SVG export.
+// Bonds hides every bond and arrow (the bond group); Shapes hides every polyhedron and cluster. Neither is remembered.
 export const showAtoms = signal(true);
-export const showBox = signal(true);
+export const showBonds = signal(true);
+export const showShapes = signal(true);
+export const showUnitCell = signal(true);
+export const showDisplayBox = signal(false);
 export const showAxes = signal(true);
 export const outlines = signal(true);
 

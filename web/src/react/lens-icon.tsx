@@ -1,5 +1,5 @@
 // A lens choice's icon: Lucide's lens with the lens in use cut into its ring at the lower right, the focal length or,
-// for orthographic, Lucide's infinity. A halo in the button's own colour (--cutout, set by the button for its rest, hover
+// for orthographic, Lucide's infinity. A halo in the button's own color (--cutout, set by the button for its rest, hover
 // and pressed states) breaks the ring where the mark sits. The lens is 20 px, the toolbar's icon size, and the offsets
 // (top-2 and left-2 for the lens, right and bottom for the mark) place both in the 36 px button (size-9). Each icon has
 // its own size class, as shadcn's Button resizes the icons in it that have none.
@@ -22,7 +22,7 @@ function FocalMark({ focal }: { focal: number }) {
   );
 }
 
-// The infinity is drawn twice, a wide stroke in the halo's colour under the ink.
+// The infinity is drawn twice, a wide stroke in the halo's color under the ink.
 function OrthoMark() {
   return (
     <span className="absolute right-[7.5px] bottom-[6px] size-3">

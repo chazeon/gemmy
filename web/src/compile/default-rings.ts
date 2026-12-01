@@ -2,9 +2,9 @@
 // kind "ring" (config.ts). Detection finds the chordless cycles of such atoms over the automatic bond windows
 // (default-rules.ts), keeps the planar ones (every atom near the ring's plane), and makes one rule per label set, whose sizes
 // are a range ("C 6-ring", "C_dna 6-ring", "C,N 5–6-ring"). A rule's distance window is the bond windows of the ring's
-// elements, and its colour is the centre colour of the label set's most common label (colour-schemes.ts). Everything else
+// elements. It sets no color: the ring follows its first atom label's (style-resolve.ts shapeColorOf). Everything else
 // is the cluster schema's own default (config.ts).
-import { type ClusterRule, type Color, parseSceneConfig, type SceneConfig } from "./config";
+import { type ClusterRule, parseSceneConfig } from "./config";
 import {
   BOND_MIN_DISTANCE,
   type BondWindow,
@@ -13,12 +13,11 @@ import {
   elementsOf,
   inWindow,
   isMetal,
-  type LabelledElement,
   longestReach,
+  multiLabelElements,
   pairKey,
 } from "./default-rules";
 import { isFlatRing } from "./clusters";
-import { type ColourScheme, centreColourOf } from "./colour-schemes";
 import { atomicNumber } from "../structure/elements";
 import type { NeighborPairs, NeighborSource, Structure } from "../structure/structure";
 import { vadd, vscale } from "../geom/vector";
@@ -29,7 +28,7 @@ import { type Shift, addShifts, isZeroShift, sameShift } from "./sites";
 // amino acids) and the other common five-membered rings. Larger rings in MOFs and zeolites are frameworks, not rings to fill.
 export const RING_SIZES: readonly number[] = [5, 6];
 
-// The most steps (neighbour pairs read to build the graph, and bonds followed by the search) before detection gives up
+// The most steps (neighbor pairs read to build the graph, and bonds followed by the search) before detection gives up
 // on the structure: no rings, and no freeze. Apoferritin (33k atoms) detects in under a tenth of a second, well inside it.
 export const RING_SEARCH_STEPS = 10_000_000;
 
@@ -64,7 +63,7 @@ class StepBudget {
   }
 }
 
-// The bonds among ring atoms: each neighbour pair inside its automatic window. The list holds each bond from both ends.
+// The bonds among ring atoms: each neighbor pair inside its automatic window. The list holds each bond from both ends.
 // Each pair spends a step too, so a graph too large to search is given up on like a search too large (planarRings).
 function ringBondsOf(
   pairs: NeighborPairs,
@@ -172,13 +171,6 @@ function planarRings(
   return rings;
 }
 
-// The label counts of a ring, in sorted label order.
-function countsOf(labels: string[]): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1);
-  return new Map([...counts].sort(([a], [b]) => (a < b ? -1 : 1)));
-}
-
 // The name of a ring rule: its label set and sizes, as "C 6-ring", "C_dna 6-ring", "C,C_dna 5-ring" or, for a range of sizes,
 // "C,N 5–6-ring" (an en dash). The same pattern as the panel's folder titles (shapes-nodes.ts).
 function ringRuleName(atoms: string[], minSize: number, maxSize: number): string {
@@ -186,35 +178,20 @@ function ringRuleName(atoms: string[], minSize: number, maxSize: number): string
   return `${atoms.join(",")} ${sizes}-ring`;
 }
 
-// The most common label of a ring (the first in sorted order on a tie), with its element: the colour of the ring is taken
-// from it.
-function colourLabelOf(members: LabelledElement[]): LabelledElement {
-  let best = "";
-  let bestCount = 0;
-  for (const [label, count] of countsOf(members.map((member) => member.label))) {
-    if (count > bestCount) {
-      best = label;
-      bestCount = count;
-    }
-  }
-  const member = members.find((candidate) => candidate.label === best);
-  return { label: best, element: member?.element ?? best };
-}
-
 // A ring rule as detection makes it: the schema fills the rest (visible, material).
 interface DetectedRing {
   kind: "ring";
   atoms: string[];
+  match: ClusterRule["match"];
   min_distance: number;
   max_distance: number;
   min_size: number;
   max_size: number;
   flat: true;
-  color: Color;
   name: string;
 }
 
-// The longest bond window among a ring's own neighbours: the distance window of a rule that draws it. The rule's window is
+// The longest bond window among a ring's own neighbors: the distance window of a rule that draws it. The rule's window is
 // one number for every pair of its atoms, so it reaches only the pairs the ring bonds, not every pair its elements make: a
 // C,Si rule that reached the Si-Si window would take a benzene's C-C diagonals (2.42 A) for bonds. `elements` are the
 // ring's elements in ring order (the windows are the elements').
@@ -230,8 +207,8 @@ function ringReach(elements: string[], windows: Map<string, BondWindow>): number
 // A group of rings: those of one label set and one size. The unit the merge decides on (keepUnmerged).
 interface SizeGroup {
   size: number;
-  atoms: string[]; // the group's labels, sorted: the rule's atoms
-  members: LabelledElement[]; // every member's label and element, for the colour
+  match: ClusterRule["match"]; // what `atoms` are: labels, or elements when a ring atom's element has several labels
+  atoms: string[]; // the group's labels (or elements), sorted: the rule's atoms
   reach: number; // the distance window of the group's rule (ringReach, the longest over its rings)
   nearestContact: number; // the nearest pair of its labels that is not a bond of its windows (Infinity when none)
 }
@@ -239,10 +216,10 @@ interface SizeGroup {
 // A rule: the kept size groups of one label set. A cluster rule matches atoms by label, so it draws every ring of its labels
 // with a size in its range; `flat` keeps only the flat ones.
 interface RingGroup {
+  match: ClusterRule["match"];
   atoms: string[];
   minSize: number;
   maxSize: number;
-  members: LabelledElement[]; // every member's label and element, for the colour
   reach: number; // the longest of the size groups' windows (ringReach)
 }
 
@@ -251,13 +228,15 @@ interface RingGroup {
 // pair's elements'.
 function nearestContactOf(
   atoms: string[],
+  match: ClusterRule["match"],
   source: NeighborSource,
   windows: Map<string, BondWindow>,
   pairs: NeighborPairs,
 ): number {
   let nearest = Infinity;
+  const names = match === "elements" ? source.symbols : source.labels;
   for (let n = 0; n < pairs.i.length; n++) {
-    if (!atoms.includes(source.labels[pairs.i[n]]) || !atoms.includes(source.labels[pairs.j[n]])) continue;
+    if (!atoms.includes(names[pairs.i[n]]) || !atoms.includes(names[pairs.j[n]])) continue;
     const distance = pairs.d[n];
     if (distance < BOND_MIN_DISTANCE) continue;
     const bondWindow = windows.get(pairKey(source.symbols[pairs.i[n]], source.symbols[pairs.j[n]]));
@@ -277,19 +256,26 @@ function ringGroupsOf(
   pairs: NeighborPairs,
 ): RingGroup[] {
   const groups = new Map<string, SizeGroup>();
+  const multi = multiLabelElements(source);
   for (const ring of rings) {
     const members = ring.map((m) => ({ label: source.labels[m.index], element: source.symbols[m.index] }));
-    const atoms = [...new Set(members.map((member) => member.label))].sort();
-    const key = JSON.stringify([ring.length, atoms]);
-    const group = groups.get(key) ?? { size: ring.length, atoms, members: [], reach: 0, nearestContact: Infinity };
-    group.members.push(...members);
+    const match = members.some((member) => multi.has(member.element)) ? "elements" : "labels";
+    const atoms = [...new Set(members.map((member) => (match === "elements" ? member.element : member.label)))].sort();
+    const key = JSON.stringify([ring.length, match, atoms]);
+    const group = groups.get(key) ?? {
+      size: ring.length,
+      match,
+      atoms,
+      reach: 0,
+      nearestContact: Infinity,
+    };
     const elements = members.map((member) => member.element);
     group.reach = Math.max(group.reach, ringReach(elements, windows));
     groups.set(key, group);
   }
   const all = [...groups.values()].map((group) => ({
     ...group,
-    nearestContact: nearestContactOf(group.atoms, source, windows, pairs),
+    nearestContact: nearestContactOf(group.atoms, group.match, source, windows, pairs),
   }));
   return ruleGroupsOf(keepUnmerged(all));
 }
@@ -300,20 +286,19 @@ function ringGroupsOf(
 function ruleGroupsOf(groups: SizeGroup[]): RingGroup[] {
   const bySet = new Map<string, RingGroup>();
   for (const group of groups) {
-    const key = group.atoms.join(",");
+    const key = `${group.match}:${group.atoms.join(",")}`;
     const rule = bySet.get(key);
     if (rule === undefined) {
       bySet.set(key, {
+        match: group.match,
         atoms: group.atoms,
         minSize: group.size,
         maxSize: group.size,
-        members: [...group.members],
         reach: group.reach,
       });
     } else {
       rule.minSize = Math.min(rule.minSize, group.size);
       rule.maxSize = Math.max(rule.maxSize, group.size);
-      rule.members.push(...group.members);
       rule.reach = Math.max(rule.reach, group.reach);
     }
   }
@@ -335,6 +320,7 @@ function keepUnmerged(groups: SizeGroup[]): SizeGroup[] {
 function mergesInto(group: SizeGroup, larger: SizeGroup): boolean {
   return (
     larger.size === group.size &&
+    larger.match === group.match &&
     larger.atoms.length > group.atoms.length &&
     group.atoms.every((atom) => larger.atoms.includes(atom)) &&
     larger.reach >= group.reach &&
@@ -343,41 +329,32 @@ function mergesInto(group: SizeGroup, larger: SizeGroup): boolean {
 }
 
 // One cluster rule per ring group, in smallest size then name order.
-function ringRulesOf(groups: RingGroup[], styles: SceneConfig["elements"], scheme: ColourScheme): DetectedRing[] {
+function ringRulesOf(groups: RingGroup[]): DetectedRing[] {
   return groups
     .map((group) => ({ ...group, name: ringRuleName(group.atoms, group.minSize, group.maxSize) }))
     .sort((a, b) => a.minSize - b.minSize || (a.name < b.name ? -1 : 1))
-    .map((group) => {
-      const centre = colourLabelOf(group.members);
-      return {
-        kind: "ring" as const,
-        atoms: group.atoms,
-        min_distance: BOND_MIN_DISTANCE,
-        max_distance: group.reach,
-        min_size: group.minSize,
-        max_size: group.maxSize,
-        flat: true as const,
-        color: centreColourOf(styles, centre.label, centre.element, scheme),
-        name: group.name,
-      };
-    });
+    .map((group) => ({
+      kind: "ring" as const,
+      atoms: group.atoms,
+      match: group.match,
+      min_distance: BOND_MIN_DISTANCE,
+      max_distance: group.reach,
+      min_size: group.minSize,
+      max_size: group.maxSize,
+      flat: true as const,
+      name: group.name,
+    }));
 }
 
 // The default ring rules of a structure, from the rings of 5 or 6 flat atoms its bonds make. Empty when the search runs out
-// of steps (a huge structure) or no ring is flat. `styles` is the config's element styles and `scheme` the page's colour
-// scheme (each rule's colour).
-export function defaultRingRules(
-  structure: Structure,
-  source: NeighborSource,
-  styles: SceneConfig["elements"],
-  scheme: ColourScheme,
-): ClusterRule[] {
+// of steps (a huge structure) or no ring is flat.
+export function defaultRingRules(structure: Structure, source: NeighborSource): ClusterRule[] {
   const windows = candidateWindows(elementsOf(structure), DEFAULT_DETECTION);
-  // One neighbour list serves the bonds, the rings' contacts and the groups: it reaches the longest window.
+  // One neighbor list serves the bonds, the rings' contacts and the groups: it reaches the longest window.
   const pairs = source.neighbors(longestReach(windows));
   const rings = planarRings(source, windows, pairs);
   if (rings === null || rings.length === 0) return [];
   const groups = ringGroupsOf(rings, source, windows, pairs);
   // parseSceneConfig fills ClusterRule's defaults and checks the rules the way a user's config is checked.
-  return parseSceneConfig({ clusters: ringRulesOf(groups, styles, scheme) }).clusters;
+  return parseSceneConfig({ clusters: ringRulesOf(groups) }).clusters;
 }

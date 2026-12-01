@@ -1,6 +1,6 @@
 // The frame loop, the sizing and the theme. The loop runs every animation frame, but draws the canvas and the triad
 // only when something has marked the view dirty (requestRender). resize() refits the cameras to the stage, and the box
-// colour follows the page theme.
+// color follows the page theme.
 import { effect, type Signal } from "@preact/signals-core";
 import { fly } from "../camera/fly";
 import { orthoFrame } from "../camera/framing";
@@ -15,19 +15,39 @@ import {
   requestRender,
   showAtoms,
   showAxes,
-  showBox,
+  showBonds,
+  showDisplayBox,
+  showShapes,
+  showUnitCell,
   takeDirty,
   zoomLabel,
 } from "../state";
 import { sceneShown } from "../ui/layout-modes";
+import { mirrorToPage, playback } from "../playback/model";
+import { presentFrame } from "../playback/presenter";
 import { outlineScale } from "../ui/outline-scale";
 import { systemDark, theme } from "../ui/theme";
-import { boxMaterial, colourVar, controls, dockInset, orthoCamera, perspCamera, renderer, scene, stage } from "./draw";
+import {
+  boxMaterial,
+  colorVar,
+  displayBoxMaterial,
+  controls,
+  dockInset,
+  orthoCamera,
+  perspCamera,
+  renderer,
+  scene,
+  stage,
+} from "./draw";
 import { drawLiveTriad } from "./triad";
 import { renderTriad } from "./triad3d";
 
 // The zoom readout's steps: tenths below 10× (1.5×, 0.8×), whole numbers from there.
 const WHOLE_FROM = 10;
+// The longest time one frame may move the play head (seconds): see frame().
+const LONGEST_STEP_SECONDS = 0.1;
+// The time of the last frame the loop ran, in the frame clock's milliseconds.
+let lastFrame = 0;
 
 // Refits everything to the stage's size. A view that is at its fit stays at the fit (so the window resize does not
 // leave it zoomed in or out); a zoomed view keeps its zoom.
@@ -61,7 +81,10 @@ const PICTURE: readonly Signal<unknown>[] = [
   outlines,
   outlineScale,
   showAtoms,
-  showBox,
+  showBonds,
+  showShapes,
+  showUnitCell,
+  showDisplayBox,
   showAxes,
   theme,
   systemDark,
@@ -71,20 +94,32 @@ effect(() => {
   requestRender();
 });
 
-// The box colour is read from the --box variable again whenever the theme or the system's scheme changes (theme.ts
+// The box color is read from the --box variable again whenever the theme or the system's scheme changes (theme.ts
 // sets the page's attribute before its signal, so the variable read here is the new one). The render effect redraws.
 effect(() => {
   void [theme.value, systemDark.value];
-  boxMaterial.color.set(colourVar("--box"));
+  boxMaterial.color.set(colorVar("--box"));
+  displayBoxMaterial.color.set(colorVar("--box"));
 });
 
 // Draws one frame when the view is dirty. Fly and trackball movement run every frame and mark the view dirty
 // themselves.
 function frame(now = 0): void {
   requestAnimationFrame(frame);
+  // The play head moves on this clock while a trajectory plays (playback/model.ts). A frame that came late (a background tab,
+  // a long stall) moves it by at most LONGEST_STEP_SECONDS, so playback does not jump.
+  const seconds = Math.min((now - lastFrame) / 1000, LONGEST_STEP_SECONDS);
+  lastFrame = now;
+  // A redraw only when the head moved: held at the loaded end, it draws nothing new.
+  const before = playback.t.peek();
+  if (playback.playing.peek()) {
+    playback.advance(seconds);
+    if (playback.t.peek() !== before) requestRender();
+  }
   fly(now);
   controls.update(); // trackball drag needs a per-frame update; it only marks the view dirty when it moved
   readBack(); // the state follows whatever the trackball did to the camera
+  presentFrame(); // a trajectory's points, its readout and its card follow the play head (playback/presenter.ts)
   if (takeDirty()) drawView();
 }
 
@@ -139,4 +174,6 @@ stage.closest("main")?.addEventListener("transitionend", (event) => {
 });
 // The first frame can run before the page fonts and the triad's axis font are ready; redraw once they are.
 document.fonts?.ready.then(requestRender);
+// The page's data-motion follows the play state (the CSS hides the player bar with no trajectory).
+mirrorToPage(playback, document.documentElement);
 frame();

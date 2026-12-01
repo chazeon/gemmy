@@ -7,8 +7,14 @@ from dataclasses import dataclass, field
 
 from ..scene import Vec3
 
-# A cell with less volume has no cell: gemmy works in fractional coordinates, so the read is an error.
+# The axes a file says are periodic (R25), per lattice vector a, b, c.
+Pbc = tuple[bool, bool, bool]
+
+# A cell with less volume has no cell. A structure with atoms and no cell gets a made-up one (box_around).
 NO_VOLUME = 1e-9
+# The space the made-up box leaves between its atoms and each of its six faces, in angstroms. The same value as
+# NO_CELL_MARGIN in web/src/structure/made-up-box.ts (tests/test_shared_constants.py checks they match).
+NO_CELL_MARGIN = 2.0
 # An occupancy within this of 1 is whole (a CIF's rounding is not a vacancy).
 WHOLE_TOLERANCE = 1e-6
 
@@ -33,13 +39,61 @@ class PartialSite:
 class Structure:
     comment: str
     lattice: tuple[Vec3, Vec3, Vec3]
+    # The axes the file says are periodic (R25). A config that omits cell.periodic takes these.
+    pbc: Pbc
     atoms: list[AtomRecord]
     # The kept sites that are partly occupied (R12); empty unless the file has an occupancy table.
     partial: list[PartialSite] = field(default_factory=list)
 
 
 def no_cell_error(name: str) -> ValueError:
+    """The refusal of a read that has neither a cell nor an atom to put a made-up cell around."""
     return ValueError(f"{name} has no cell; give it a lattice (non-periodic axes can be a box around the atoms).")
+
+
+def zero_cell_error(name: str) -> ValueError:
+    """The refusal of a file whose positions are fractions of its cell (a POSCAR, an XDATCAR, a CIF) when the cell is
+    zero: the fractions have no place. The TS twin is zeroCellError in web/src/structure/made-up-box.ts."""
+    return ValueError(f"{name}: its cell is zero, so its fractional positions have no place")
+
+
+def box_around(positions: Sequence[Vec3]) -> tuple[tuple[Vec3, Vec3, Vec3], list[Vec3]]:
+    """The made-up cell of a structure with no cell, and its atoms' fractional coordinates in it: an axis-aligned box
+    around the atoms' extent with NO_CELL_MARGIN on every side (each side is the extent + 2 x NO_CELL_MARGIN). The
+    box's corner is the origin, so the atoms are translated by it and keep their distances. The TS twin is boxAround in
+    web/src/structure/made-up-box.ts."""
+    lows = [min(p[k] for p in positions) - NO_CELL_MARGIN for k in range(3)]
+    sides = [max(p[k] for p in positions) + NO_CELL_MARGIN - lows[k] for k in range(3)]
+    lattice = ((sides[0], 0.0, 0.0), (0.0, sides[1], 0.0), (0.0, 0.0, sides[2]))
+    fractional = [float_triple([(p[k] - lows[k]) / sides[k] for k in range(3)]) for p in positions]
+    return lattice, fractional
+
+
+def cell_and_fractional(
+    name: str, cell, scaled_positions, positions, pbc, fractional_file: bool = False
+) -> tuple[tuple[Vec3, Vec3, Vec3], list[Vec3], Pbc]:
+    """A read's lattice rows, each atom's fractional position and periodic axes. A cell with no volume and at least one
+    atom is made up around the atoms and is periodic on no axis (box_around); with no atom it is refused. A file whose
+    positions are fractions of its cell (`fractional_file`: a POSCAR, an XDATCAR, a CIF) has no positions to put a box
+    around, so it is refused too. `scaled_positions` is a function, since a cell with no volume cannot give them."""
+    a, b, c = lattice_rows(cell)
+    volume = (
+        a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])
+    )
+    if abs(volume) >= NO_VOLUME:
+        return (a, b, c), [float_triple(p) for p in scaled_positions()], pbc_triple(pbc)
+    if len(positions) == 0:
+        raise no_cell_error(name)
+    if fractional_file:
+        raise zero_cell_error(name)
+    lattice, fractional = box_around([float_triple(p) for p in positions])
+    return lattice, fractional, (False, False, False)
+
+
+def pbc_triple(values) -> Pbc:
+    """The three periodic flags of a reader's atoms (an array or a sequence of bools) as a bool triple."""
+    x, y, z = values
+    return (bool(x), bool(y), bool(z))
 
 
 def float_triple(values) -> Vec3:

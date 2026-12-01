@@ -6,7 +6,9 @@ either, they are skipped. The pages are the gemmy view page of the stishovite ex
 (a run opens its start-screen card), both built here into a temporary folder and served on 127.0.0.1 by
 `python -m http.server`.
 
-Chrome draws with the GPU when it can (--use-angle=metal) and with SwiftShader only when WebGL 2 does not start.
+Chrome draws with the GPU when it can and with SwiftShader only when WebGL 2 does not start. The flags are in
+tests/browser/chrome-flags.json, one table for this file and the scripts that start Chrome: per platform, the GPU flag
+sets to try in order (macOS: Metal; Linux: Vulkan, then GL over EGL), then the SwiftShader flags.
 GEMMY_BROWSER_RENDERER=software forces SwiftShader, for timing comparisons.
 
 The pages are split over N Chrome processes that run at once (GEMMY_BROWSER_JOBS sets N; the default is the smaller of
@@ -35,7 +37,9 @@ import sys
 import tempfile
 import time
 import warnings
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from functools import partial
 from itertools import zip_longest
 from pathlib import Path
@@ -44,6 +48,7 @@ from typing import NamedTuple
 import pytest
 
 from golden import FIXTURES, canonical_svg, dumps, updating
+from viewer_bundle import run_node
 
 pytestmark = pytest.mark.browser
 
@@ -51,8 +56,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DRIVER = ROOT / "tests" / "browser" / "driver.mjs"
 GOLDENS = FIXTURES / "browser"
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-GPU_FLAGS = ["--use-angle=metal"]
-SOFTWARE_FLAGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
+FLAG_TABLE = json.loads((ROOT / "tests" / "browser" / "chrome-flags.json").read_text(encoding="utf-8"))
+SOFTWARE_FLAGS = FLAG_TABLE["software"]
 DRIVER_NO_WEBGL = 3  # the driver's exit code when WebGL 2 does not start
 VIEW_STISHOVITE = "view-stishovite"
 SITE_FRONT = "site-front"
@@ -90,6 +95,14 @@ PAGES = [
 # Pages that run last, each alone in its own Chrome, after the parallel shards (see _drive_pages). The view page's dock
 # step timed out under CPU load from the other Chromes (a stress run), so it runs with nothing else drawing.
 LAST_ALONE = {VIEW_STISHOVITE}
+
+
+def renderer_flag_sets() -> list[list[str]]:
+    """The flag sets to start Chrome with, in order: this platform's GPU sets, then SwiftShader. Only SwiftShader when
+    GEMMY_BROWSER_RENDERER=software."""
+    if os.environ.get("GEMMY_BROWSER_RENDERER") == "software":
+        return [SOFTWARE_FLAGS]
+    return [*FLAG_TABLE["gpu"].get(sys.platform, []), SOFTWARE_FLAGS]
 
 
 def _program(name: str) -> str | None:
@@ -203,6 +216,18 @@ Atoms # atomic
 """
 
 
+# A LAMMPS data file with no masses and no type names: 1,234 atoms of type 1 and 7 of type 2 (synthetic). The prompt's
+# counts show one grouped number and one singular "atom".
+COUNTS_DATA = (
+    "LAMMPS data, two types with counts (synthetic)\n\n1241 atoms\n2 atom types\n\n"
+    + "0.0 4.2 xlo xhi\n0.0 4.2 ylo yhi\n0.0 4.2 zlo zhi\n\nAtoms # atomic\n\n"
+    + "".join(
+        f"{k} {t} {(k % 40) * 0.1:.2f} {((k // 40) % 40) * 0.1:.2f} 0.0\n"
+        for k, t in enumerate([1] * 1234 + [2] * 7, start=1)
+    )
+)
+
+
 def _build_pages(work: Path, gemmy: Path) -> None:
     """The two pages and the scene the test drops: compiled from the committed examples, never examples/private/."""
     examples = ROOT / "examples"
@@ -233,7 +258,7 @@ def _build_pages(work: Path, gemmy: Path) -> None:
     drop.mkdir()
     shutil.copy(ROOT / "examples" / "stishovite" / "POSCAR", drop / "POSCAR")
     shutil.copy(ROOT / "examples" / "stishovite" / "config.toml", drop / "config.toml")
-    # The c60 cage, dropped by the panel scenario for the atom budget, in its own folder (dropped as POSCAR).
+    # The c60 cage, dropped by the panel scenario, in its own folder (dropped as POSCAR).
     (drop / "c60").mkdir()
     shutil.copy(ROOT / "examples" / "c60" / "POSCAR", drop / "c60" / "POSCAR")
     shutil.copy(ROOT / "examples" / "c60" / "config.toml", drop / "c60" / "config.toml")
@@ -247,10 +272,13 @@ def _build_pages(work: Path, gemmy: Path) -> None:
     (drop / "bad-config.toml").write_text(BAD_CONFIG, encoding="utf-8")
     for name in MASSES_FILES:
         (drop / name).write_text(MASSES_DATA, encoding="utf-8")
+    (drop / "counts-types.data").write_text(COUNTS_DATA, encoding="utf-8")
 
 
-def _drive(chrome: str, work: Path, port: int, flags: list[str], pages: list[Page]) -> subprocess.CompletedProcess:
-    """One Chrome, started with `flags`, runs the driver over `pages`; then it is ended and its profile removed."""
+@contextmanager
+def chrome_devtools(chrome: str, work: Path, flags: list[str]) -> Iterator[int]:
+    """One headless Chrome, started with `flags`; yields its DevTools port. Then it is ended and its profile removed.
+    Every browser test that starts Chrome goes through here, so the launch arguments live in one place."""
     profile = Path(tempfile.mkdtemp(prefix="chrome-", dir=work))  # fresh: a stale DevToolsActivePort would be read
     chrome_process = subprocess.Popen(
         [
@@ -261,6 +289,10 @@ def _drive(chrome: str, work: Path, port: int, flags: list[str], pages: list[Pag
             "--no-first-run",
             "--no-default-browser-check",
             "--mute-audio",
+            # A mouse, as on the Mac: headless Linux Chromium has no pointing device, so it reports (hover: none) and
+            # (pointer: none), and the page's hover-only rules (the edge tab's peek, the toolbar chevrons) never apply.
+            # Blink's types: hover 2 = hover, pointer 4 = fine.
+            "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
             *flags,
             "about:blank",
         ],
@@ -268,17 +300,21 @@ def _drive(chrome: str, work: Path, port: int, flags: list[str], pages: list[Pag
         stderr=subprocess.DEVNULL,
     )
     try:
-        devtools = _devtools_port(profile, chrome_process)
-        pages_json = json.dumps([page._asdict() for page in pages])
-        return subprocess.run(
-            ["node", str(DRIVER), str(devtools), f"http://127.0.0.1:{port}/", "/dropped.json", pages_json],
-            capture_output=True,
-            text=True,
-            timeout=900,
-        )
+        yield _devtools_port(profile, chrome_process)
     finally:
         _stop(chrome_process)
         shutil.rmtree(profile, ignore_errors=True)
+
+
+def _drive(chrome: str, work: Path, port: int, flags: list[str], pages: list[Page]) -> subprocess.CompletedProcess:
+    """One Chrome, started with `flags`, runs the driver over `pages`; then it is ended."""
+    with chrome_devtools(chrome, work, flags) as devtools:
+        return run_node(
+            DRIVER,
+            [page._asdict() for page in pages],
+            argv=[str(devtools), f"http://127.0.0.1:{port}/", "/dropped.json"],
+            timeout=900,
+        )
 
 
 def _drive_pages(chrome: str, work: Path, port: int, flags: list[str]) -> list[subprocess.CompletedProcess]:
@@ -308,6 +344,20 @@ def _merge(results: list[dict]) -> dict:
     return {"renderer": renderers.pop(), "pages": {page.name: by_name[page.name] for page in PAGES}}
 
 
+@pytest.mark.parametrize("page", [page.name for page in PAGES if page.card is not None])
+def test_the_axis_triad_is_never_shown_on_the_start_screen(page: str, browser_run: dict) -> None:
+    # The driver's stage record (STAGE_PROBE) starts before the page loads, so it holds the first frames: the start
+    # screen's stage is not shown in any of them, not while the page's reveal fades the overlay in (the stage showed
+    # through it then), and not after a New tab from a scene. The record keeps each change, so it covers every frame.
+    stage = browser_run["pages"][page]["probes"]["stage"]
+    first_shown = next((i for i, entry in enumerate(stage) if entry["scene"] == "shown"), None)
+    assert first_shown is not None, "the record never saw a scene shown"
+    assert any(entry["scene"] == "none" for entry in stage[:first_shown]), "the record missed the start screen"
+    assert any(entry["scene"] == "none" for entry in stage[first_shown:]), "the record missed the New tab"
+    shown = [entry for entry in stage if entry["scene"] == "none" and entry["triadShown"]]
+    assert not shown, f"the axis triad was shown on the start screen: {shown}"
+
+
 @pytest.fixture(scope="session")
 def browser_run(tmp_path_factory):
     """Builds the pages, serves them, runs the driver over each shard of the pages at once, and returns the merged JSON
@@ -328,23 +378,30 @@ def browser_run(tmp_path_factory):
     )
     try:
         _wait_for_port(port, server)
-        order = (
-            [SOFTWARE_FLAGS] if os.environ.get("GEMMY_BROWSER_RENDERER") == "software" else [GPU_FLAGS, SOFTWARE_FLAGS]
-        )
-        for flags in order:
+        for flags in renderer_flag_sets():
             runs = _drive_pages(chrome, work, port, flags)
             if any(run.returncode == DRIVER_NO_WEBGL for run in runs):
                 continue
             for run in runs:
                 assert run.returncode == 0, f"the browser driver failed:\n{run.stderr[-4000:]}"
-            return _merge([json.loads(run.stdout) for run in runs])
+            merged = _merge([json.loads(run.stdout) for run in runs])
+            # pytest prints this warning in its summary on every run, so the renderer each run got is on record.
+            warnings.warn(f"the browser pages drew with {merged['renderer']!r} (flags {' '.join(flags)})", stacklevel=1)
+            return merged
         pytest.skip("WebGL 2 did not start, even with SwiftShader")
     finally:
         _stop(server)
 
 
+GENERATED_RADIX_ID = re.compile(r"radix-_r_[0-9a-z]+_")
+
+
 def _golden_state(steps: list[dict]) -> tuple[dict, str | None]:
-    """The steps as they are stored: the SVG text becomes a file name, and the file's text is returned with it."""
+    """The steps as they are stored: the SVG text becomes a file name, and the file's text is returned with it.
+
+    A Radix element's id is generated from a counter that shifts with every popup a build mounts, so the stored
+    id of a focused Radix element is the stable token "radix-id" instead.
+    """
     stored = []
     svg = None
     for step in steps:
@@ -352,13 +409,16 @@ def _golden_state(steps: list[dict]) -> tuple[dict, str | None]:
         if "svg" in step:
             svg = canonical_svg(step.pop("svg"))
             step["svg"] = "export-svg.svg"
+        for key, value in step.items():
+            if isinstance(value, str) and GENERATED_RADIX_ID.fullmatch(value):
+                step[key] = "radix-id"
         stored.append(step)
     return {"steps": stored}, svg
 
 
 @pytest.mark.parametrize("page", [page.name for page in PAGES])
-def test_exported_svg_has_only_colours_svg_tools_read(page: str, browser_run: dict) -> None:
-    """The page's colour tokens are oklch; the SVG export writes sRGB hex, which Inkscape and Illustrator read."""
+def test_exported_svg_has_only_colors_svg_tools_read(page: str, browser_run: dict) -> None:
+    """The page's color tokens are oklch; the SVG export writes sRGB hex, which Inkscape and Illustrator read."""
     for step in browser_run["pages"][page]["steps"]:
         if "svg" in step:
             assert "oklch(" not in step["svg"]
@@ -447,20 +507,20 @@ def _layout_failures(layout: dict) -> list[str]:
         for island in ("menu", "tools"):
             spread = shot["shut"]["spread"][island]
             if spread > LAYOUT_TOLERANCE_PX:
-                failures.append(f"{name}: the {island} island's controls are {spread:.2f} px off one centre line")
+                failures.append(f"{name}: the {island} island's controls are {spread:.2f} px off one center line")
     spread = desktop["shut"]["spread"]["topBar"]
     if spread > LAYOUT_TOLERANCE_PX:
-        failures.append(f"desktop: the top bar's controls are {spread:.2f} px off one centre line")
-    # The lens and zoom row, measured unfolded (a phone starts folded): its controls share one centre line.
+        failures.append(f"desktop: the top bar's controls are {spread:.2f} px off one center line")
+    # The lens and zoom row, measured unfolded (a phone starts folded): its controls share one center line.
     for name, shot in (("desktop", desktop), ("phone", phone)):
         unfolded = shot["unfolded"]
         if unfolded["controls"]["row"] < 2:
             failures.append(f"{name}: the lens and zoom row shows no controls when unfolded")
         spread = unfolded["spread"]["row"]
         if spread > LAYOUT_TOLERANCE_PX:
-            failures.append(f"{name}: the lens and zoom row's controls are {spread:.2f} px off one centre line")
+            failures.append(f"{name}: the lens and zoom row's controls are {spread:.2f} px off one center line")
     # With the dock open (below 1560 px its toolbar takes a row of its own), the two rows of the top bar do not overlap,
-    # and each keeps its controls on one centre line.
+    # and each keeps its controls on one center line.
     rows = desktop["dock"]
     tools, title = rows["tools"], rows["title"]
     if tools is None or title is None:
@@ -471,7 +531,7 @@ def _layout_failures(layout: dict) -> list[str]:
         for name, row in (("toolbar", tools), ("title", title)):
             if row["spread"] > LAYOUT_TOLERANCE_PX:
                 failures.append(
-                    f"desktop, dock open: the {name} row's controls are {row['spread']:.2f} px off one centre line"
+                    f"desktop, dock open: the {name} row's controls are {row['spread']:.2f} px off one center line"
                 )
     # The island layer has no implicit grid row in any state: a track beyond the rows its areas declare takes a cell,
     # and stops the start screen (#home, spanning the explicit rows) short of the window's bottom edge. Three rows,
@@ -620,10 +680,10 @@ def test_a_gallery_card_opens_only_its_example_structure(browser_run: dict) -> N
 
 def test_the_example_page_opens_its_structure_with_the_style_sections(browser_run: dict) -> None:
     # The card opens the example's structure, compiled in the browser: its dock has the style sections, and the Atoms
-    # section has the colour-scheme dropdown (the colours can be changed).
+    # section has the color-scheme dropdown (the colors can be changed).
     step = _step(browser_run, SITE_EXAMPLE, "structure-page")
     assert {"Atoms", "Bonds", "Shapes", "Cell"} <= set(step["sections"]), step["sections"]
-    assert step["colourScheme"] is True
+    assert step["colorScheme"] is True
     assert step["title"] == "POSCAR"  # the structure tab, named by its file
 
 
@@ -637,22 +697,34 @@ def test_a_dropped_structure_draws_what_the_example_draws(browser_run: dict) -> 
 
 
 def test_a_lammps_file_without_types_asks_for_them_and_then_shows(browser_run: dict) -> None:
-    assert _step(browser_run, SITE_DROP, "drop-lammps-form")["form"] is True
+    dropped = _step(browser_run, SITE_DROP, "drop-lammps-form")
+    # The Open card folds into its file row (the name, the size and the format's name), with the form under it.
+    assert dropped["form"] is True and dropped["row"] is True
+    assert "two-types.dump" in dropped["rowText"] and "LAMMPS dump" in dropped["rowText"]
     applied = _step(browser_run, SITE_DROP, "type-form-apply")
     assert applied["form"] is False and applied["title"] == "two-types.dump" and applied["alert"] is None
+
+
+def test_the_prompt_counts_each_types_atoms_in_the_frame_read(browser_run: dict) -> None:
+    # A dump with one frame: two atoms of type 1 and one of type 2; the singular for one atom.
+    assert _step(browser_run, SITE_DROP, "drop-lammps-form")["chips"] == ["1 · 2 atoms", "2 · 1 atom"]
+    # A data file: the count is grouped in thousands. Its types match the saved map (Na, Cl), which the form
+    # prefills, so each chip also carries the name.
+    counted = _step(browser_run, SITE_DROP, "drop-lammps-counts")
+    assert counted["form"] is True and counted["chips"] == ["1 Na · 1,234 atoms", "2 Cl · 7 atoms"]
 
 
 def test_a_file_with_only_type_ids_is_not_applied_by_its_saved_map(browser_run: dict) -> None:
     # The form opens with the saved map as its suggestion, named after the preset, and focus is on the first label.
     again = _step(browser_run, SITE_DROP, "drop-lammps-preset")
     assert again["form"] is True and again["prompt"] == "Name the LAMMPS types"
-    assert again["focus"] == "type-input-1"
-    assert "Use two-types.dump" in again["presetButtons"]
+    assert again["focus"] == "type-list"
+    assert again["box"] == "Na, Cl" and again["savedShown"] is True
     assert again["toast"]["shown"] is False
 
 
 def test_a_saved_map_is_used_by_its_button_and_applied_with_apply(browser_run: dict) -> None:
-    assert _step(browser_run, SITE_DROP, "preset-use")["labels"] == ["Na", "Cl"]
+    assert _step(browser_run, SITE_DROP, "preset-use")["box"] == "Na, Cl"
     applied = _step(browser_run, SITE_DROP, "preset-apply")
     assert applied["form"] is False and applied["title"] == "second-types.dump"
 
@@ -661,7 +733,8 @@ def test_an_informative_file_applies_its_saved_map_with_a_toast_that_offers_undo
     auto = _step(browser_run, SITE_DROP, "drop-masses-auto")
     assert auto["form"] is False and auto["title"] == "masses-auto.data"
     assert auto["toast"]["shown"] is True and auto["toast"]["actions"] == ["Undo"]
-    assert 'Used the saved type map "masses-types.data" for masses-auto.data.' in auto["toast"]["text"]
+    assert auto["toast"]["title"] == 'Used the saved type map "masses-types.data"'
+    assert auto["toast"]["detail"] == "For masses-auto.data."
 
 
 def test_undo_by_pointer_opens_the_form_and_the_next_load_asks_again(browser_run: dict) -> None:
@@ -690,7 +763,7 @@ def test_a_toast_shows_once_per_load(browser_run: dict) -> None:
 def test_a_second_note_replaces_the_first_and_its_action(browser_run: dict) -> None:
     toast = _step(browser_run, SITE_DROP, "second-note")["toast"]
     assert toast["shown"] is True and toast["actions"] == ["Undo"]
-    assert "masses-sixth.data" in toast["text"] and "masses-fifth.data" not in toast["text"]
+    assert "masses-sixth.data" in toast["detail"] and "masses-fifth.data" not in toast["detail"]
 
 
 def test_a_bad_presets_import_says_why(browser_run: dict) -> None:
@@ -699,9 +772,9 @@ def test_a_bad_presets_import_says_why(browser_run: dict) -> None:
 
 def test_a_bad_label_keeps_the_form_and_saves_nothing(browser_run: dict) -> None:
     bad = _step(browser_run, SITE_DROP, "label-qq")
-    assert bad["fieldError"].startswith("Qq does not name an element")
-    assert bad["applyDisabled"] is True and bad["values"] == ["Qq", "Cl"]
-    assert bad["presetCount"] == _step(browser_run, SITE_DROP, "drop-two-types-again")["presetCount"]
+    assert bad["problem"] == "Qq is not an element"
+    assert bad["applyDisabled"] is True and bad["value"] == "Qq, Cl"
+    assert bad["savedShown"] is True and _step(browser_run, SITE_DROP, "drop-two-types-again")["savedShown"] is True
     assert _step(browser_run, SITE_DROP, "label-good-apply")["form"] is False
 
 
@@ -738,12 +811,12 @@ def test_the_single_file_page_says_it_cannot_compile_a_structure(browser_run: di
 
 def test_the_style_button_opens_the_dock_at_its_sections(browser_run: dict) -> None:
     opened = _step(browser_run, SITE_PANEL, "open-style")
-    assert opened["sections"] == ["View", "Atoms", "Bonds", "Shapes", "Cell"]
+    assert opened["sections"] == ["View", "Cell", "Atoms", "Bonds", "Shapes"]
 
 
-def test_a_colour_pick_redraws_the_polyhedra_in_that_colour(browser_run: dict) -> None:
-    picked = _step(browser_run, SITE_PANEL, "polyhedron-colour")
-    assert picked["colour"] == "#00ff00ff"  # the colour row takes alpha: eight digits while solid
+def test_a_color_pick_redraws_the_polyhedra_in_that_color(browser_run: dict) -> None:
+    picked = _step(browser_run, SITE_PANEL, "polyhedron-color")
+    assert picked["color"] == "#00ff00ff"  # the color row takes alpha: eight digits while solid
     assert picked["draws"]["draw"] > 0
 
 
@@ -758,13 +831,13 @@ def test_a_bond_window_is_typed_from_the_keyboard(browser_run: dict) -> None:
 def test_the_view_section_sets_the_atoms_check_and_the_outline_width(browser_run: dict) -> None:
     # The View section (react/style-panel/view-section.tsx) is the dock's first: its check and its list are read back.
     toggled = _step(browser_run, VIEW_STISHOVITE, "toggle-atoms")
-    assert toggled["checks"]["Atoms"] is False and toggled["checks"]["Cell box"] is True
+    assert toggled["checks"]["Atoms"] is False and toggled["checks"]["Unit cell"] is True
     assert _step(browser_run, VIEW_STISHOVITE, "outline-width")["width"] == "1.75"
 
 
-def test_one_cell_draws_fewer_instances_than_the_supercell(browser_run: dict) -> None:
+def test_a_window_of_one_cell_draws_fewer_instances_than_the_wider_one(browser_run: dict) -> None:
     assert (
-        _step(browser_run, SITE_PANEL, "supercell-one")["instances"]
+        _step(browser_run, SITE_PANEL, "window-one")["instances"]
         < _step(browser_run, SITE_PANEL, "bond-widen")["instances"]
     )
 
@@ -834,10 +907,21 @@ def test_the_dropdown_has_no_start_screen_item_and_the_export_menu_has_no_new_ta
     assert items[0] == "Copy link" and "New tab" not in items
 
 
+def test_the_file_island_has_no_dropdown_while_it_has_nothing_to_list(browser_run: dict) -> None:
+    # The start screen alone (the New tab, no file, no page link): no trigger, no chevron; the New tab's name is text.
+    home = _step(browser_run, SITE_FRONT, "home")
+    assert home["menu"] == "false" and home["title"] == "New tab"
+    # Once a file is open, the trigger is back with its chevron (two icons: the file's and the ⌄); its menu lists it.
+    one = _step(browser_run, SITE_FRONT, "file-menu-one")
+    assert one["icons"] == 2 and len(one["items"]) == 1
+    opened = _step(browser_run, SITE_FRONT, "open-card")
+    assert opened["menu"] == "true" and opened["files"] == 1 and opened["title"] != "New tab"
+
+
 def test_no_toolbar_chevron_is_drawn_on_the_start_screen(browser_run: dict) -> None:
     # The toolbar is hidden on the start screen: no chevron is drawn, and none outside the toolbar island in any step.
     home = _step(browser_run, SITE_FRONT, "home")
-    assert home["chevrons"] == 0 and home["files"] == 1 and home["menu"] == "true"
+    assert home["chevrons"] == 0 and home["files"] == 1
     assert home["title"] == "New tab", "the start screen's file is not named New tab"
     for page in PAGES:
         for step in browser_run["pages"][page.name]["steps"]:
@@ -872,8 +956,8 @@ def test_a_file_keeps_its_view_and_selection_when_the_page_switches_away_and_bac
 
 
 def test_a_style_edit_keeps_the_selected_object_by_its_identity(browser_run: dict) -> None:
-    probe = browser_run["pages"][SITE_PANEL]["probes"]["colour-edit-readout"]
-    assert probe["before"] is not None and "Centre" in probe["before"], "nothing was selected before the edit"
+    probe = browser_run["pages"][SITE_PANEL]["probes"]["color-edit-readout"]
+    assert probe["before"] is not None and "Center" in probe["before"], "nothing was selected before the edit"
     assert probe["after"] == probe["before"], "the style edit cleared or changed the selection"
 
 
@@ -898,9 +982,9 @@ def test_the_dock_never_scrolls_sideways_with_a_reset_dot_showing(browser_run: d
     assert scroll["outside"] == [], scroll
 
 
-def test_each_periodic_box_lines_up_with_the_supercell_box_below_it_in_light_and_dark(browser_run: dict) -> None:
+def test_each_periodic_box_lines_up_with_the_window_box_below_it_in_light_and_dark(browser_run: dict) -> None:
     # The Periodic row's checkboxes are right-aligned in their columns (style.css, .gemmy-check): each right edge is the
-    # right edge of the Supercell box under it, to a pixel.
+    # right edge of the display box's From box under it, to a pixel.
     probe = browser_run["pages"][SITE_PANEL]["probes"]["cell-align"]
     for theme in ("light", "dark"):
         checks, boxes = probe[theme]["checks"], probe[theme]["boxes"]
@@ -915,9 +999,9 @@ def test_outlines_off_disables_the_width_and_keeps_its_value(browser_run: dict) 
     assert probe["disabledOn"] is False, "the width stays disabled after the outlines are turned back on"
 
 
-def test_a_bond_for_a_new_pair_is_saved_as_the_last_bond_and_expanded(browser_run: dict) -> None:
+def test_a_bond_for_a_new_pair_is_saved_in_its_sorted_place_and_expanded(browser_run: dict) -> None:
     probe = browser_run["pages"][SITE_PANEL]["probes"]["bond-draft"]
-    assert probe["titles"][-1] == "O–O", "the saved bond is not the last bond row"
+    assert "O–O" in probe["titles"], "the saved bond is not in the bond rows"
     assert probe["expanded"] is True, "the saved bond's folder is not expanded"
     assert probe["draftOpen"] is False, "the draft stays open after a save"
 
@@ -933,17 +1017,17 @@ def test_choosing_the_file_on_the_stage_changes_nothing(browser_run: dict) -> No
     assert probe["after"] == probe["before"], "choosing the current file changed the view"
 
 
-def test_closing_the_current_file_moves_to_its_right_neighbour_and_the_focus_to_the_trigger(browser_run: dict) -> None:
+def test_closing_the_current_file_moves_to_its_right_neighbor_and_the_focus_to_the_trigger(browser_run: dict) -> None:
     three = _step(browser_run, VIEW_STISHOVITE, "files-three")
     closed = _step(browser_run, VIEW_STISHOVITE, "files-close-middle")
-    assert closed["file"] == three["items"][2]["label"], "the closed file's right neighbour is not the one shown"
+    assert closed["file"] == three["items"][2]["label"], "the closed file's right neighbor is not the one shown"
     assert closed["files"] == 2
     assert closed["focus"] == "file-trigger"
 
 
-def test_a_hex_typed_in_the_colour_field_is_the_colour_and_the_hue_bar_moves_it(browser_run: dict) -> None:
-    assert _step(browser_run, SITE_PANEL, "polyhedron-colour-hex")["colour"] == "#0000ffff"
-    dragged = _step(browser_run, SITE_PANEL, "polyhedron-colour-drag")["colour"]
+def test_a_hex_typed_in_the_color_field_is_the_color_and_the_hue_bar_moves_it(browser_run: dict) -> None:
+    assert _step(browser_run, SITE_PANEL, "polyhedron-color-hex")["color"] == "#0000ffff"
+    dragged = _step(browser_run, SITE_PANEL, "polyhedron-color-drag")["color"]
     assert re.fullmatch(r"#[0-9a-f]{8}", dragged) and dragged != "#0000ffff"
 
 
@@ -952,7 +1036,7 @@ def test_the_exported_toml_holds_the_edited_values(browser_run: dict) -> None:
     assert exported["status"] == "Saved POSCAR.toml."
     text = exported["text"]
     assert 'structure = "POSCAR"' in text
-    assert "supercell = [ 1, 1, 1 ]" in text
+    assert "supercell" not in text
     assert re.search(r"color = \[ 0, (1|255), 0, 1 \]", text)
     assert re.search(r"max = 2(\.0)?\b", text)
 
@@ -960,7 +1044,7 @@ def test_the_exported_toml_holds_the_edited_values(browser_run: dict) -> None:
 def test_the_exported_json_holds_the_edited_values(browser_run: dict) -> None:
     config = json.loads(_step(browser_run, SITE_PANEL, "export-json")["text"])
     assert config["structure"] == "POSCAR"
-    assert config["cells"]["supercell"] == [1, 1, 1]
+    assert "supercell" not in config["cells"]
     red, green, blue = config["polyhedra"][0]["color"][:3]
     assert (red, blue) == (0, 0) and green > 0
     assert config["bonds"][0]["max"] == 2
@@ -1000,6 +1084,6 @@ PHONE_ISLAND_TOP = 792
 
 def test_customize_opens_the_style_sections_as_a_phone_sheet(browser_run: dict) -> None:
     opened = _step(browser_run, SITE_PANEL, "phone-customize")
-    assert opened["sections"] == ["View", "Atoms", "Bonds", "Shapes", "Cell"]
+    assert opened["sections"] == ["View", "Cell", "Atoms", "Bonds", "Shapes"]
     assert opened["card"] is False, "the sheet shuts the details card"
     assert opened["sheet"]["bottom"] <= PHONE_ISLAND_TOP, "the sheet covers the bottom row's island"

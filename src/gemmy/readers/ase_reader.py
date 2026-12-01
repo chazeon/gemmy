@@ -6,14 +6,23 @@ lazily."""
 from __future__ import annotations
 
 import io
+import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from ..elements import element_of_label
 from . import lammps_data, lammps_dump, typemap
-from .formats import format_of, read_text
-from .record import NO_VOLUME, AtomRecord, Structure, float_triple, lattice_rows, no_cell_error, partial_sites
+from .extxyz import last_frame
+from .formats import format_of, read_bytes
+from .record import (
+    AtomRecord,
+    Structure,
+    cell_and_fractional,
+    partial_sites,
+)
 from .species_text import SPECIES_LINE, extxyz_species, read_poscar
+from .text import decode
+from .xdatcar import last_frame_as_poscar
 
 # gemmy's format names as ASE's: ASE reads a dump with the lammps-dump-text reader.
 ASE_FORMAT = {
@@ -23,6 +32,10 @@ ASE_FORMAT = {
     "extxyz": "extxyz",
     "cif": "cif",
 }
+
+
+# A Fortran D exponent (S3), which ASE does not read: the E form it stands for.
+FORTRAN_EXPONENT = re.compile(r"(?<=[0-9.])[dD](?=[+-]?[0-9])")
 
 
 class _NoElements(dict):
@@ -44,15 +57,18 @@ class AseReader:
         fmt = format_of(path)
         if fmt is None:
             return _from_atoms(_ase_guessed(path), path.name)
-        text = read_text(path)
+        raw = read_bytes(path)
+        text = decode(raw)
         if fmt == "lammps-data":
             return _read_data(path, text, types)
         if fmt == "lammps-dump":
-            return _read_dump(path, text, types)
+            return _read_dump(path, raw, types)
         if fmt == "vasp":
             return _read_vasp(path, text)
+        if fmt == "xdatcar":
+            return _read_vasp(path, _ase_poscar_text(last_frame_as_poscar(raw, path.name)))
         if fmt == "extxyz":
-            return _read_extxyz(path, text)
+            return _read_extxyz(path, raw)
         return _read_cif(path, text)
 
 
@@ -77,6 +93,14 @@ def _ase_read(text: str, fmt: str, **options):
     return _ase_read_function()(io.StringIO(text), format=ASE_FORMAT[fmt], **options)
 
 
+def _ase_poscar_text(poscar: str) -> str:
+    """The POSCAR text with the Fortran D exponents of its scale (line 2) and cell (lines 3 to 5) written as E: the
+    canonical XDATCAR text keeps them, and ASE reads only E."""
+    lines = poscar.split("\n")
+    lines[1:5] = [FORTRAN_EXPONENT.sub("E", line) for line in lines[1:5]]
+    return "\n".join(lines)
+
+
 def _read_vasp(path: Path, text: str) -> Structure:
     """A POSCAR. Its species are its labels as written (Fe_pv, or Fe2 from a VASP 4 comment), each keyed by its label;
     ASE reads the element each label names, so the species line it reads is the elements."""
@@ -88,11 +112,13 @@ def _read_vasp(path: Path, text: str) -> Structure:
         elements = [element_of_label(label) for label in poscar.species]
         lines[SPECIES_LINE] = " ".join(elements)
         style_keys = [label for label, count in zip(poscar.species, poscar.counts, strict=True) for _ in range(count)]
-    return _from_atoms(_ase_read("\n".join(lines) + "\n", "vasp"), path.name, style_keys)
+    return _from_atoms(_ase_read("\n".join(lines) + "\n", "vasp"), path.name, style_keys, fractional_file=True)
 
 
-def _read_extxyz(path: Path, text: str) -> Structure:
-    """An extended XYZ. Its species column decides each atom's element and label over any Z column (R11)."""
+def _read_extxyz(path: Path, raw: bytes) -> Structure:
+    """An extended XYZ's last complete frame (R24). Its species column decides each atom's element and label over any Z
+    column (R11)."""
+    text = last_frame(raw, path.name)
     atoms = _ase_read(text, "extxyz")
     species = extxyz_species(text)
     if species is None:
@@ -104,7 +130,7 @@ def _read_cif(path: Path, text: str) -> Structure:
     """A CIF. ASE keeps the site of maximum occupancy where sites are disordered (R12), and its info holds the occupancy
     table, with each atom's row in spacegroup_kinds: those give the partly occupied sites."""
     atoms = _ase_read(text, "cif")
-    structure = _from_atoms(atoms, path.name)
+    structure = _from_atoms(atoms, path.name, fractional_file=True)
     structure.partial = partial_sites(atoms.info.get("occupancy"), atoms.arrays.get("spacegroup_kinds"))
     return structure
 
@@ -112,30 +138,30 @@ def _read_cif(path: Path, text: str) -> Structure:
 def _read_data(path: Path, text: str, types: Mapping[int, str]) -> Structure:
     """A LAMMPS data file, measured from its box origin: a restricted box's lower bounds (read from its header), plus
     the displacement ASE gives a general triclinic box (`abc origin`)."""
-    numeric = lammps_data.normalised_data(text)
+    numeric = lammps_data.normalized_data(text)
     atoms = _ase_read(numeric, "lammps-data", Z_of_type=_NoElements(), read_image_flags=False)
     _move_to_origin(atoms, _displacement(atoms) + _lower_bounds(numeric))
-    lattice, fractional = _cell_and_fractional(atoms, path.name)
+    lattice, fractional, pbc = _cell_and_fractional(atoms, path.name)
     atom_types = [int(t) for t in atoms.arrays["type"]]
     identities = typemap.identities_of_atoms(lammps_data.data_identities(numeric), atom_types)
     records = typemap.lammps_records(path, fractional, atom_types, identities, types)
-    return Structure(comment=path.name, lattice=lattice, atoms=records)
+    return Structure(comment=path.name, lattice=lattice, pbc=pbc, atoms=records)
 
 
-def _read_dump(path: Path, text: str, types: Mapping[int, str]) -> Structure:
+def _read_dump(path: Path, raw: bytes, types: Mapping[int, str]) -> Structure:
     """A LAMMPS dump's last complete frame. Its positions are measured from the box origin unless its coordinates are
     scaled, which are fractions already. ASE's species for the types are neutral (see
-    DumpFrame.neutralised_element_column)."""
-    frame = lammps_dump.last_complete_frame(text, path.name)
+    DumpFrame.neutralized_element_column)."""
+    frame = lammps_dump.last_dump_frame(raw, path.name)
     atom_types = frame.types()
     type_count = max(atom_types or [], default=0)
     neutral_species = [typemap.DUMMY_ELEMENT] * type_count
-    atoms = _ase_read(frame.neutralised_element_column(), "lammps-dump", specorder=neutral_species)
+    atoms = _ase_read(frame.neutralized_element_column(), "lammps-dump", specorder=neutral_species)
     if not frame.scaled:
         _move_to_origin(atoms, _displacement(atoms))
-    lattice, fractional = _cell_and_fractional(atoms, path.name)
+    lattice, fractional, pbc = _cell_and_fractional(atoms, path.name)
     records = typemap.lammps_records(path, fractional, atom_types, frame.identities(), types)
-    return Structure(comment=path.name, lattice=lattice, atoms=records)
+    return Structure(comment=path.name, lattice=lattice, pbc=pbc, atoms=records)
 
 
 def _displacement(atoms):
@@ -156,20 +182,29 @@ def _move_to_origin(atoms, origin) -> None:
     atoms.positions = atoms.positions - origin
 
 
-def _cell_and_fractional(atoms, name: str):
-    """The lattice rows and each atom's fractional position. The cell must have volume: gemmy works in fractions."""
-    if abs(atoms.cell.volume) < NO_VOLUME:
-        raise no_cell_error(name)
-    fractional = [float_triple(p) for p in atoms.get_scaled_positions(wrap=False)]
-    return lattice_rows(atoms.get_cell().array), fractional
+def _cell_and_fractional(atoms, name: str, fractional_file: bool = False):
+    """The lattice rows, each atom's fractional position and the periodic axes. A cell with no volume is made up around
+    the atoms (record.cell_and_fractional)."""
+    return cell_and_fractional(
+        name,
+        atoms.get_cell().array,
+        lambda: atoms.get_scaled_positions(wrap=False),
+        atoms.get_positions(),
+        atoms.pbc,
+        fractional_file,
+    )
 
 
 def _from_atoms(
-    atoms, name: str, style_keys: Sequence[str] | None = None, elements: Sequence[str] | None = None
+    atoms,
+    name: str,
+    style_keys: Sequence[str] | None = None,
+    elements: Sequence[str] | None = None,
+    fractional_file: bool = False,
 ) -> Structure:
     """A structure whose atoms are keyed by their symbols, or by `style_keys` when they are given (one per atom). Their
     elements are the symbols, or `elements` when given."""
-    lattice, fractional = _cell_and_fractional(atoms, name)
+    lattice, fractional, pbc = _cell_and_fractional(atoms, name, fractional_file)
     symbols = atoms.get_chemical_symbols()
     if style_keys is not None and len(style_keys) != len(symbols):
         raise ValueError(f"{name}: {len(style_keys)} style keys for {len(symbols)} atoms")
@@ -179,4 +214,4 @@ def _from_atoms(
         AtomRecord(element=element, fractional=frac, style_key=key)
         for element, frac, key in zip(atom_elements, fractional, keys, strict=True)
     ]
-    return Structure(comment=name, lattice=lattice, atoms=records)
+    return Structure(comment=name, lattice=lattice, pbc=pbc, atoms=records)

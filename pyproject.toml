@@ -28,7 +28,7 @@ fastatoms = { "cmake.define.FASTATOMS_WITH_SYMMETRY" = "OFF" }
 package-dir = {"" = "src"}
 
 [tool.setuptools.package-data]
-gemmy = ["viewer/*", "render/fonts/*.ttf", "render/fonts/OFL.txt"]
+gemmy = ["viewer/*", "schemes/*.json", "element_radii.json", "render/fonts/*.ttf", "render/fonts/OFL.txt"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -49,10 +49,14 @@ markers = [
 blender = [
     "bpy==5.2.3 ; python_full_version == '3.13.*'",
 ]
-dev = ["pytest>=8", "ruff>=0.6"]
+dev = [
+    "hypothesis>=6.170.24",
+    "pytest>=8",
+    "ruff>=0.6",
+]
 # The fastatoms Python reader (GEMMY_READER=fastatoms, `uv sync --group fastatoms`). A group, not an extra, so the wheel's
 # metadata names no git source. Without it the ASE reader is the only one.
-fastatoms = ["fastatoms @ git+https://github.com/chazeon/fastatoms@83948cca9c71d9597b4e38dc2d5d647f6e5ac57f"]
+fastatoms = ["fastatoms @ git+https://github.com/chazeon/fastatoms@225936cac9d7e35e7ec86a1af8ed5285563c67bd"]
 
 [tool.ruff]
 line-length = 120

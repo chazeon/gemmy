@@ -1,4 +1,4 @@
-// The behaviour of a range histogram. A pointer drag on the strip moves the nearer handle: the value follows the pointer
+// The behavior of a range histogram. A pointer drag on the strip moves the nearer handle: the value follows the pointer
 // while it moves (no commit) and is committed when the drag ends (Tweakpane's `last` flag). A focused handle moves by the
 // arrow keys, Shift moving it ten steps; each key is a commit. A number field commits the value typed into it.
 import type { Value, ValueController, ViewProps } from "@tweakpane/core";

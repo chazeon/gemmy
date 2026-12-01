@@ -57,7 +57,7 @@ def test_stishovite_is_octahedra_only() -> None:
     scene = _compile("stishovite", "config.json")
     assert not scene.primitives.bonds
     assert scene.primitives.polyhedra and all(len(p.ligand_point_ids) == 6 for p in scene.primitives.polyhedra)
-    assert {a.element for a in scene.primitives.atoms} == {"O"}  # Si centres hidden
+    assert {a.element for a in scene.primitives.atoms} == {"O"}  # Si centers hidden
 
 
 @pytest.mark.parametrize("script", sorted(EXAMPLES.glob("*/render.sh")), ids=lambda p: p.parent.name)

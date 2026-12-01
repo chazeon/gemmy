@@ -1,5 +1,5 @@
 // The viewer's steps on a scene: the View section's checks and outline width, the lens, fit and look along a, a selection that
-// centres a polyhedron, a dropped second scene (a tab), the SVG and PNG exports, and the theme last, so the steps before
+// centers a polyhedron, a dropped second scene (a tab), the SVG and PNG exports, and the theme last, so the steps before
 // it keep their pictures. Every page with a scene runs these, except the drop scenarios.
 
 // The stage points a selection tries, as fractions of the stage's width and height; the middle is tried first.
@@ -20,8 +20,8 @@ const STAGE_RECT = `(() => {
   return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
 })()`;
 // The readout of a polyhedron has a Mean row (an atom's and a bond's do not). Its labels run into their values ("Mean1.776").
-const CENTRE_SHOWN = String.raw`/Mean/.test(document.getElementById("info-body")?.textContent ?? "")`;
-// Both clicks run in one task, so the canvas is drawn once in the dark colours (two tasks could let a frame draw between
+const CENTER_SHOWN = String.raw`/Mean/.test(document.getElementById("info-body")?.textContent ?? "")`;
+// Both clicks run in one task, so the canvas is drawn once in the dark colors (two tasks could let a frame draw between
 // them). The theme button cycles Auto, Light, Dark, so two clicks make Dark.
 const THEME_TWICE = `(() => {
   const button = document.getElementById("theme-button");
@@ -30,7 +30,7 @@ const THEME_TWICE = `(() => {
   return true;
 })()`;
 // The status line the export wrote, without its size and timing ("Saved view.svg (105 kB, 713 paths, 174 ms)").
-const EXPORT_STATUS = String.raw`document.getElementById("message").textContent.replace(/ \(.*$/, "")`;
+const EXPORT_STATUS = String.raw`document.querySelector('#message [data-part="title"]').textContent.replace(/ \(.*$/, "")`;
 // The blob the last click made: an SVG's text, or a PNG's width and height read from its header.
 const LAST_BLOB = `(async () => {
   const blob = window.__blobs[window.__blobs.length - 1];
@@ -40,20 +40,44 @@ const LAST_BLOB = `(async () => {
 })()`;
 
 // The dock's View section (react/style-panel/view-section.tsx): its checkboxes, and the Outlines row (a toggle and the width's number box),
-// drawn by Tweakpane. A row is found by its label. The dock opens at its tab on a wide screen when it is shut; a scene
-// opens with it as it was left.
+// drawn by Tweakpane. A row is found by its label. The Visible objects folder (Atoms, Bonds, Shapes) is one folder of its own, found by
+// its title and collapsed by default. The dock opens at its tab on a wide screen when it is shut; a scene opens with it as
+// it was left.
 const VIEW_ROW = (label) =>
   `[...document.querySelectorAll("#inspector .tp-lblv")].find((row) => row.querySelector(".tp-lblv_l")?.textContent.trim() === ${JSON.stringify(label)})`;
+const SHOW_FOLDER = `[...document.querySelectorAll("#inspector .tp-fldv")].find((folder) => folder.querySelector(":scope > .tp-fldv_b > .tp-fldv_t")?.textContent.trim() === "Visible objects")`;
 
-async function openViewSection({ evaluate, mouseClick, waitFor }) {
-  if (!(await evaluate(`!!${VIEW_ROW("Atoms")}`))) {
-    await mouseClick('#inspector-tab');
-    await waitFor(`!!${VIEW_ROW("Atoms")}`, "the dock's View section");
+// Opens the Visible objects folder (its title button), unless it is open.
+async function openShowFolder({ evaluate, waitFor }) {
+  if (!(await evaluate(`!!${SHOW_FOLDER}?.classList.contains("tp-fldv-expanded")`))) {
+    await evaluate(`${SHOW_FOLDER}.querySelector(":scope > .tp-fldv_b").click()`);
+    await waitFor(`!!${SHOW_FOLDER}?.classList.contains("tp-fldv-expanded")`, "the Visible objects folder to open");
   }
 }
 
+async function openViewSection({ evaluate, mouseClick, waitFor }) {
+  if (!(await evaluate(`!!${VIEW_ROW("Outlines")}`))) {
+    await mouseClick('#inspector-tab');
+    await waitFor(`!!${VIEW_ROW("Outlines")}`, "the dock's View section");
+  }
+}
+
+// The checkbox of a View check: Atoms, Bonds and Shapes are rows of the Visible objects folder; the others are rows of their own.
+const SHOW_ITEMS = ["Atoms", "Bonds", "Shapes"];
+// Unit cell and Display box are the two ticks of the Visible boxes folder (their labels are the folder's rows).
+const BOX_ITEMS = ["Unit cell", "Display box"];
+const BOXES_FOLDER = `[...document.querySelectorAll("#inspector .tp-fldv")].find((folder) => folder.querySelector(":scope > .tp-fldv_b > .tp-fldv_t")?.textContent.trim() === "Visible boxes")`;
+const VIEW_CHECK = (label) => {
+  const row = SHOW_ITEMS.includes(label)
+    ? `[...(${SHOW_FOLDER}?.querySelectorAll(".tp-lblv") ?? [])].find((el) => el.querySelector(".tp-lblv_l")?.textContent.trim() === ${JSON.stringify(label)})`
+    : BOX_ITEMS.includes(label)
+      ? `[...(${BOXES_FOLDER})?.querySelectorAll(".tp-lblv") ?? []].find((el) => el.querySelector(".tp-lblv_l")?.textContent.trim() === ${JSON.stringify(label)})`
+      : VIEW_ROW(label);
+  return `(${row})?.querySelector('input[type="checkbox"]')`;
+};
+
 async function clickViewCheck({ evaluate }, label) {
-  await evaluate(`(() => { const input = ${VIEW_ROW(label)}?.querySelector('input[type="checkbox"]');
+  await evaluate(`(() => { const input = ${VIEW_CHECK(label)};
     if (!input) throw new Error(${JSON.stringify(`no View check ${label}`)}); input.click(); return true; })()`);
 }
 
@@ -69,14 +93,13 @@ async function typeViewWidth({ evaluate }, value) {
     box.blur(); return true; })()`);
 }
 
-// The View section's values as the panel shows them: the three checks, and the outline width's number box.
+// The View section's values as the panel shows them: the four checks, and the outline width's number box.
 async function viewValues({ evaluate }) {
+  const reads = ["Atoms", "Outlines", "Unit cell", "Display box"]
+    .map((label) => `${JSON.stringify(label)}: ${VIEW_CHECK(label)}?.checked ?? null`)
+    .join(", ");
   return evaluate(`(() => {
-    const checks = Object.fromEntries(["Atoms", "Outlines", "Cell box"].map((label) => {
-      const row = [...document.querySelectorAll("#inspector .tp-lblv")]
-        .find((r) => r.querySelector(".tp-lblv_l")?.textContent.trim() === label);
-      return [label, row?.querySelector('input[type="checkbox"]')?.checked ?? null];
-    }));
+    const checks = { ${reads} };
     const width = ${WIDTH_BOX};
     return { checks, width: width ? width.value : null };
   })()`);
@@ -85,10 +108,26 @@ async function viewValues({ evaluate }) {
 export async function run(context) {
   const { record, clickJs, evaluate, mouseClick, waitFor, openExportMenu, dockIsOpen } = context;
   await record("default-view");
+  // The file menu with the one file the page has: its trigger draws the chevron (two icons, the file's and the ⌄), and the list
+  // holds that file. Read with the menu open, then shut.
+  await record(
+    "file-menu-one",
+    () => openFileMenu(context),
+    async () => {
+      const state = await evaluate(`({
+        icons: document.querySelectorAll('[data-testid="file-trigger"] svg').length,
+        items: [...document.querySelectorAll('#file-panel [data-testid="file-item"]')].map((el) => el.dataset.label),
+      })`);
+      await context.pressKey({ key: "Escape", code: "Escape", keyCode: 27 });
+      await waitFor(`!document.getElementById("file-panel")`, "the file menu to shut");
+      return state;
+    },
+  );
   await record(
     "toggle-atoms",
     async () => {
       await openViewSection(context);
+      await openShowFolder(context);
       await clickViewCheck(context, "Atoms");
     },
     () => viewValues(context),
@@ -105,9 +144,9 @@ export async function run(context) {
   await record("fit", () => clickJs('[aria-label="Fit to window"]'));
   await record("view-a", () => clickJs('[aria-label="Look along a"]'));
   // The pick is made before the step: the points tried before the polyhedron is hit vary the frames the pick draws, so the
-  // step records only the Centre press, whose frames do not vary (the pick's are settled before its count starts).
+  // step records only the Center press, whose frames do not vary (the pick's are settled before its count starts).
   await pickPolyhedron(context);
-  await record("select-and-centre", () => centreSelected(context));
+  await record("select-and-center", () => centerSelected(context));
   // A file's view is what the page keeps for it (docs/ui.md, rule 2): the page's own scene's zoom and readout are read as the
   // page leaves it for the dropped scene, and again when the page comes back to it (the probes after the steps).
   const VIEW_NOW = `({ zoom: document.getElementById("zoom-level").textContent, info: document.getElementById("info-body")?.textContent ?? null })`;
@@ -185,21 +224,21 @@ export async function run(context) {
       return state;
     },
   );
-  // Closing a file that is not the last one makes its right neighbour current, and the focus goes back to the trigger.
+  // Closing a file that is not the last one makes its right neighbor current, and the focus goes back to the trigger.
   await record(
     "files-close-middle",
     async () => {
       await openFileMenu(context);
       await context.clickJs(`[data-testid="file-item"][data-label=${JSON.stringify(labels[1])}]`);
       await openFileMenu(context);
-      // The page is quiet before the close, so the draws counted from here are the neighbour's: its scene is loaded and drawn
+      // The page is quiet before the close, so the draws counted from here are the neighbor's: its scene is loaded and drawn
       // after the close, and the step waits for that first frame (the draw count rises) and for the page to stop drawing.
       await context.settle();
       const drawsBefore = await evaluate(`window.__gl.draw`);
       await context.clickJs(`[aria-label=${JSON.stringify(`Close ${labels[1]}`)}]`);
       await waitFor(MENU_SHUT, "the file menu to shut");
-      await waitFor(`(document.querySelector('[data-testid="file-trigger"]')?.textContent.trim() ?? null) === ${JSON.stringify(labels[2])}`, "the neighbour's file to show");
-      await waitFor(`window.__gl.draw > ${drawsBefore}`, "the neighbour's first frame");
+      await waitFor(`(document.querySelector('[data-testid="file-trigger"]')?.textContent.trim() ?? null) === ${JSON.stringify(labels[2])}`, "the neighbor's file to show");
+      await waitFor(`window.__gl.draw > ${drawsBefore}`, "the neighbor's first frame");
       await context.settle();
     },
     async () => ({
@@ -246,7 +285,7 @@ async function openFileMenu({ evaluate, waitFor }) {
 }
 
 // A click on the stage picks the object under it, and the pick opens the details card (react/selection-card.tsx). The
-// readout of a polyhedron names its centre, so the click is repeated over the grid until a polyhedron is picked; then the
+// readout of a polyhedron names its center, so the click is repeated over the grid until a polyhedron is picked; then the
 // card's Center button glides to it.
 async function pickPolyhedron(context) {
   const { evaluate } = context;
@@ -256,7 +295,7 @@ async function pickPolyhedron(context) {
   let picked = false;
   for (const [fx, fy] of selectionPoints()) {
     await pressAt(context, stage, fx, fy);
-    if (await evaluate(CENTRE_SHOWN)) {
+    if (await evaluate(CENTER_SHOWN)) {
       picked = true;
       break;
     }
@@ -265,7 +304,7 @@ async function pickPolyhedron(context) {
 }
 
 // The details card's Center button glides to the picked polyhedron.
-async function centreSelected({ evaluate }) {
+async function centerSelected({ evaluate }) {
   await evaluate(`document.querySelector('#info [aria-label="Center and fit this object"]').click()`);
 }
 

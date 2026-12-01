@@ -10,7 +10,7 @@ mkdir -p "$root/docs/images"
 for example in nacl ice-ih stishovite; do
   OUT="$out/$example" "$root/examples/$example/render.sh"
 done
-# 600 px, 256-colour PNG: tens of KB each instead of ~600 KB. Needs ImageMagick.
+# 600 px, 256-color PNG: tens of KB each instead of ~600 KB. Needs ImageMagick.
 for png in "$out/nacl/nacl.png" "$out/ice-ih/ice-ih.png" "$out/stishovite/stishovite.png" "$out/stishovite/stishovite_c.png"; do
   magick "$png" -resize 600x600 -colors 256 -strip -define png:compression-level=9 "PNG8:$root/docs/images/$(basename "$png")"
 done

@@ -1,4 +1,4 @@
-"""Coordination polyhedra: which centres get one, their ligand images and hull faces."""
+"""Coordination polyhedra: which centers get one, their ligand images and hull faces."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import numpy as np
 from ..config import PolyhedronRule
 from .bonds import NeighborGraph
 from .lattice import MIN_POLYGON_CORNERS, convex_hull_faces, is_planar
-from .sites import PointKey, Site, point_key
+from .sites import PointKey, Site, point_key, rule_name_matches
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,12 +22,19 @@ class PolyhedronSpec:
 
 
 def rules_for_center(rules: list[PolyhedronRule], center: Site) -> list[PolyhedronRule]:
-    """Visible rules whose centre is this site's species label."""
-    return [r for r in rules if r.visible and r.center == center.label]
+    """Visible rules whose center is this site's label (match "labels") or element (match "elements")."""
+    return [r for r in rules if r.visible and rule_name_matches(r.match, r.center, center)]
 
 
 def is_ligand(rule: PolyhedronRule, site: Site) -> bool:
-    return site.label in rule.ligands
+    return any(rule_name_matches(rule.match, name, site) for name in rule.ligands)
+
+
+def claimed_by_label_rule(rules: list[PolyhedronRule], center: Site, ligand: Site) -> bool:
+    """Whether a label rule names this center and ligand (so an element rule gives way for that pair)."""
+    return any(
+        r.match == "labels" and rule_name_matches("labels", r.center, center) and is_ligand(r, ligand) for r in rules
+    )
 
 
 def polyhedron_name(rule: PolyhedronRule, cn: int) -> str:
@@ -36,13 +43,13 @@ def polyhedron_name(rule: PolyhedronRule, cn: int) -> str:
 
 
 def skipped_message(center: Site, rule: PolyhedronRule, cn: int) -> str:
-    """Why a centre has no polyhedron: its ligands have no hull. Same text as web/src/compile/polyhedra.ts."""
+    """Why a center has no polyhedron: its ligands have no hull. Same text as web/src/compile/polyhedra.ts."""
     name = polyhedron_name(rule, cn)
     shift_text = "(" + ", ".join(str(v) for v in center.shift) + ")"
     # Two or more ligands without a hull must lie on one line; fewer than two cannot make one.
     reason = "its ligands are collinear" if cn >= 2 else f"it has only {cn} ligand(s)"
     return (
-        f"polyhedron {name} skipped for centre {center.label} (atom {center.index}, image {shift_text}): {reason}, "
+        f"polyhedron {name} skipped for center {center.label} (atom {center.index}, image {shift_text}): {reason}, "
         f"so there is no polygon to draw (a polygon needs {MIN_POLYGON_CORNERS} ligands that are not on one line)"
     )
 
@@ -61,7 +68,7 @@ def find_polyhedra(
     cell: np.ndarray,
     warnings: list[str] | None = None,
 ) -> list[PolyhedronSpec]:
-    """Polyhedra for the centres that meet their rule's coordination. A centre whose ligands have no hull (on a line,
+    """Polyhedra for the centers that meet their rule's coordination. A center whose ligands have no hull (on a line,
     or fewer than 3) is skipped, and a message naming it is appended to `warnings` when given."""
     out: list[PolyhedronSpec] = []
     for center in centers:
@@ -75,6 +82,8 @@ def find_polyhedra(
                     continue
                 base = by_index[nb.index]
                 if not is_ligand(rule, base):
+                    continue
+                if rule.match == "elements" and claimed_by_label_rule(rules, center, base):
                     continue
                 image = base.image(
                     (center.shift[0] + nb.shift[0], center.shift[1] + nb.shift[1], center.shift[2] + nb.shift[2]), cell

@@ -4,7 +4,7 @@ The Drew-Dickerson B-DNA dodecamer, the full duplex from the asymmetric unit of 
 
 Source: RCSB PDB 1BNA (https://files.rcsb.org/download/1BNA.cif). Citation: Drew et al. (1981) Proc. Natl. Acad. Sci. USA 78, 2179, doi:10.1073/pnas.78.4.2179.
 
-Licence: wwPDB data is released under CC0 (public domain).
+License: wwPDB data is released under CC0 (public domain).
 
 Changes:
 

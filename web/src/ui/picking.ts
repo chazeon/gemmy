@@ -1,18 +1,19 @@
 // Picking: a click selects the atom, bond or polyhedron under it, shows its readout and highlights it in the scene. A pick
 // also opens the details card (panels.ts), and the readout's text comes from readout.ts.
+import { signal } from "@preact/signals-core";
 import * as THREE from "three";
 import type { BondPrimitive } from "../types";
 import { renderer } from "../render/draw";
 import { camera, loaded, requestRender, type Target, type PolyTarget } from "../state";
-import { describe } from "./readout";
 import { showDetails } from "./panels";
+import { keyOf, targetOfKey } from "./selection-key";
 import { glideTarget } from "../camera/view";
 import { POINTER_SLOP_PX } from "../config";
 
 // ---- the selection highlight ----
 // The selection is drawn as an extra mesh over the picked atom, bond or polyhedron: a copy of its material, lit up by an
 // emissive term and pulled slightly forward. The instanced and merged meshes themselves are never touched.
-const HIGHLIGHT_GLOW = 0.55; // emissive as a fraction of the object's own colour
+const HIGHLIGHT_GLOW = 0.55; // emissive as a fraction of the object's own color
 const PULL_FORWARD = -1; // pulled slightly forward, so the highlight wins the depth test against the original
 const GHOST_RENDER_ORDER = 2; // a see-through polyhedron is drawn over its own blended faces
 const FLOATS_PER_TRIANGLE = 3 * 3; // three vertices of three numbers each
@@ -21,6 +22,10 @@ type AtomTarget = Extract<Target, { kind: "atom" }>;
 type BondTarget = Extract<Target, { kind: "bond" }>;
 
 let highlight: THREE.Mesh | null = null;
+// The selection: the target picked, or null. A value that survives a scene change (ui/stage.ts finds it again by identity).
+export const selection = signal<Target | null>(null);
+// The selection's key (ui/selection-key.ts), taken when it is picked: a scene built again is searched by it (rebindSelection).
+let selectedKey: string | null = null;
 
 function clearHighlight() {
   if (!highlight) return;
@@ -76,13 +81,78 @@ function highlightPolyhedron(target: PolyTarget): THREE.Mesh {
 // Whether something is selected (the pivot rule, ui/pivot.ts).
 export const hasSelection = (): boolean => highlight !== null;
 
-// Selects a target (or clears the selection), shows its readout and redraws.
+// The user's picks: bumped once for each click that hits an object, so a second click on the same object is a new pick. The
+// dock reveals and flashes the object's folder on this signal only (react/inspector/inspector.tsx), never on playback, a live
+// refresh or the load's own selection.
+export const picks = signal(0);
+
+// Selects a target (or clears the selection) and redraws. The readout and the card follow the selection on the next frame
+// (playback/presenter.ts).
 export function select(target: Target | null) {
   clearHighlight();
+  selection.value = target;
+  selectedKey = target ? keyOf(target) : null;
   if (target) highlight = highlightOf(target);
-  describe(target);
   requestRender();
 }
+
+// A new scene is on the stage (playback/presenter.ts, on the next frame): the selection is found again in it by its key, so its
+// target and its highlight are the new scene's. Returns true when the selected object is gone; the selection is then null.
+export function rebindSelection(): boolean {
+  if (selectedKey === null) return false;
+  const again = targetOfKey(selectedKey);
+  clearHighlight();
+  selection.value = again;
+  if (again) highlight = highlightOf(again);
+  else selectedKey = null;
+  return again === null;
+}
+
+// The atom's highlight while an atom is selected (its copy follows the drawn positions), for the browser tests
+// (ui/test-hooks.ts); null otherwise.
+export function highlightedAtom(): THREE.Mesh | null {
+  return selection.peek()?.kind === "atom" ? highlight : null;
+}
+
+// The highlight follows the drawn positions: after the points move (playback/presenter.ts), it copies the selection's
+// geometry again from the live meshes. Does nothing with no selection.
+export function followSelection(): void {
+  const target = selection.peek();
+  if (!highlight || !target) return;
+  copyInto(target, highlight);
+}
+
+// Copies the selected target's drawn geometry into its highlight mesh, per kind of target.
+function copyInto(target: Target, mesh: THREE.Mesh): void {
+  if (target.kind === "atom") copyAtom(target, mesh);
+  else if (target.kind === "bond") copyBond(target, mesh as THREE.InstancedMesh);
+  else copyPolyhedron(target, mesh);
+}
+// An atom's highlight is one instance's matrix, copied from the instance it picks.
+function copyAtom(target: AtomTarget, mesh: THREE.Mesh): void {
+  target.mesh.getMatrixAt(target.index, mesh.matrix);
+}
+// A bond's highlight has one copy per instance of the bond, in the same order.
+function copyBond(target: BondTarget, copies: THREE.InstancedMesh): void {
+  const matrix = new THREE.Matrix4();
+  target.indices.forEach((index, copy) => {
+    target.mesh.getMatrixAt(index, matrix);
+    copies.setMatrixAt(copy, matrix);
+  });
+  copies.instanceMatrix.needsUpdate = true;
+}
+// A polyhedron's highlight holds a copy of its triangles' positions and normals.
+function copyPolyhedron(target: PolyTarget, mesh: THREE.Mesh): void {
+  const from = target.first * FLOATS_PER_TRIANGLE,
+    to = (target.first + target.count) * FLOATS_PER_TRIANGLE;
+  for (const name of ["position", "normal"]) {
+    const attribute = mesh.geometry.getAttribute(name) as THREE.BufferAttribute;
+    attribute.array.set(target.mesh.geometry.getAttribute(name).array.subarray(from, to));
+    attribute.needsUpdate = true;
+  }
+  mesh.geometry.computeBoundingSphere();
+}
+
 function highlightOf(target: Target): THREE.Mesh {
   switch (target.kind) {
     case "atom":
@@ -119,12 +189,12 @@ function isPickable(hit: THREE.Intersection): boolean {
   return !bonds || bonds[hit.instanceId!] !== undefined;
 }
 // The meshes a click can hit: the atoms (while they are shown), the bonds (while they are shown) and the polyhedron
-// meshes. The arrows share the bonds' group, and isPickable leaves their instances out.
+// meshes (while the shapes are shown). The arrows share the bonds' group, and isPickable leaves their instances out.
 function pickableObjects(): THREE.Object3D[] {
   const { atomGroup, bondGroup, polyGroup } = loaded.value;
   const atoms = atomGroup.visible ? atomGroup.children.filter((o) => o.userData.atoms) : [];
   const bonds = bondGroup.visible ? bondGroup.children.filter((o) => o.userData.bonds) : [];
-  const polys = polyGroup.children.filter((o) => (o as THREE.Mesh).isMesh && o.userData.owner);
+  const polys = polyGroup.visible ? polyGroup.children.filter((o) => (o as THREE.Mesh).isMesh && o.userData.owner) : [];
   return [...atoms, ...bonds, ...polys];
 }
 
@@ -182,9 +252,12 @@ export function wirePicking(releaseRotation: () => void): void {
     const double = completesDoubleClick(e);
     const hit = hitAt(e.clientX, e.clientY);
     select(hit ? targetOf(hit) : null);
-    // A pick that hits something opens the details card (ui/panels.ts). Only a user pick does this: a programmatic selection
-    // does not. With the dock open, the style reveal in inspector.tsx then shows the folder that styles the object, if any.
-    if (hit) showDetails(true);
+    // A pick that hits something opens the details card (ui/panels.ts) and is a pick for the dock (picks above). Only a user
+    // pick does this: a programmatic selection does not.
+    if (hit) {
+      picks.value += 1;
+      showDetails(true);
+    }
     // The pivot follows the selection. Only a double-click sets it (the glide makes the hit the target); a single click
     // on another object leaves it where it is, and clearing the selection (a click on empty space, or Esc) lets it go.
     if (double && hit) glideTarget(hit.point);

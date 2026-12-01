@@ -23,13 +23,49 @@
    ]
   ]
  },
+ "display_box": {
+  "origin": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "vectors": [
+   [
+    12.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    12.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    12.0
+   ]
+  ]
+ },
  "materials": {
   "bond": {
    "alpha": 1.0,
    "base_color": [
-    0.7,
-    0.7,
-    0.7,
+    0.85,
+    0.85,
+    0.85,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.4,
+   "type": "principled"
+  },
+  "bond_0p2980_0p2980_0p2980_1p0000": {
+   "alpha": 1.0,
+   "base_color": [
+    0.298039,
+    0.298039,
+    0.298039,
     1.0
    ],
    "metallic": 0.0,
@@ -60,6 +96,18 @@
    "roughness": 0.6,
    "type": "principled"
   },
+  "matte_0p2980_0p2980_0p2980_1p0000": {
+   "alpha": 1.0,
+   "base_color": [
+    0.298039,
+    0.298039,
+    0.298039,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6,
+   "type": "principled"
+  },
   "metal": {
    "alpha": 1.0,
    "base_color": [
@@ -78,6 +126,18 @@
     0.2,
     0.6,
     1.0,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.2,
+   "type": "principled"
+  },
+  "polyhedron_0p2980_0p2980_0p2980_1p0000": {
+   "alpha": 1.0,
+   "base_color": [
+    0.298039,
+    0.298039,
+    0.298039,
     1.0
    ],
    "metallic": 0.0,
@@ -285,7 +345,7 @@
     "element": "C",
     "id": "atom_0_C",
     "label": "C",
-    "material_id": "matte",
+    "material_id": "matte_0p2980_0p2980_0p2980_1p0000",
     "point_id": "p0",
     "radius": 0.16
    },
@@ -293,7 +353,7 @@
     "element": "C",
     "id": "atom_1_C",
     "label": "C",
-    "material_id": "matte",
+    "material_id": "matte_0p2980_0p2980_0p2980_1p0000",
     "point_id": "p1",
     "radius": 0.16
    },
@@ -301,7 +361,7 @@
     "element": "C",
     "id": "atom_2_C",
     "label": "C",
-    "material_id": "matte",
+    "material_id": "matte_0p2980_0p2980_0p2980_1p0000",
     "point_id": "p2",
     "radius": 0.16
    },
@@ -309,7 +369,7 @@
     "element": "C",
     "id": "atom_3_C",
     "label": "C",
-    "material_id": "matte",
+    "material_id": "matte_0p2980_0p2980_0p2980_1p0000",
     "point_id": "p3",
     "radius": 0.16
    },
@@ -317,7 +377,7 @@
     "element": "C",
     "id": "atom_4_C",
     "label": "C",
-    "material_id": "matte",
+    "material_id": "matte_0p2980_0p2980_0p2980_1p0000",
     "point_id": "p4",
     "radius": 0.16
    },
@@ -325,7 +385,7 @@
     "element": "C",
     "id": "atom_5_C",
     "label": "C",
-    "material_id": "matte",
+    "material_id": "matte_0p2980_0p2980_0p2980_1p0000",
     "point_id": "p5",
     "radius": 0.16
    },
@@ -333,7 +393,7 @@
     "element": "C",
     "id": "atom_6_C",
     "label": "C",
-    "material_id": "matte",
+    "material_id": "matte_0p2980_0p2980_0p2980_1p0000",
     "point_id": "p6",
     "radius": 0.16
    },
@@ -341,7 +401,7 @@
     "element": "C",
     "id": "atom_7_C",
     "label": "C",
-    "material_id": "matte",
+    "material_id": "matte_0p2980_0p2980_0p2980_1p0000",
     "point_id": "p7",
     "radius": 0.16
    },
@@ -349,7 +409,7 @@
     "element": "C",
     "id": "atom_8_C",
     "label": "C",
-    "material_id": "matte",
+    "material_id": "matte_0p2980_0p2980_0p2980_1p0000",
     "point_id": "p8",
     "radius": 0.16
    },
@@ -357,7 +417,7 @@
     "element": "C",
     "id": "atom_9_C",
     "label": "C",
-    "material_id": "matte",
+    "material_id": "matte_0p2980_0p2980_0p2980_1p0000",
     "point_id": "p9",
     "radius": 0.16
    }
@@ -369,9 +429,10 @@
     "a_point_id": "p0",
     "b_element": "C",
     "b_label": "C",
+    "b_material_id": null,
     "b_point_id": "p1",
     "id": "bond_0_C_C",
-    "material_id": "bond",
+    "material_id": "bond_0p2980_0p2980_0p2980_1p0000",
     "radius": 0.08,
     "style": "solid"
    },
@@ -381,9 +442,10 @@
     "a_point_id": "p0",
     "b_element": "C",
     "b_label": "C",
+    "b_material_id": null,
     "b_point_id": "p5",
     "id": "bond_1_C_C",
-    "material_id": "bond",
+    "material_id": "bond_0p2980_0p2980_0p2980_1p0000",
     "radius": 0.08,
     "style": "solid"
    },
@@ -393,9 +455,10 @@
     "a_point_id": "p0",
     "b_element": "C",
     "b_label": "C",
+    "b_material_id": null,
     "b_point_id": "p7",
     "id": "bond_2_C_C",
-    "material_id": "bond",
+    "material_id": "bond_0p2980_0p2980_0p2980_1p0000",
     "radius": 0.08,
     "style": "solid"
    },
@@ -405,9 +468,10 @@
     "a_point_id": "p1",
     "b_element": "C",
     "b_label": "C",
+    "b_material_id": null,
     "b_point_id": "p2",
     "id": "bond_3_C_C",
-    "material_id": "bond",
+    "material_id": "bond_0p2980_0p2980_0p2980_1p0000",
     "radius": 0.08,
     "style": "solid"
    },
@@ -417,9 +481,10 @@
     "a_point_id": "p2",
     "b_element": "C",
     "b_label": "C",
+    "b_material_id": null,
     "b_point_id": "p3",
     "id": "bond_4_C_C",
-    "material_id": "bond",
+    "material_id": "bond_0p2980_0p2980_0p2980_1p0000",
     "radius": 0.08,
     "style": "solid"
    },
@@ -429,9 +494,10 @@
     "a_point_id": "p3",
     "b_element": "C",
     "b_label": "C",
+    "b_material_id": null,
     "b_point_id": "p4",
     "id": "bond_5_C_C",
-    "material_id": "bond",
+    "material_id": "bond_0p2980_0p2980_0p2980_1p0000",
     "radius": 0.08,
     "style": "solid"
    },
@@ -441,9 +507,10 @@
     "a_point_id": "p4",
     "b_element": "C",
     "b_label": "C",
+    "b_material_id": null,
     "b_point_id": "p5",
     "id": "bond_6_C_C",
-    "material_id": "bond",
+    "material_id": "bond_0p2980_0p2980_0p2980_1p0000",
     "radius": 0.08,
     "style": "solid"
    },
@@ -453,9 +520,10 @@
     "a_point_id": "p5",
     "b_element": "C",
     "b_label": "C",
+    "b_material_id": null,
     "b_point_id": "p8",
     "id": "bond_7_C_C",
-    "material_id": "bond",
+    "material_id": "bond_0p2980_0p2980_0p2980_1p0000",
     "radius": 0.08,
     "style": "solid"
    },
@@ -465,9 +533,10 @@
     "a_point_id": "p6",
     "b_element": "C",
     "b_label": "C",
+    "b_material_id": null,
     "b_point_id": "p7",
     "id": "bond_8_C_C",
-    "material_id": "bond",
+    "material_id": "bond_0p2980_0p2980_0p2980_1p0000",
     "radius": 0.08,
     "style": "solid"
    },
@@ -477,9 +546,10 @@
     "a_point_id": "p6",
     "b_element": "C",
     "b_label": "C",
+    "b_material_id": null,
     "b_point_id": "p9",
     "id": "bond_9_C_C",
-    "material_id": "bond",
+    "material_id": "bond_0p2980_0p2980_0p2980_1p0000",
     "radius": 0.08,
     "style": "solid"
    },
@@ -489,9 +559,10 @@
     "a_point_id": "p8",
     "b_element": "C",
     "b_label": "C",
+    "b_material_id": null,
     "b_point_id": "p9",
     "id": "bond_10_C_C",
-    "material_id": "bond",
+    "material_id": "bond_0p2980_0p2980_0p2980_1p0000",
     "radius": 0.08,
     "style": "solid"
    }
@@ -510,7 +581,7 @@
      "p1",
      "p10"
     ],
-    "material_id": "polyhedron",
+    "material_id": "polyhedron_0p2980_0p2980_0p2980_1p0000",
     "name": "ring6",
     "per_frame_topology": {
      "0": "topo_0"
@@ -530,7 +601,7 @@
      "p7",
      "p11"
     ],
-    "material_id": "polyhedron",
+    "material_id": "polyhedron_0p2980_0p2980_0p2980_1p0000",
     "name": "ring6",
     "per_frame_topology": {
      "0": "topo_1"
@@ -540,7 +611,7 @@
    }
   ]
  },
- "schema_version": 3,
+ "schema_version": 5,
  "source_comment": "POSCAR",
  "topologies": [
   {

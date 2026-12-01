@@ -1,5 +1,5 @@
 // The top bar: the file island (the name of the open file, or its dropdown of the open files: react/file-island.tsx), at
-// the top left, with the toolbar island beside it. Each island is a grid item's child (style.css), so the islands share one centre line.
+// the top left, with the toolbar island beside it. Each island is a grid item's child (style.css), so the islands share one center line.
 import { tabBar } from "../ui/tab-bar";
 import { FileIsland } from "./file-island";
 import { ToolBar } from "./toolbar";

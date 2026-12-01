@@ -1,4 +1,4 @@
-// The reset dot of a changed value: a small accent dot hanging in the left gutter of its row, vertically centred on it. It
+// The reset dot of a changed value: a small accent dot hanging in the left gutter of its row, vertically centered on it. It
 // takes no layout space (absolutely positioned, style.css .gemmy-reset), so the label never moves; its hit area is larger
 // than the dot. One piece for every row with `default` (pane-model.ts); the adapter attaches it from the node's default, and
 // no section draws its own. Its click is the node's own commit with the default, so it is one undoable edit. It is hidden

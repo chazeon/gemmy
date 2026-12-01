@@ -36,8 +36,8 @@ function solidHullFaces(points: Vec3[]): Triangle[] {
     const b = points[j];
     const c = points[k];
     const normal = vcross(vsub(b, a), vsub(c, a));
-    const faceCentre = meanOf([a, b, c]);
-    return vdot(normal, vsub(faceCentre, centroid)) < 0 ? [i, k, j] : [i, j, k];
+    const faceCenter = meanOf([a, b, c]);
+    return vdot(normal, vsub(faceCenter, centroid)) < 0 ? [i, k, j] : [i, j, k];
   });
 }
 

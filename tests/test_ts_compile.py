@@ -14,6 +14,7 @@ both compilers must be the same. Each scene from TypeScript must also validate i
 from __future__ import annotations
 
 import copy
+import dataclasses
 import functools
 import importlib.util
 import json
@@ -52,6 +53,8 @@ class Case:
     golden: Path | None = None
     # The source_comment the golden file holds, when this structure's file name differs (wrap's POSCAR.alt).
     golden_comment: str | None = None
+    # The `scheme` table the case's config is given (both sides compile with it), or None to leave the config as it is.
+    scheme: tuple[tuple[str, str], ...] | None = None
 
 
 def _fixture_cases() -> list[Case]:
@@ -89,7 +92,26 @@ LAMMPS_CASES = [
         FIXTURES / "structures" / "lammps-masses" / "mgo-masses.data",
     ),
 ]
+# The color schemes, over every fixture and example in both compiles: the atoms' scheme, and the bonds' gray.
+SCHEME_VARIANTS = {
+    "jmol-gray": {"atoms": "jmol", "bonds": "gray"},
+    "jmol-white": {"atoms": "jmol", "bonds": "white"},
+    "vesta": {"atoms": "vesta"},
+}
+
+
+def _with_schemes(cases: list[Case]) -> list[Case]:
+    return [
+        dataclasses.replace(case, id=f"{case.id}-{name}", golden=None, scheme=tuple(scheme.items()))
+        for case in cases
+        for name, scheme in SCHEME_VARIANTS.items()
+    ]
+
+
 ALL_CASES = _fixture_cases() + LAMMPS_CASES + _example_cases()
+ALL_CASES += _with_schemes(
+    [c for c in _fixture_cases() + _example_cases() if c.config.parent.name not in LARGE_EXAMPLES]
+)
 SMALL_CASES = [c for c in ALL_CASES if c.id.removeprefix("example-") not in LARGE_EXAMPLES]
 LARGE_CASES = [c for c in ALL_CASES if c.id.removeprefix("example-") in LARGE_EXAMPLES]
 
@@ -104,6 +126,9 @@ def _ts_job(case: Case) -> dict[str, Any]:
     from gemmy.config import referenced_files
 
     raw = json.loads(case.config.read_text(encoding="utf-8"))
+    config_text = case.config.read_text(encoding="utf-8")
+    if case.scheme is not None:
+        config_text = json.dumps({**raw, "scheme": dict(case.scheme)})
     sidecars = {
         name: (case.config.parent / name).read_text(encoding="utf-8") for name in referenced_files(raw, structure=False)
     }
@@ -113,7 +138,7 @@ def _ts_job(case: Case) -> dict[str, Any]:
             case.structure.name,
             case.structure.read_text(encoding="utf-8"),
             case.config.name,
-            case.config.read_text(encoding="utf-8"),
+            config_text,
             sidecars,
         ],
     }
@@ -148,12 +173,18 @@ def _ts_scene(case: Case) -> dict[str, Any]:
 @functools.cache
 def _python_compile(case: Case) -> tuple[dict[str, Any], list[str]]:
     """The scene and the warnings (gemmy's UserWarnings) of the Python compile of one case."""
-    from gemmy.compile.pipeline import compile_scene_from_files
-    from gemmy.config import scene_to_dict
+    from gemmy.compile.pipeline import compile_scene, compile_scene_from_files
+    from gemmy.config import SchemeConfig, load_scene_config, scene_to_dict
+    from gemmy.readers import load_structure
 
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        scene = compile_scene_from_files(case.config, case.structure)
+        if case.scheme is None:
+            scene = compile_scene_from_files(case.config, case.structure)
+        else:
+            config = load_scene_config(case.config).model_copy(update={"scheme": SchemeConfig(**dict(case.scheme))})
+            structure = load_structure(case.structure, config.types)
+            scene = compile_scene(structure, config, base_dir=case.config.parent)
     messages = [str(w.message) for w in caught if issubclass(w.category, UserWarning)]
     return scene_to_dict(scene), messages
 
@@ -186,7 +217,7 @@ def _is_flat(topo: dict[str, Any]) -> bool:
 
 
 def _computed_point_ids(scene: dict[str, Any]) -> set[str]:
-    """The computed centres: points with no reference that no atom primitive draws (a cluster's centroid). Found from
+    """The computed centers: points with no reference that no atom primitive draws (a cluster's centroid). Found from
     the scene's identity, not the element, so a dummy X atom that a polyhedron uses as a ligand is not one of them."""
     from gemmy.compile.pipeline import COMPUTED_ELEMENT
 
@@ -194,7 +225,7 @@ def _computed_point_ids(scene: dict[str, Any]) -> set[str]:
     computed = {point["id"] for point in scene["points"] if point["ref"] is None and point["id"] not in atom_points}
     elements = {point["id"]: point["element"] for point in scene["points"]}
     assert all(elements[pid] == COMPUTED_ELEMENT for pid in computed), (
-        "a computed centre must have the computed element"
+        "a computed center must have the computed element"
     )
     return computed
 
@@ -225,14 +256,14 @@ def _assert_orientation(scene: dict[str, Any], case_id: str) -> None:
         for face in topo["faces"]:
             a, b, c = (points[ids[k]] for k in face)
             normal = _cross(_sub(b, a), _sub(c, a))
-            centre = [(a[k] + b[k] + c[k]) / 3 for k in range(3)]
-            assert _dot(normal, _sub(centre, centroid)) > 0, (
+            center = [(a[k] + b[k] + c[k]) / 3 for k in range(3)]
+            assert _dot(normal, _sub(center, centroid)) > 0, (
                 f"{case_id}: topologies[{topo['id']}].faces {face} points inward"
             )
 
 
 # A ring's centroid is the mean of its members (computed in both compilers), so it agrees to rounding only.
-CENTRE_TOLERANCE = 1e-6
+CENTER_TOLERANCE = 1e-6
 
 
 def _assert_fan(points: dict[str, list[float]], computed: set[str], topo: dict[str, Any], case_id: str) -> None:
@@ -240,10 +271,10 @@ def _assert_fan(points: dict[str, list[float]], computed: set[str], topo: dict[s
     its reverse (n triangles from the centroid, twice). No plane check: the ring need not be flat."""
     # A ring's points are its members, then its centroid: pipeline.add_cluster lists the centroid last.
     ids = topo["point_ids"]
-    members, centre = ids[:-1], ids[-1]
+    members, center = ids[:-1], ids[-1]
     assert not any(pid in computed for pid in members), f"{case_id}: topologies[{topo['id']}] has a computed member"
     mean = [sum(points[pid][k] for pid in members) / len(members) for k in range(3)]
-    assert all(abs(points[centre][k] - mean[k]) <= CENTRE_TOLERANCE for k in range(3)), (
+    assert all(abs(points[center][k] - mean[k]) <= CENTER_TOLERANCE for k in range(3)), (
         f"{case_id}: topologies[{topo['id']}] centroid is not the mean of its members"
     )
     faces = {tuple(face) for face in topo["faces"]}
@@ -379,7 +410,7 @@ def test_ts_scene_matches_stored_golden(case: Case) -> None:
     _check_golden(case)
 
 
-# An Al centre with six X ligands, all atoms (a dummy element a polyhedron may use), in a 4 angstrom cell.
+# An Al center with six X ligands, all atoms (a dummy element a polyhedron may use), in a 4 angstrom cell.
 X_LIGAND_POSCAR = """Dummy X ligands (test)
 1.0
 4.0 0.0 0.0
@@ -398,8 +429,8 @@ Direct
 """
 
 
-def test_a_dummy_x_ligand_is_an_atom_not_a_computed_centre(tmp_path: Path) -> None:
-    """An X atom that a polyhedron uses as a ligand is an atom, so the scene has no computed centre and the ring checks
+def test_a_dummy_x_ligand_is_an_atom_not_a_computed_center(tmp_path: Path) -> None:
+    """An X atom that a polyhedron uses as a ligand is an atom, so the scene has no computed center and the ring checks
     (a fan's last point is its centroid) do not apply to its polyhedron."""
     structure = tmp_path / "POSCAR"
     structure.write_text(X_LIGAND_POSCAR, encoding="utf-8")
@@ -431,6 +462,37 @@ def test_a_dummy_x_ligand_is_an_atom_not_a_computed_centre(tmp_path: Path) -> No
     assert not _is_fan(topo, computed)
 
 
+WATER_POSCAR = """Water with PDB-style names (test)
+1.0
+10.0 0.0 0.0
+0.0 10.0 0.0
+0.0 0.0 10.0
+OW HW1 HW2
+1 1 1
+Cartesian
+5.0 5.0 5.0
+5.96 5.0 5.0
+5.0 5.96 5.0
+"""
+
+
+def test_element_rules_and_a_label_rule_for_one_pair_match_across_both_compilers(tmp_path: Path) -> None:
+    """An element rule (O-H) draws both bonds; a label rule for OW-HW1 with a shorter window takes that pair, so only
+    OW-HW2 is drawn, whatever the order of the rules. Both compilers give the same scene."""
+    structure = tmp_path / "POSCAR"
+    structure.write_text(WATER_POSCAR, encoding="utf-8")
+    element = {"a": "O", "b": "H", "match": "elements", "min": 0.4, "max": 1.2}
+    label = {"a": "OW", "b": "HW1", "min": 0.4, "max": 0.9}
+    for name, rules in (("element-first", [element, label]), ("label-first", [label, element])):
+        config = tmp_path / f"{name}.json"
+        config.write_text(json.dumps({"bonds": rules}), encoding="utf-8")
+        case = Case(f"water-{name}", config, structure)
+        _check_parity(case)
+        assert [(b["a_label"], b["b_label"]) for b in _ts_scene(case)["scene"]["primitives"]["bonds"]] == [
+            ("OW", "HW2")
+        ]
+
+
 def test_a_huge_box_range_is_refused_by_both_compilers(tmp_path: Path) -> None:
     """A finite box range wider than MAX_IMAGES_PER_AXIS is an error on both sides, at once. Without the cap the image
     loop would run for ever (the range is finite, so config accepts it)."""
@@ -439,7 +501,7 @@ def test_a_huge_box_range_is_refused_by_both_compilers(tmp_path: Path) -> None:
     rocksalt = FIXTURES / "rocksalt"
     config = tmp_path / "config.json"
     config.write_text(
-        json.dumps({"cells": {"periodic": [True, False, False], "box": {"x": [0, 1e9]}}}), encoding="utf-8"
+        json.dumps({"cells": {"periodic": [True, False, False], "box": {"a": [0, 1e9]}}}), encoding="utf-8"
     )
     structure = tmp_path / "POSCAR"
     structure.write_text((rocksalt / "POSCAR").read_text(encoding="utf-8"), encoding="utf-8")
@@ -456,3 +518,63 @@ def test_first_difference_names_the_path() -> None:
     b = {"points": [{"id": "p0", "position": [0.0, 2.0]}]}
     assert first_difference(a, b, "scene") == "scene.points[0].position[1]: ts=1.0 python=2.0"
     assert first_difference(a, a) is None
+
+
+TWO_AL_POSCAR = """Two aluminum labels, each in an octahedron (test)
+1.0
+20.0 0.0 0.0
+0.0 10.0 0.0
+0.0 0.0 10.0
+Al1 Al2 O
+1 1 12
+Cartesian
+5.0 5.0 5.0
+15.0 5.0 5.0
+7.0 5.0 5.0
+3.0 5.0 5.0
+5.0 7.0 5.0
+5.0 3.0 5.0
+5.0 5.0 7.0
+5.0 5.0 3.0
+17.0 5.0 5.0
+13.0 5.0 5.0
+15.0 7.0 5.0
+15.0 3.0 5.0
+15.0 5.0 7.0
+15.0 5.0 3.0
+"""
+
+
+def test_an_element_matched_polyhedron_takes_the_color_of_its_center_label_on_both_sides(tmp_path: Path) -> None:
+    """One uncolored polyhedron rule with center "Al" and match "elements" covers Al1 (red) and Al2 (green): each
+    polyhedron follows its own center's label color, in both compilers."""
+    structure = tmp_path / "POSCAR"
+    structure.write_text(TWO_AL_POSCAR, encoding="utf-8")
+    config = tmp_path / "config.json"
+    config.write_text(
+        json.dumps(
+            {
+                "elements": {"Al1": {"color": [1, 0, 0]}, "Al2": {"color": [0, 1, 0]}},
+                "polyhedra": [
+                    {
+                        "center": "Al",
+                        "match": "elements",
+                        "ligands": ["O"],
+                        "min": 1.5,
+                        "max": 2.5,
+                        "min_coordination": 6,
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    case = Case("two-al-labels", config, structure)
+    _check_parity(case)
+    for scene in (_ts_scene(case)["scene"], _python_compile(case)[0]):
+        points = {p["id"]: p for p in scene["points"]}
+        found = {}
+        for poly in scene["primitives"]["polyhedra"]:
+            second_al = points[poly["center_point_id"]]["position"][0] > 10.0
+            found[second_al] = tuple(scene["materials"][poly["material_id"]]["base_color"][:3])
+        assert found == {False: (1.0, 0.0, 0.0), True: (0.0, 1.0, 0.0)}

@@ -5,7 +5,8 @@ import type { Cell, Shift } from "./sites";
 
 export type Interval = [number, number];
 // The display box as config gives it: a range per axis; a missing axis is not limited (see resolveBox).
-export type BoxRanges = Partial<Record<"x" | "y" | "z", Interval>>;
+export type BoxRanges = Partial<Record<"a" | "b" | "c", Interval>>;
+export type LimitRanges = Partial<Record<"x" | "y" | "z", Interval>>;
 // The display box with every axis filled in: [x, y, z] ranges, the default [0, 1] where the config is silent.
 export type Box = [Interval, Interval, Interval];
 
@@ -21,13 +22,14 @@ export interface Snapped {
   position: Vec3;
 }
 
-// lattice.cell_box: the display box's origin and its three edge vectors, all Cartesian.
+// lattice.cell_box: a box's origin and its three edge vectors, all Cartesian (the unit cell or the display box).
 export interface CellBox {
   origin: Vec3;
   vectors: [Vec3, Vec3, Vec3];
 }
 
-const AXES = ["x", "y", "z"] as const;
+export const AXES = ["x", "y", "z"] as const; // the Cartesian axes (the limits)
+export const BOX_AXES = ["a", "b", "c"] as const; // the cell vectors (the box)
 
 // The most images boxShifts makes along one axis for one site: a backstop, since config only checks that a range is
 // finite. The same value as MAX_IMAGES_PER_AXIS in src/gemmy/compile/lattice.py (tests/test_shared_constants.py).
@@ -76,9 +78,16 @@ function snapCoordinate(f: number, eps: number): number {
   return Math.abs(f - nearest) <= eps ? nearest : f;
 }
 
-// lattice.snap: pull coordinates within eps of an integer onto it (0.99999 -> 1). Null when nothing moves.
-export function snap(fractional: Vec3, position: Vec3, cell: Cell, eps: number): Snapped | null {
-  const snapped = fractional.map((f) => snapCoordinate(f, eps)) as Vec3;
+// lattice.snap: pull coordinates within eps of an integer onto it (0.99999 -> 1), on periodic axes only. Null when
+// nothing moves.
+export function snap(
+  fractional: Vec3,
+  position: Vec3,
+  cell: Cell,
+  eps: number,
+  periodic: readonly [boolean, boolean, boolean],
+): Snapped | null {
+  const snapped = fractional.map((f, k) => (periodic[k] ? snapCoordinate(f, eps) : f)) as Vec3;
   if (snapped.every((s, k) => s === fractional[k])) return null;
   const delta = snapped.map((s, k) => s - fractional[k]) as Vec3;
   const moved = along(delta, cell);
@@ -92,18 +101,31 @@ export function wrapShift(fractional: Vec3, periodic: readonly [boolean, boolean
 
 // lattice.resolve_box: the ranges of all three axes; an axis the config leaves out is [0, 1].
 export function resolveBox(box: BoxRanges): Box {
-  return AXES.map((axis) => {
+  return BOX_AXES.map((axis) => {
     const range = box[axis];
     return range === undefined ? [0, 1] : [range[0], range[1]];
   }) as Box;
 }
 
-// lattice.cell_box: display box as origin + edge vectors (cartesian) of the supercell `cell`.
+// lattice.cell_box: the box as origin + edge vectors (cartesian) of the unit `cell`; the box is in fractions of it. An empty
+// box is the unit cell itself.
 export function cellBox(cell: Cell, box: BoxRanges): CellBox {
   const ranges = resolveBox(box);
   const lows = ranges.map(([lo]) => lo) as Vec3;
   const vectors = ranges.map(([lo, hi], k) => cell[k].map((c) => (hi - lo) * c)) as [Vec3, Vec3, Vec3];
   return { origin: along(lows, cell), vectors };
+}
+
+// The one inside-the-box test, on one axis: a fraction in the range with eps on both faces. eps is absolute, in the
+// fraction's own units (the unit cell's fractions for the static compile and the motion alike), so a sub-box face is
+// where it is for every reader of the box.
+export function insideBoxWithin(fraction: number, [lo, hi]: Interval, eps: number): boolean {
+  return lo - eps <= fraction && fraction <= hi + eps;
+}
+
+// The one inside-the-box test on every axis: the unit-cell fractions against the box, with eps on each face.
+export function insideBox(fractional: Vec3, box: Box, eps: number): boolean {
+  return box.every((range, axis) => insideBoxWithin(fractional[axis], range, eps));
 }
 
 // The integer shifts along one axis: the inclusive range [first, last] that puts a fractional coordinate in [lo, hi]
@@ -114,19 +136,22 @@ export interface ShiftRange {
   last: number;
 }
 
-export function axisRange(
-  axis: string,
-  fractional: number,
-  lo: number,
-  hi: number,
-  eps: number,
-  periodic: boolean,
-  explicit: boolean,
-): ShiftRange {
+// One axis of a site: its fraction, the box range it is tested against, and whether the config names the axis.
+export interface AxisQuery {
+  axis: string;
+  fractional: number;
+  range: Interval;
+  eps: number;
+  periodic: boolean;
+  explicit: boolean;
+}
+
+export function axisRange({ axis, fractional, range, eps, periodic, explicit }: AxisQuery): ShiftRange {
   if (!periodic) {
-    const inside = lo - eps <= fractional && fractional <= hi + eps;
+    const inside = insideBoxWithin(fractional, range, eps);
     return inside || !explicit ? { first: 0, last: 0 } : { first: 1, last: 0 };
   }
+  const [lo, hi] = range;
   const first = withoutNegativeZero(Math.ceil(lo - eps - fractional));
   const last = withoutNegativeZero(Math.floor(hi + eps - fractional));
   if (!Number.isSafeInteger(first) || !Number.isSafeInteger(last)) {
@@ -154,9 +179,16 @@ function checkImageCount(axis: string, count: number): void {
 // The ranges of the three axes of one site, checked: each axis's count is within MAX_IMAGES_PER_AXIS.
 function checkedRanges(fractional: Vec3, box: BoxRanges, periodic: readonly [boolean, boolean, boolean], eps: number) {
   const ranges = resolveBox(box);
-  const explicit = AXES.map((axis) => box[axis] !== undefined);
-  return AXES.map((axis, k) => {
-    const range = axisRange(axis, fractional[k], ranges[k][0], ranges[k][1], eps, periodic[k], explicit[k]);
+  const explicit = BOX_AXES.map((axis) => box[axis] !== undefined);
+  return BOX_AXES.map((axis, k) => {
+    const range = axisRange({
+      axis,
+      fractional: fractional[k],
+      range: ranges[k],
+      eps,
+      periodic: periodic[k],
+      explicit: explicit[k],
+    });
     if (periodic[k]) checkImageCount(axis, countOf(range));
     return range;
   });
@@ -225,7 +257,7 @@ export function boxShifts(
 }
 
 // lattice.within_limits: is the point inside the cartesian limits? An axis without a limit is not checked.
-export function withinLimits(point: Vec3, limits: BoxRanges | null | undefined): boolean {
+export function withinLimits(point: Vec3, limits: LimitRanges | null | undefined): boolean {
   if (!limits) return true;
   return AXES.every((axis, k) => {
     const limit = limits[axis];

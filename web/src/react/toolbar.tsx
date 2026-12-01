@@ -156,9 +156,9 @@ export function ToolBar() {
             axis="z"
             sign={-1}
             icon={RotateCcwSquare}
-            label="Spin anticlockwise"
-            tip="Spin anticlockwise"
-            shortcut={SHORTCUT.spinAnticlockwise}
+            label="Spin counterclockwise"
+            tip="Spin counterclockwise"
+            shortcut={SHORTCUT.spinCounterclockwise}
           />
           <Turn
             axis="z"

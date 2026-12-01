@@ -1,5 +1,5 @@
 """Parity of the TypeScript bond, polyhedron and selection stages (web/src/compile) with the Python ones
-(src/gemmy/compile): the convex hull, the neighbour graph, then each stage on the inputs the Python pipeline really
+(src/gemmy/compile): the convex hull, the neighbor graph, then each stage on the inputs the Python pipeline really
 passes it (recorded while it compiles every fixture), plus the select and reference errors. Everything runs in one node
 process (tests/ts_bundle.py); the JSON wrappers are the bond, polyhedron and selection helpers in
 web/test/compile-entry.ts.
@@ -157,8 +157,8 @@ def _assert_outward(faces: list[Any], points: list[Any]) -> None:
     for face in faces:
         i, j, k = (int(v) for v in face)
         normal = np.cross(arr[j] - arr[i], arr[k] - arr[i])
-        centre = (arr[i] + arr[j] + arr[k]) / 3.0
-        assert float(normal @ (centre - centroid)) > 0, f"triangle {face} is wound inwards"
+        center = (arr[i] + arr[j] + arr[k]) / 3.0
+        assert float(normal @ (center - centroid)) > 0, f"triangle {face} is wound inwards"
 
 
 # ---- Hull inputs ---------------------------------------------------------------------------------------------------
@@ -166,7 +166,7 @@ def _assert_outward(faces: list[Any], points: list[Any]) -> None:
 
 def _c60_points() -> list[list[float]]:
     """The 60 carbons of one molecule of examples/c60, found by its bonds: a walk from the first carbon over the bond
-    window (1.3-1.5 A, minimum image). Centred on their centroid, they are one truncated icosahedron."""
+    window (1.3-1.5 A, minimum image). Centered on their centroid, they are one truncated icosahedron."""
     import numpy as np
 
     from gemmy.readers import load_structure
@@ -264,7 +264,7 @@ def _hull_cases() -> dict[str, list[list[float]]]:
 
 
 def _tilted_hexagon() -> list[list[float]]:
-    """Six points at 1.39 A round a centre, in a plane tilted off the axes (a flat C6 ring)."""
+    """Six points at 1.39 A round a center, in a plane tilted off the axes (a flat C6 ring)."""
     import numpy as np
 
     rng = np.random.default_rng(3)
@@ -340,8 +340,8 @@ def _hull_checks() -> list[Check]:
 
 def _graph_checks() -> list[Check]:
     from gemmy.compile.bonds import build_neighbor_graph
-    from gemmy.compile.sites import repeat_structure
-    from gemmy.config import load_scene_config
+    from gemmy.compile.sites import unit_cell_atoms
+    from gemmy.config import load_scene_config, resolved_periodic
     from gemmy.readers import load_structure
 
     checks = []
@@ -353,13 +353,13 @@ def _graph_checks() -> list[Check]:
             max((r.max_distance for r in config.bonds if r.visible), default=0.0),
             max((r.max_distance for r in config.polyhedra if r.visible), default=0.0),
         )
-        graph = build_neighbor_graph(repeat_structure(structure, config.cell.supercell, config.cell.periodic), cutoff)
+        periodic = resolved_periodic(config.cell, structure.pbc)
+        graph = build_neighbor_graph(unit_cell_atoms(structure, periodic), cutoff)
         job = {
             "fn": "neighborGraphRows",
             "args": [
                 _structure_json(structure),
-                list(config.cell.supercell),
-                list(config.cell.periodic),
+                list(periodic),
                 cutoff,
             ],
         }
@@ -381,7 +381,7 @@ def _verify_graph(ts_rows: list[Any], py_graph: dict[int, list[Any]]) -> None:
     assert sorted(ts) == sorted(py_graph)
     for index, items in py_graph.items():
         got = ts[index]
-        assert len(got) == len(items), f"atom {index}: {len(got)} neighbours, Python has {len(items)}"
+        assert len(got) == len(items), f"atom {index}: {len(got)} neighbors, Python has {len(items)}"
         for row, nb in zip(got, items, strict=True):
             assert row["index"] == nb.index and tuple(row["shift"]) == nb.shift, f"atom {index}: order differs"
             assert abs(row["distance"] - nb.distance) <= TOLERANCE, f"atom {index}: distance differs"
@@ -406,7 +406,7 @@ def _verify_warnings(ts: list[Any], py: list[str]) -> None:
 def _verify_polyhedra(ts: list[Any], py: list[Any]) -> None:
     assert len(ts) == len(py)
     for got, spec in zip(ts, py, strict=True):
-        assert _ts_key(got["centre"]) == _key(spec.center)
+        assert _ts_key(got["center"]) == _key(spec.center)
         assert [_ts_key(k) for k in got["ligands"]] == [_key(s) for s in spec.ligands]
         for position, ligand in zip(got["ligandPositions"], spec.ligands, strict=True):
             assert _close(position, list(ligand.position)), f"ligand position differs at {got['name']}"
@@ -424,8 +424,8 @@ def _verify_selection(ts: list[Any], py: list[Any]) -> None:
 
 
 def _verify_shell(ts: list[Any], py: tuple[Any, list[Any]]) -> None:
-    centre, ligands = py
-    assert _ts_key(ts[0]) == _key(centre)
+    center, ligands = py
+    assert _ts_key(ts[0]) == _key(center)
     assert [_ts_key(k) for k in ts[1]] == [_key(s) for s in ligands]
 
 
@@ -433,7 +433,7 @@ def _stage_checks() -> list[Check]:
     """The stages on the inputs the pipeline passes them, recorded by compile_scene on every fixture."""
     from gemmy.compile import pipeline
     from gemmy.compile.polyhedra import find_polyhedra
-    from gemmy.compile.selection import apply_selection, polyhedron_shell, resolve_centre
+    from gemmy.compile.selection import apply_selection, polyhedron_shell, resolve_center
     from gemmy.config import SelectConfig, load_scene_config
     from gemmy.readers import load_structure
 
@@ -449,7 +449,7 @@ def _stage_checks() -> list[Check]:
         with ExitStack() as stack:
             for stage, sink in recorded.items():
                 stack.enter_context(mock.patch.object(pipeline, stage, _recording(getattr(pipeline, stage), sink)))
-            # flat_poly has a centre that warns on purpose (tests/test_golden.py); the parity checks read the list.
+            # flat_poly has a center that warns on purpose (tests/test_golden.py); the parity checks read the list.
             stack.enter_context(warnings.catch_warnings())
             warnings.simplefilter("ignore", UserWarning)
             pipeline.compile_scene(structure, config, base_dir=directory)
@@ -499,7 +499,7 @@ def _stage_checks() -> list[Check]:
                 )
             )
         for args, _, result in recorded["complete_ligand"]:
-            ligand, by_index, graph, _secondary, cell = args
+            ligand, by_index, graph, _secondary, _all, cell = args
             checks.append(
                 Check(
                     group="completion",
@@ -532,7 +532,7 @@ def _stage_checks() -> list[Check]:
                 Check(
                     group="polyhedra",
                     case=name,
-                    label=f"{name}: find_polyhedra {len(centers)} centres",
+                    label=f"{name}: find_polyhedra {len(centers)} centers",
                     job={"fn": "findPolyhedraRows", "args": polyhedra_args},
                     expected={"ok": result},
                     verify=_verify_polyhedra,
@@ -552,7 +552,7 @@ def _stage_checks() -> list[Check]:
             )
 
         # applySelection: the fixture's own select as the pipeline ran it, then synthetic selects on the same inputs.
-        shown, select, by_index, graph, rules, cell = recorded["apply_selection"][0][0]
+        shown, select, by_index, graph, rules, cell, periodic = recorded["apply_selection"][0][0]
         base = sorted(by_index.values(), key=lambda s: s.index)
         count = len(base)
         selects = [select] + [
@@ -583,15 +583,17 @@ def _stage_checks() -> list[Check]:
                             _graph_rows(graph),
                             [_rule_json(r) for r in poly_rules],
                             _cell_json(cell),
+                            list(periodic),
                         ],
                     },
-                    expected=_outcome(functools.partial(apply_selection, shown, chosen, by_index, graph, rules, cell)),
+                    expected=_outcome(
+                        functools.partial(apply_selection, shown, chosen, by_index, graph, rules, cell, periodic)
+                    ),
                     verify=_verify_selection,
                 )
             )
 
-        # polyhedron_shell: centres by plain index, by image, and an index beyond the structure (an error).
-        shown_for_shell = recorded["find_bonds"][0][0][0]
+        # polyhedron_shell: centers by plain index, by image, and an index beyond the structure (an error).
         for ref in (0, "0", "0+1_0_0", "0+-1_0_1", count - 1):
             checks.append(
                 Check(
@@ -602,15 +604,15 @@ def _stage_checks() -> list[Check]:
                         "fn": "polyhedronShellKeys",
                         "args": [
                             ref,
-                            _sites_json(shown_for_shell),
                             _sites_json(by_index.values()),
                             _graph_rows(graph),
                             [_rule_json(r) for r in poly_rules],
                             _cell_json(cell),
+                            list(periodic),
                         ],
                     },
                     expected=_outcome(
-                        functools.partial(polyhedron_shell, ref, shown_for_shell, by_index, graph, poly_rules, cell)
+                        functools.partial(polyhedron_shell, ref, by_index, graph, poly_rules, cell, periodic)
                     ),
                     verify=_verify_shell,
                 )
@@ -620,12 +622,12 @@ def _stage_checks() -> list[Check]:
             Check(
                 group="shell",
                 case=name,
-                label=f"{name}: resolve_centre {bad_ref} (error)",
+                label=f"{name}: resolve_center {bad_ref} (error)",
                 job={
-                    "fn": "resolveCentreKey",
-                    "args": [bad_ref, _sites_json(shown_for_shell), _sites_json(by_index.values()), _cell_json(cell)],
+                    "fn": "resolveCenterKey",
+                    "args": [bad_ref, _sites_json(by_index.values()), _cell_json(cell), list(periodic)],
                 },
-                expected=_outcome(functools.partial(resolve_centre, bad_ref, shown_for_shell, by_index, cell)),
+                expected=_outcome(functools.partial(resolve_center, bad_ref, by_index, cell, periodic)),
                 verify=None,  # an error on both sides; _verify compares the messages
             )
         )
@@ -750,7 +752,7 @@ def test_selection_matches_python(name: str) -> None:
 
 
 @pytest.mark.parametrize("name", CASES)
-def test_polyhedron_shell_and_centre_match_python(name: str) -> None:
+def test_polyhedron_shell_and_center_match_python(name: str) -> None:
     for check in _select("shell", name):
         _verify(check)
 

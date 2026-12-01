@@ -31,7 +31,7 @@ def test_frac_cart_round_trip() -> None:
 def test_wrap_with_eps_sends_099999_to_zero() -> None:
     frac = (0.99999, 0.5, -0.00001)
     position = tuple(float(x) for x in np.asarray(frac) @ CELL)
-    snapped = snap(frac, position, CELL, eps=1e-4)
+    snapped = snap(frac, position, CELL, eps=1e-4, periodic=(True, True, True))
     assert snapped is not None
     snapped_frac, snapped_pos = snapped
     assert snapped_frac == (1.0, 0.5, 0.0) or snapped_frac == (1.0, 0.5, -0.0)
@@ -42,13 +42,18 @@ def test_wrap_with_eps_sends_099999_to_zero() -> None:
         0.5,
         0.0,
     )
-    assert snap((0.3, 0.5, 0.7), (0.0, 0.0, 0.0), CELL, eps=1e-4) is None  # nothing near an integer
-    assert snap(frac, position, CELL, eps=1e-8) is None  # tolerance too small to move 0.99999
+    assert (
+        snap((0.3, 0.5, 0.7), (0.0, 0.0, 0.0), CELL, eps=1e-4, periodic=(True, True, True)) is None
+    )  # nothing near an integer
+    assert (
+        snap(frac, position, CELL, eps=1e-8, periodic=(True, True, True)) is None
+    )  # tolerance too small to move 0.99999
+    assert snap(frac, position, CELL, eps=1e-4, periodic=(False, False, False)) is None  # an open axis never snaps
     assert wrap_shift((1.3, -0.2, 0.5), (True, False, True)) == (-1, 0, 0)  # non-periodic axis never shifts
 
 
 def test_box_membership_is_inclusive_with_eps() -> None:
-    box = {"x": (0.0, 1.0)}
+    box = {"a": (0.0, 1.0)}
     periodic = (False, False, False)
     assert box_shifts((1.0, 0.5, 0.5), box, periodic, 1e-6) == [(0, 0, 0)]  # exactly on the upper face
     assert box_shifts((0.0, 0.5, 0.5), box, periodic, 1e-6) == [(0, 0, 0)]
@@ -60,7 +65,7 @@ def test_box_membership_is_inclusive_with_eps() -> None:
 
 
 def test_convex_hull_of_an_octahedron() -> None:
-    points = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1), (0, 0, 0)]  # centre is interior
+    points = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1), (0, 0, 0)]  # center is interior
     faces = convex_hull_faces([tuple(float(c) for c in p) for p in points])
     assert len(faces) == 8
     assert set().union(*map(set, faces)) == {0, 1, 2, 3, 4, 5}  # the interior point is not on the hull
@@ -108,7 +113,7 @@ def test_three_points_make_one_triangle() -> None:
 
 def test_a_box_of_a_thousand_on_each_axis_is_refused_before_any_shift_is_listed() -> None:
     """Each axis gives 1000 images (within MAX_IMAGES_PER_AXIS), but the three together make 1e9: refused by count."""
-    box = {"x": (0.0, 1000.0), "y": (0.0, 1000.0), "z": (0.0, 1000.0)}
+    box = {"a": (0.0, 1000.0), "b": (0.0, 1000.0), "c": (0.0, 1000.0)}
     assert box_image_count((0.5, 0.5, 0.5), box, (True, True, True), 1e-6) == 1000**3
     with pytest.raises(ValueError, match="MAX_BOX_SITES"):
         box_shifts((0.5, 0.5, 0.5), box, (True, True, True), 1e-6)
@@ -118,12 +123,12 @@ def test_a_box_of_a_thousand_on_each_axis_is_refused_before_any_shift_is_listed(
 def test_a_range_past_the_safe_integers_is_refused(bound: float) -> None:
     """Past 2**53 the shift loop stalls (n + 1 == n); the same range is refused on the viewer side."""
     with pytest.raises(ValueError, match="past"):
-        box_shifts((0.5, 0.5, 0.5), {"x": (bound, bound)}, (True, False, False), 1e-6)
+        box_shifts((0.5, 0.5, 0.5), {"a": (bound, bound)}, (True, False, False), 1e-6)
     with pytest.raises(ValueError, match="past"):
-        box_shifts((0.5, 0.5, 0.5), {"x": (0.0, bound)}, (True, False, False), 1e-6)
+        box_shifts((0.5, 0.5, 0.5), {"a": (0.0, bound)}, (True, False, False), 1e-6)
 
 
 def test_a_normal_box_still_gives_its_copies() -> None:
-    box = {"x": (0.0, 2.0), "y": (0.0, 1.0), "z": (0.0, 1.0)}
+    box = {"a": (0.0, 2.0), "b": (0.0, 1.0), "c": (0.0, 1.0)}
     assert box_shifts((0.5, 0.5, 0.5), box, (True, True, True), 1e-6) == [(0, 0, 0), (1, 0, 0)]
     assert MAX_BOX_SITES == 200_000

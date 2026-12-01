@@ -268,9 +268,9 @@ def test_dashes_fit_exactly_and_start_and_end_with_a_dash() -> None:
 
 
 def test_dots_sit_between_the_atoms() -> None:
-    dots = g.dot_centres((0, 0, 0), (0, 0, 2), spacing=0.5)
+    dots = g.dot_centers((0, 0, 0), (0, 0, 2), spacing=0.5)
     assert [d[2] for d in dots] == pytest.approx([0.25, 0.75, 1.25, 1.75])
-    assert g.dot_centres((0, 0, 0), (0, 0, 0), spacing=0.5) == []
+    assert g.dot_centers((0, 0, 0), (0, 0, 0), spacing=0.5) == []
 
 
 def _volume(mesh) -> float:
@@ -334,3 +334,35 @@ def test_cell_box_has_twelve_edges_on_the_cell_corners() -> None:
     corners = {point for edge in edges for point in edge}
     assert len(corners) == 8
     assert (1.0, 0.0, 0.0) in corners and (3.0, 3.0, 4.0) in corners
+
+
+def test_dashes_that_cross_the_midpoint_are_cut_there_and_each_piece_is_in_one_half() -> None:
+    a, b = (0, 0, 0), (1, 0, 0)
+    halves = g.dash_halves(a, b, dash=0.7, gap=0.1)
+    assert len(g.dash_segments(a, b, 0.7, 0.1)) == 1 and len(halves) == 2  # the one dash spans the midpoint: cut in two
+    for start, end, half in halves:
+        assert (end[0] <= 0.5 + 1e-12) if half == 0 else (start[0] >= 0.5 - 1e-12)
+    assert sum(e[0] - s[0] for s, e, _ in halves) == pytest.approx(1.0)
+
+
+def test_each_dot_is_in_the_half_of_the_atom_it_is_nearer_and_the_middle_dot_is_in_the_second() -> None:
+    dots = g.dot_halves((0, 0, 0), (0, 0, 2), spacing=0.5)
+    assert [half for _, half in dots] == [0, 0, 1, 1]
+    odd = g.dot_halves((0, 0, 0), (0, 0, 3), spacing=1.0)
+    assert [half for _, half in odd] == [0, 1, 1]
+
+
+def test_dash_and_dot_counts_round_a_tie_up_like_the_viewer() -> None:
+    """At an exact .5 the count goes up in Python and in web/src/geom/dashes.ts alike (round() goes to even)."""
+    from ts_bundle import available, run
+
+    assert len(g.dash_segments((0, 0, 0), (4, 0, 0), dash=1, gap=1)) == 3  # (4 + 1) / 2 = 2.5
+    assert len(g.dot_centers((0, 0, 0), (2.5, 0, 0), spacing=1)) == 3
+    if available():
+        counts = run(
+            [
+                {"fn": "dashCount", "args": [4, 1, 1]},
+                {"fn": "dotCount", "args": [2.5, 1]},
+            ]
+        )
+        assert counts == [{"ok": 3}, {"ok": 3}]

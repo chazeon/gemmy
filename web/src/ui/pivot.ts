@@ -1,7 +1,7 @@
-// The turn: what a rotation turns about. From outside the structure a tilt orbits the target, the structure's centre
+// The turn: what a rotation turns about. From outside the structure a tilt orbits the target, the structure's center
 // unless the user moved it (double-click, pan). Inside the structure, with something selected, the selection is the
 // target, and a small tilt would swing the camera across the whole view distance, so the rotation pivots instead on what
-// the screen centre looks at, when that is nearer than the target: the hit lies on the view ray, so the view does not
+// the screen center looks at, when that is nearer than the target: the hit lies on the view ray, so the view does not
 // change and nothing jumps. Inside with nothing selected the turn looks around: the camera turns where it stands
 // (camera/view.ts startLooking). The keys (ui/keyboard.ts), the toolbar buttons (src/react/toolbar.tsx) and the zoom
 // column (ui/press.ts) call beginRotation at the start of a turn; a trackball drag starts it by itself, below. The
@@ -24,11 +24,11 @@ export function beginRotation(): void {
     return;
   }
   startLooking(false);
-  pivotOnCentre();
+  pivotOnCenter();
 }
 
-// Pivots the target onto the view ray through the screen centre, if the object there is nearer than the target.
-function pivotOnCentre(): void {
+// Pivots the target onto the view ray through the screen center, if the object there is nearer than the target.
+function pivotOnCenter(): void {
   const r = renderer.domElement.getBoundingClientRect();
   const hit = pickPointAt(r.left + r.width / 2, r.top + r.height / 2);
   if (!hit) return;
@@ -40,7 +40,7 @@ export function releasePivot(): void {
   releaseTo(controls.minDistance, controls.maxDistance);
 }
 
-// The structure is centred on the origin (scene/load.ts) and lies within half its bounding-box diagonal of it.
+// The structure is centered on the origin (scene/load.ts) and lies within half its bounding-box diagonal of it.
 function cameraInsideStructure(): boolean {
   const { extent } = loaded.value;
   return span(cameraPosition(viewNow(), extent), [0, 0, 0]) < extent / 2;

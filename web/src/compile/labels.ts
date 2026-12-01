@@ -106,13 +106,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// labels.apply_labels: override the label of every site whose base index (index % baseCount) has one.
-export function applyLabels(sites: Site[], labels: LabelMap, baseCount: number): Site[] {
-  if (Object.keys(labels).length === 0 || baseCount <= 0) return sites;
+// labels.apply_labels: override the label of every site whose unit-cell atom index has one.
+export function applyLabels(sites: Site[], labels: LabelMap): Site[] {
   return sites.map((site) => {
-    const label = labels[site.index % baseCount];
+    const label = labels[site.index];
     return label === undefined ? site : { ...site, label };
   });
+}
+
+// labels.apply_label_elements: every site whose label has an entry in `labels.elements` takes that element.
+export function applyLabelElements(sites: Site[], elements: Readonly<Record<string, string>>): Site[] {
+  if (Object.keys(elements).length === 0) return sites;
+  return sites.map((site) => (Object.hasOwn(elements, site.label) ? { ...site, element: elements[site.label] } : site));
 }
 
 // labels.run_labeler, which cannot run in a browser: the error says so and points at the sidecar file.

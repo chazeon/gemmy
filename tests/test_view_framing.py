@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import json
 import math
-import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +20,7 @@ from gemmy.render.looks import (
     AXES_LABEL_REACH,
     DEPTH_FADE_MAX,
 )
-from viewer_bundle import available, header
+from viewer_bundle import ARGS_LINE, available, header, run_node
 
 pytestmark = pytest.mark.skipif(not available(), reason="node or web/node_modules is missing (cd web && npm ci)")
 SQRT_HALF = math.sqrt(0.5)
@@ -33,8 +32,8 @@ HEAD_CUT_OFF = 0.08
 
 def _run(body: str, args: Any, tmp_path: Path) -> Any:
     script = tmp_path / "framing.mjs"
-    script.write_text(header() + "\nconst args = JSON.parse(process.argv[2]);\n" + body, encoding="utf-8")
-    result = subprocess.run(["node", str(script), json.dumps(args)], capture_output=True, text=True)
+    script.write_text(header() + ARGS_LINE + body, encoding="utf-8")
+    result = run_node(script, args)
     assert result.returncode == 0, result.stderr
     return json.loads(result.stdout)
 
@@ -151,7 +150,7 @@ def test_quaternion_turns_x_into_y_about_z(tmp_path: Path) -> None:
 
 
 def _off_axis_camera(off: float, dist: float) -> tuple[list[float], list[float]]:
-    """A camera `dist` from the structure centre (the origin) on +x, turned about y so that the centre lies `off`
+    """A camera `dist` from the structure center (the origin) on +x, turned about y so that the center lies `off`
     degrees from its view axis. Returns (position, quaternion as x, y, z, w)."""
     phi = math.radians(90 + off)
     return [dist, 0.0, 0.0], [0.0, math.sin(phi / 2), 0.0, math.cos(phi / 2)]
@@ -176,7 +175,7 @@ for (const x of steps) for (const y of steps) for (const z of steps) {
   const d = vdot(vsub([x, y, z], position), forward);
   if (d > 0) depths.push(d);
 }
-const planes = clipPlanesAround(depthOfCentre(position, quaternion), extent);
+const planes = clipPlanesAround(depthOfCenter(position, quaternion), extent);
 const minDepth = Math.min(...depths), maxDepth = Math.max(...depths);
 console.log(JSON.stringify({ near: planes.near, far: planes.far, minDepth, maxDepth }));
 """
@@ -207,7 +206,7 @@ console.log(JSON.stringify({
     assert out["length"] == pytest.approx(7.5, abs=1e-9)
 
 
-# A view turned off the view axis, with its target off the structure's centre: the case a pivot creates.
+# A view turned off the view axis, with its target off the structure's center: the case a pivot creates.
 TURN = [0.21, 0.32, 0.09]
 TURN_W = math.sqrt(1 - sum(x * x for x in TURN))
 ORIENTATION = [*TURN, TURN_W]
@@ -255,13 +254,13 @@ console.log(JSON.stringify({ nearDistance: span(position, near.target), far, onR
     assert out["onRay"] == pytest.approx(1.0, abs=1e-9)
 
 
-def test_releasing_the_pivot_keeps_the_camera_and_puts_the_target_at_the_centres_depth(tmp_path: Path) -> None:
+def test_releasing_the_pivot_keeps_the_camera_and_puts_the_target_at_the_centers_depth(tmp_path: Path) -> None:
     args = {"view": VIEW, "extent": EXTENT}
     body = """
 const { view, extent } = args;
 const before = cameraPosition(view, extent);
 const next = released(view, extent, 0.5, 1000);
-const depth = depthOfCentre(before, view.orientation);
+const depth = depthOfCenter(before, view.orientation);
 console.log(JSON.stringify({
   before, after: cameraPosition(next, extent), depth, target: next.target, zoom: next.zoom,
 }));
@@ -361,7 +360,7 @@ console.log(JSON.stringify({
 
 
 def test_the_readout_holds_still_through_a_pivot_and_its_release(tmp_path: Path) -> None:
-    # The readout is the base distance over the camera's distance from the structure's centre, so the pivot (which moves
+    # The readout is the base distance over the camera's distance from the structure's center, so the pivot (which moves
     # only the target) and its release (which slides the target along the view line) leave it unchanged.
     args = {"view": VIEW, "extent": EXTENT, "hit": 6.2}
     body = """
@@ -397,12 +396,12 @@ console.log(JSON.stringify({
 
 
 def test_a_dolly_past_the_line_s_nearest_point_stops_there(tmp_path: Path) -> None:
-    # A view line that misses the structure's centre by 10 cannot reach a readout that needs a distance of 5: the camera
+    # A view line that misses the structure's center by 10 cannot reach a readout that needs a distance of 5: the camera
     # stops at the line's nearest point to the origin, and no nearer.
     body = """
 const view = { target: [10, -5, 0], orientation: [0, 0, 0, 1], zoom: 1, projection: "persp", lens: 50 };
 const moved = dollied({ ...view, target: [10, -5, 0] }, 1000, 1);
-console.log(JSON.stringify({ centre: Math.hypot(...cameraPosition(moved, 1)) }));
+console.log(JSON.stringify({ center: Math.hypot(...cameraPosition(moved, 1)) }));
 """
     out = _run(body, {}, tmp_path)
-    assert out["centre"] >= 10 - 1e-9
+    assert out["center"] >= 10 - 1e-9

@@ -95,8 +95,13 @@ def run_labeler(spec: str, structure: Structure, base_dir: str | Path | None = N
     raise LabelError(f"labeler {spec} must return a dict or a list, got {type(result).__name__}")
 
 
-def apply_labels(sites: list[Site], labels: dict[int, str], base_count: int) -> list[Site]:
-    """Override site labels. Keys are source-structure indices (pre-supercell)."""
-    if not labels or base_count <= 0:
+def apply_labels(sites: list[Site], labels: dict[int, str]) -> list[Site]:
+    """Override site labels. Keys are unit-cell atom indices."""
+    return [replace(s, label=labels[s.index]) if s.index in labels else s for s in sites]
+
+
+def apply_label_elements(sites: list[Site], elements: dict[str, str]) -> list[Site]:
+    """Give every site whose label has an entry in `labels.elements` that element, over the one its file gave it."""
+    if not elements:
         return sites
-    return [replace(s, label=labels[s.index % base_count]) if (s.index % base_count) in labels else s for s in sites]
+    return [replace(s, element=elements[s.label]) if s.label in elements else s for s in sites]

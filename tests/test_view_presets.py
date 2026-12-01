@@ -162,7 +162,7 @@ SPARSE_IDS_TEXT = TWO_TYPES_TEXT.replace("\n2 2 0.5", "\n2 3 0.5")  # the same f
 @pytest.mark.skipif(not ts_available(), reason="node or web/node_modules is missing (cd web && npm ci)")
 def test_a_file_with_other_type_ids_does_not_match_a_preset() -> None:
     [read] = run([{"fn": "readStructure", "args": [SPARSE_IDS_TEXT, {"fileName": "sparse.dump"}]}])
-    signature = read["ok"]["typeSignature"]
+    signature = read["ok"]["typeCensus"]["signature"]
     assert signature["types"] == [1, 3]
     assert node_json(f"const result = matchingPresets([{json.dumps(NA_CL)}], {json.dumps(signature)}).length;") == 0
 

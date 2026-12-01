@@ -120,7 +120,12 @@ function isLabelTable(table: Record<string, unknown>): boolean {
   if (entries.length === 0) return false;
   return entries.every(([key, value]) => {
     if (typeof value === "string") return /^\d+$/.test(key);
-    return Array.isArray(value) && value.length > 0 && value.every((item) => INDEX_ITEM.test(String(item)));
+    // An array of tables (a config's [[bonds]]) is not a label list: only strings and ints are indices.
+    return (
+      Array.isArray(value) &&
+      value.length > 0 &&
+      value.every((item) => (typeof item === "string" || typeof item === "number") && INDEX_ITEM.test(String(item)))
+    );
   });
 }
 

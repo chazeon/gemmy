@@ -1,10 +1,10 @@
 # Methane hydrate (sI clathrate)
 
-The sI clathrate hydrate with methane guests, space group Pm-3n, one conventional cell. The water framework is drawn as dashed O-O lines (2.6 to 3.0 Å), the hydrogen-bond network. Methane is drawn as small grey spheres, carbon only.
+The sI clathrate hydrate with methane guests, space group Pm-3n, one conventional cell. The water framework is drawn as dashed O-O lines (2.6 to 3.0 Å), the hydrogen-bond network. Methane is drawn as small gray spheres, carbon only.
 
 Source: Crystallography Open Database entry 4112809, "Gas Hydrate Single-Crystal Structure Analyses", J. Am. Chem. Soc. 126, 9407 (2004), doi:10.1021/ja049247c. Cell a = 11.877 Å, T = 123 K, Pm-3n (No. 223).
 
-Licence: COD data is public domain.
+License: COD data is public domain.
 
 Changes:
 

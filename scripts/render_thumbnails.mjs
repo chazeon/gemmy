@@ -10,8 +10,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connect } from "../tests/browser/cdp.mjs";
+const FLAG_TABLE = JSON.parse(readFileSync(new URL("../tests/browser/chrome-flags.json", import.meta.url), "utf8"));
 
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+// The first GPU flag set for this platform (tests/browser/chrome-flags.json): the pictures are drawn with the GPU.
+const GPU_FLAGS = FLAG_TABLE.gpu[process.platform]?.[0] ?? FLAG_TABLE.software;
 const WIDTH = 480;
 const HEIGHT = 320;
 const SCALE = 2; // the capture is supersampled; the script resizes it to WIDTH x HEIGHT
@@ -63,7 +66,7 @@ async function capture(browser, url, name) {
       mobile: false,
     });
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "light" }] });
-    // The picture's background is transparent (alpha 0), not the page's own colour.
+    // The picture's background is transparent (alpha 0), not the page's own color.
     await send("Emulation.setDefaultBackgroundColorOverride", { color: { r: 0, g: 0, b: 0, a: 0 } });
     await send("Page.navigate", { url });
     await waitFor("!!window.gemmy");
@@ -90,7 +93,7 @@ const chrome = spawn(
     "--no-first-run",
     "--no-default-browser-check",
     "--mute-audio",
-    "--use-angle=metal",
+    ...GPU_FLAGS,
     "about:blank",
   ],
   { stdio: "ignore" },

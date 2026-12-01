@@ -18,11 +18,11 @@ const DEFAULT_OPEN = true;
 // The chevron is 7 px with a 2.5 stroke; the count is 11 px, the size of the dock's notes (inspector/contract.ts DOCK_NOTE).
 const CHEVRON_SIZE = 7;
 const CHEVRON_STROKE = 2.5;
-const COUNT_CLASS = "ml-auto text-[11px] font-normal tabular-nums text-(--dock-muted)";
+const COUNT_CLASS = "ml-auto whitespace-nowrap text-[11px] font-normal tabular-nums text-(--dock-muted)";
 // The config a section with no structure (the dock on a scene tab) resets on: none, so its error stays.
 const NO_CONFIG = signal<SceneConfig | null>(null);
 
-export function DockSection({ id, title, count, add, children }: DockSectionProps) {
+export function DockSection({ id, title, count, countTitle, add, children }: DockSectionProps) {
   const [open, setOpen] = useState(() => sectionChoice(id) ?? DEFAULT_OPEN);
   const root = useRef<HTMLDivElement>(null);
   const { focus } = useSignal(inspector);
@@ -69,7 +69,11 @@ export function DockSection({ id, title, count, add, children }: DockSectionProp
             <Plus className="size-3.5" />
           </TipButton>
         )}
-        {count !== undefined && <span className={COUNT_CLASS}>{count}</span>}
+        {count !== undefined && (
+          <span className={COUNT_CLASS} title={countTitle}>
+            {count}
+          </span>
+        )}
       </div>
       <CollapsibleContent>
         <SectionBoundary resetKey={config}>{children}</SectionBoundary>

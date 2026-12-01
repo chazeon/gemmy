@@ -19,7 +19,7 @@ class ShaderSpec:
     specular: float | None = None  # None keeps the Blender default
     absorption_density: float = 0.0
     hashed: bool = False  # alpha < 1 rendered through hashed blending
-    emission: float = 0.0  # >0: flat fill, emission colour = base colour, no shading
+    emission: float = 0.0  # >0: flat fill, emission color = base color, no shading
     bands: tuple[tuple[float, float], ...] = ()  # toon shading: (threshold, brightness) on the lit value
     blended: bool = False  # toon fill mixed with a transparent BSDF by `alpha`: see-through, casts no shadow
 
@@ -112,5 +112,5 @@ def resolve_shader(
 
 
 def shade_bands(bands: tuple[tuple[float, float], ...], shadow: float) -> tuple[tuple[float, float], ...]:
-    """Scale how dark the shaded bands are: shadow 1 keeps them, 0 turns every band into the lit colour."""
+    """Scale how dark the shaded bands are: shadow 1 keeps them, 0 turns every band into the lit color."""
     return tuple((threshold, 1.0 - (1.0 - brightness) * shadow) for threshold, brightness in bands)

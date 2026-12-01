@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Build a hosted site of the committed examples for GitHub Pages or any static host. No Blender. Writes $OUT (default
 # site/): index.html, the one page: the viewer, whose start screen lists the examples and opens one when chosen (or any
-# scene by address or file); viewer.<hash>.js, style.<hash>.css and compile.<hash>.js (the shared viewer, stylesheet and
-# structure compiler, named by the hash of their content); examples.json (the gallery, in order, with the titles from each
+# scene by address or file); viewer.<hash>.js, style.<hash>.css, compile.<hash>.js and motion.<hash>.js (the shared
+# viewer, stylesheet, structure compiler and motion worker, named by the hash of their content); examples.json (the gallery, in order, with the titles from each
 # example's gallery.json); and per example <example>/: its structure file and config.toml with the files the config names
 # (labels, displacements), copied as they are so the page compiles them in the browser, and thumbnail.png. No scene file:
 # each example's config is compiled here to check it. The examples and their order are scripts/examples.txt. SITE_URL is

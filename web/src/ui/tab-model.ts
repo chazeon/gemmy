@@ -20,7 +20,7 @@ export function chooseTab<T>(list: TabList<T>, k: number): TabList<T> {
   return k >= 0 && k < list.tabs.length ? { tabs: list.tabs, current: k } : list;
 }
 
-// The list without tab k. Closing the current tab makes its right neighbour current, else the left one (the tab that
+// The list without tab k. Closing the current tab makes its right neighbor current, else the left one (the tab that
 // was last); closing another tab keeps the current one current. When the last tab goes, the list is the home tab alone,
 // so the page always has a tab to show.
 export function closeTab<T>(list: TabList<T>, k: number, home: T): TabList<T> {

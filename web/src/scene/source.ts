@@ -36,7 +36,17 @@ export type Source =
   | { kind: "file"; file: File }
   // A structure the page compiles (compile.js). `sidecars` are the other dropped files (its config, label and
   // displacement files). `types` is the LAMMPS type map the user gave, once asked (a retry replaces the source).
-  | { kind: "structure"; file: File; sidecars: readonly File[]; types?: TypeMap }
+  // `format` is the format the user chose for a file whose name takes none (ui/format-needed.ts), a reader's name.
+  // `labelElements` is what the open card picked for the labels with no element (ui/labels-needed.ts), once asked: label
+  // to element symbol, empty when the user opened with none picked.
+  | {
+      kind: "structure";
+      file: File;
+      sidecars: readonly File[];
+      types?: TypeMap;
+      format?: string;
+      labelElements?: Record<string, string>;
+    }
   // A structure of an example's folder on the hosted site (a gallery card opens it): the same as a structure, its files
   // fetched when the tab loads. Its link is the page.
   | PageStructureSource
@@ -47,6 +57,9 @@ export interface PageStructureSource {
   file: PageFile;
   sidecars: readonly PageFile[];
   types?: TypeMap;
+  // The format and the label picks the cards asked for, as a structure's have: the tab loads again with them.
+  format?: string;
+  labelElements?: Record<string, string>;
 }
 
 // The sources that take a LAMMPS type map (the form's writes go to them).

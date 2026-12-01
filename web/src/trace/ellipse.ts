@@ -1,5 +1,5 @@
 // The ellipses the boundary curves are written as: their points and parameters, the fit of a stretch to one
-// (ellipseRms), and the SVG arcs that follow one. An ellipse is kept as its centre, radii and the angle of its first
+// (ellipseRms), and the SVG arcs that follow one. An ellipse is kept as its center, radii and the angle of its first
 // radius, so the SVG arc command and the parameter of a point use the same frame.
 import { MathUtils } from "three";
 import type { Ellipse } from "../export/view";
@@ -63,7 +63,7 @@ export function paramOf(e: Ellipse, p: Pt): number {
   return Math.atan2(wy / Math.max(e.ry, MIN_RADIUS_PX), wx / Math.max(e.rx, MIN_RADIUS_PX));
 }
 
-// The point's coordinates in the ellipse's frame, centred and unrotated.
+// The point's coordinates in the ellipse's frame, centered and unrotated.
 export function local(e: Ellipse, p: Pt): Pt {
   const dx = p[0] - e.cx;
   const dy = p[1] - e.cy;
@@ -72,7 +72,7 @@ export function local(e: Ellipse, p: Pt): Pt {
   return [dx * cos + dy * sin, -dx * sin + dy * cos];
 }
 
-// The RMS distance (CSS px) of points to an ellipse, measured radially: a point at normalised radius r is (r - 1) times
+// The RMS distance (CSS px) of points to an ellipse, measured radially: a point at normalized radius r is (r - 1) times
 // the mean radius away from the curve.
 export function ellipseRms(e: Ellipse, pts: Pt[]): number {
   const mean = (e.rx + e.ry) / 2;
@@ -85,7 +85,7 @@ export function ellipseRms(e: Ellipse, pts: Pt[]): number {
   return Math.sqrt(sum / pts.length);
 }
 
-// The screen-space ellipse of a circle or ellipse given by its centre and two conjugate vectors a, b (points c + a cos
+// The screen-space ellipse of a circle or ellipse given by its center and two conjugate vectors a, b (points c + a cos
 // t + b sin t). The radii are the singular values of [a b]; phi is the angle of the major axis.
 export function ellipseFromBasis(c: Pt, a: Pt, b: Pt): Ellipse {
   const p = a[0] * a[0] + b[0] * b[0];

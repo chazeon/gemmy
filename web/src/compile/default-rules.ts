@@ -1,7 +1,8 @@
 // Default bonds for a structure opened without a config: the rules the page uses when the user has given none, as VESTA
 // draws bonds by default. Two atoms are bonded when their distance lies in a window set by their covalent radii. The
 // window is the element pair's (C_dna is carbon), and the rule names the labels of the bonded atoms: C-C, C-C_dna and
-// C_dna-C_dna are rules of their own. Everything but the pair and the window is BondRule's own default (config.ts), so
+// C_dna-C_dna are rules of their own. An element with more than one label (a protein's OW, HW1 and HW2) is named by its
+// element instead: one H-O rule (match "elements") serves every label pair, so a protein gets a handful of rules. Everything but the pair and the window is BondRule's own default (config.ts), so
 // the rules validate and export like rules the user wrote.
 import { type BondRule, parseSceneConfig } from "./config";
 import type { NeighborSource, Structure } from "../structure/structure";
@@ -101,23 +102,33 @@ export function elementsOf(structure: Structure): string[] {
   return [...symbols].sort((x, y) => atomicNumber(x) - atomicNumber(y));
 }
 
-// A label of the structure and the element it is (its atoms' element): the pairs and centres detection names by label.
-export interface LabelledElement {
+// A label of the structure and the element it is (its atoms' element): the pairs and centers detection names by label.
+export interface LabeledElement {
   label: string;
   element: string;
 }
 
+// A label of the structure with its element and the atoms it has.
+export interface CountedLabel extends LabeledElement {
+  count: number;
+}
+
 // The structure's labels with their elements, in atomic-number order of the elements, then by label. A label is an atom's
-// style key, or its element when it has none.
-export function labelsOf(structure: Structure): LabelledElement[] {
-  const elementOf = new Map<string, string>();
+// style key, or its element when it has none. A label's element is its entry in `overrides` (the config's labels.elements),
+// else its first atom's.
+export function labelsOf(structure: Structure, overrides: Readonly<Record<string, string>> = {}): CountedLabel[] {
+  const found = new Map<string, CountedLabel>();
   for (const atom of structure.atoms) {
     const label = atom.styleKey || atom.element;
-    if (!elementOf.has(label)) elementOf.set(label, atom.element);
+    const known = found.get(label);
+    if (known === undefined) {
+      const element = Object.hasOwn(overrides, label) ? overrides[label] : atom.element;
+      found.set(label, { label, element, count: 1 });
+    } else known.count++;
   }
-  return [...elementOf]
-    .map(([label, element]) => ({ label, element }))
-    .sort((x, y) => atomicNumber(x.element) - atomicNumber(y.element) || compareText(x.label, y.label));
+  return [...found.values()].sort(
+    (x, y) => atomicNumber(x.element) - atomicNumber(y.element) || compareText(x.label, y.label),
+  );
 }
 
 function compareText(x: string, y: string): number {
@@ -137,7 +148,7 @@ export function candidateWindows(elements: string[], options: DetectionOptions):
   return windows;
 }
 
-// The longest upper end of a set of windows: the reach of a neighbour list that every one of them can use. 0 for none.
+// The longest upper end of a set of windows: the reach of a neighbor list that every one of them can use. 0 for none.
 export function longestReach(windows: Map<string, BondWindow>): number {
   let reach = 0;
   for (const bondWindow of windows.values()) reach = Math.max(reach, bondWindow.max);
@@ -148,34 +159,54 @@ export function inWindow(bondWindow: BondWindow, distance: number): boolean {
   return bondWindow.min <= distance && distance <= bondWindow.max;
 }
 
-// A bonded pair of labels: the two labels in the order of their elements (then by label), and the window of their elements.
+// The elements that have more than one label in the source (OW, CA and CB are labels of O, C and C). Detection names these
+// elements in element rules (match "elements"), and every other element's labels in label rules.
+export function multiLabelElements(source: NeighborSource): Set<string> {
+  const labelsOfElement = new Map<string, Set<string>>();
+  source.symbols.forEach((symbol, index) => {
+    const labels = labelsOfElement.get(symbol) ?? new Set<string>();
+    labels.add(source.labels[index]);
+    labelsOfElement.set(symbol, labels);
+  });
+  return new Set([...labelsOfElement].filter(([, labels]) => labels.size > 1).map(([symbol]) => symbol));
+}
+
+// A bonded pair: the two names in the order of their elements (then by name), the window of their elements, and what the
+// names are: labels, or elements when either element of the pair has more than one label.
 interface BondedPair {
   a: string;
   b: string;
+  match: BondRule["match"];
   bondWindow: BondWindow;
 }
 
 // The label pair of two atoms, in the order of their elements' atomic numbers and then by label, so a pair has one name.
-function labelPairOf(first: LabelledElement, second: LabelledElement): [string, string] {
+function labelPairOf(first: LabeledElement, second: LabeledElement): [string, string] {
   const byElement = atomicNumber(first.element) - atomicNumber(second.element);
   const inOrder = byElement < 0 || (byElement === 0 && first.label <= second.label);
   return inOrder ? [first.label, second.label] : [second.label, first.label];
 }
 
-// The label pairs with a neighbour pair inside the window of their elements. One neighbour list serves every pair, so it
+// The label pairs with a neighbor pair inside the window of their elements. One neighbor list serves every pair, so it
 // is read once, out to the widest window.
 function bondedPairsOf(source: NeighborSource, windows: Map<string, BondWindow>, widest: number): BondedPair[] {
   const bonded = new Map<string, BondedPair>();
+  const multi = multiLabelElements(source);
   const pairs = source.neighbors(widest);
   for (let n = 0; n < pairs.i.length; n++) {
     const bondWindow = windows.get(pairKey(source.symbols[pairs.i[n]], source.symbols[pairs.j[n]]));
     if (bondWindow === undefined || !inWindow(bondWindow, pairs.d[n])) continue;
-    const [a, b] = labelPairOf(
-      { label: source.labels[pairs.i[n]], element: source.symbols[pairs.i[n]] },
-      { label: source.labels[pairs.j[n]], element: source.symbols[pairs.j[n]] },
-    );
-    const key = JSON.stringify([a, b]);
-    if (!bonded.has(key)) bonded.set(key, { a, b, bondWindow });
+    const [symbolI, symbolJ] = [source.symbols[pairs.i[n]], source.symbols[pairs.j[n]]];
+    const match = multi.has(symbolI) || multi.has(symbolJ) ? "elements" : "labels";
+    const [a, b] =
+      match === "elements"
+        ? inAtomicOrder(symbolI, symbolJ)
+        : labelPairOf(
+            { label: source.labels[pairs.i[n]], element: symbolI },
+            { label: source.labels[pairs.j[n]], element: symbolJ },
+          );
+    const key = JSON.stringify([match, a, b]);
+    if (!bonded.has(key)) bonded.set(key, { a, b, match, bondWindow });
   }
   return [...bonded.values()];
 }
@@ -208,9 +239,10 @@ export function defaultBondRules(
   const widest = longestReach(windows);
   const bonds = bondedPairsOf(source, windows, widest)
     .sort(byElementThenLabel)
-    .map(({ a, b, bondWindow }) => ({
+    .map(({ a, b, match, bondWindow }) => ({
       a,
       b,
+      match,
       min_distance: bondWindow.min,
       max_distance: bondWindow.max,
       complete: "none" as const,

@@ -3,23 +3,23 @@ import { Box3, Vector3 } from "three";
 import type { Scene, Vec3 } from "../types";
 
 export interface Bounds {
-  centre: Vec3;
+  center: Vec3;
   extent: number;
 }
 
 // A scene smaller than this still gets a frame this big, in angstrom (the floor of geom.bounds).
 const MIN_EXTENT = 1;
 
-// The box over every point and over both ends of each displacement arrow, centred, with its diagonal as the extent.
+// The box over every point and over both ends of each displacement arrow, centered, with its diagonal as the extent.
 // This is the same rule as gemmy.render.runner.scene_bounds, so the page frames what the render frames.
 export function sceneBounds(scene: Scene): Bounds {
   // A repeated point id keeps its last position, as in the Python scene_bounds.
   const positions = new Map<string, Vec3>(scene.points.map((p): [string, Vec3] => [p.id, p.position]));
   const corners = [...positions.values(), ...arrowEnds(scene, positions)];
-  if (corners.length === 0) return { centre: [0, 0, 0], extent: MIN_EXTENT };
+  if (corners.length === 0) return { center: [0, 0, 0], extent: MIN_EXTENT };
   const box = new Box3().setFromPoints(corners.map((p) => new Vector3(...p)));
-  const centre = box.getCenter(new Vector3());
-  return { centre: [centre.x, centre.y, centre.z], extent: Math.max(box.getSize(new Vector3()).length(), MIN_EXTENT) };
+  const center = box.getCenter(new Vector3());
+  return { center: [center.x, center.y, center.z], extent: Math.max(box.getSize(new Vector3()).length(), MIN_EXTENT) };
 }
 
 // Both ends of each displacement arrow. The tail sits on its atom and the tip is `vector` away; anchor "tip" flips

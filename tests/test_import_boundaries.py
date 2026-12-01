@@ -59,6 +59,7 @@ RULES = (
             "readers/lammps_data.py",
             "readers/lammps_dump.py",
             "readers/record.py",
+            "readers/scan/*.py",
         ),
         forbidden_anywhere=HEAVY,
         forbidden_toplevel=COMPILE_MODULES,

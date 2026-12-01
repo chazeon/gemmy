@@ -71,11 +71,10 @@ export function loadDisplacementFile(name: string, text: string): VectorMap {
 }
 
 // displacements.make_displacements: one arrow per site in `shown` that has a non-zero vector. The caller decides
-// whether hidden atoms count. With `inwardFrom` (a polyhedron centre), arrows pointing towards it get anchor "tip".
+// whether hidden atoms count. With `inwardFrom` (a polyhedron center), arrows pointing towards it get anchor "tip".
 export function makeDisplacements(
   shown: Site[],
   vectors: VectorMap,
-  baseCount: number,
   scale: number,
   style: string,
   inwardFrom?: Vec3 | null,
@@ -84,8 +83,7 @@ export function makeDisplacements(
   const mode = requested === "line" ? "line" : "arrow";
   const out: ArrowSpec[] = [];
   for (const site of shown) {
-    let vec: Vec3 | undefined = vectors[site.index];
-    if (vec === undefined && baseCount > 0) vec = vectors[site.index % baseCount];
+    const vec: Vec3 | undefined = vectors[site.index];
     if (vec === undefined) continue;
     if (Math.hypot(...vec) <= ZERO_VECTOR_NORM) continue;
     const vector = vscale(vec, scale) as Vec3;

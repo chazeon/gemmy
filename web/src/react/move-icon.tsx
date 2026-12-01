@@ -1,5 +1,5 @@
 // A move button's icon: the structure where it was (a dashed square) and where it goes (a solid square over it, filled
-// with the button's colour so the dashes under it do not show), with Lucide's long thin arrow (move-up) beside them.
+// with the button's color so the dashes under it do not show), with Lucide's long thin arrow (move-up) beside them.
 // Drawn for up and mirrored, not turned, for the others, so the arrow keeps its side: right of the squares for up and
 // down, under them for left and right. The fill follows the button's hover through --cutout (set by the button). On
 // hover (the button is group/move) the solid square slides on along the arrow and the arrow with it, while the dashed

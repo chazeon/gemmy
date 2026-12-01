@@ -1,7 +1,7 @@
 // The style panel's pure helpers (react/style-panel): the slider ranges and default windows, read from the pair distances,
 // the names a new rule starts with, the config's per-axis parts, and the wrapper that turns a rejected edit into a message.
 // No React and no geometry here: the distances come from compile/pair-distances.ts and the edits from the compile/config-edit-*.ts files.
-import { type Axis, type ElementStyle, type SceneConfig, defaultElementStyle } from "../compile/config";
+import type { Axis, SceneConfig } from "../compile/config";
 import { elementPairKey } from "../compile/pair-distances";
 import { ConfigError } from "../compile/config-errors";
 
@@ -26,22 +26,25 @@ const WINDOW_MARGIN = 0.1;
 export const ATOM_RADIUS_RANGE: Span = [0.05, 1.5];
 export const BOND_RADIUS_RANGE: Span = [0.01, 0.5];
 export const RADIUS_STEP = 0.01;
-// The largest supercell the panel offers per axis (a panel limit, not a schema limit: the config accepts more).
-export const MAX_SUPERCELL = 10;
 
 const DASH = "–";
 
+// Labels in natural order: numbers as numbers, so C2 comes before C10. The Atoms list and the pair names use it.
+export const LABEL_ORDER = new Intl.Collator("en", { numeric: true });
+
+// A pair's name, its two labels in natural order (C9–C10, not C10–C9). Display only: the stored rule keeps its order.
 export function pairName(a: string, b: string): string {
-  return `${a}${DASH}${b}`;
+  const [first, second] = LABEL_ORDER.compare(a, b) <= 0 ? [a, b] : [b, a];
+  return `${first}${DASH}${second}`;
 }
 
 export function pairDistances(distances: PairDistances, a: string, b: string): number[] {
   return distances.get(elementPairKey(a, b)) ?? [];
 }
 
-// The distances of a centre to each of its ligands (a polyhedron's bonds).
-export function distancesBetween(distances: PairDistances, centre: string, ligands: readonly string[]): number[] {
-  return sortedUnion(ligands.map((ligand) => pairDistances(distances, centre, ligand)));
+// The distances of a center to each of its ligands (a polyhedron's bonds).
+export function distancesBetween(distances: PairDistances, center: string, ligands: readonly string[]): number[] {
+  return sortedUnion(ligands.map((ligand) => pairDistances(distances, center, ligand)));
 }
 
 // The distances between every pair of a set, a name with itself included (a cluster's bonds).
@@ -98,25 +101,9 @@ export function firstShellWindow(distances: readonly number[]): Span {
   return [Math.max(0, sorted[0] - WINDOW_MARGIN), sorted[shellEnd] + WINDOW_MARGIN];
 }
 
-// The atom's style, as config.elements holds it; a name with no entry shows the built-in style.
-export function elementStyleOf(config: SceneConfig, name: string): ElementStyle {
-  return Object.hasOwn(config.elements, name) ? config.elements[name] : defaultElementStyle();
-}
-
 // The window of a cell axis, as the config's box holds it (the whole cell, [0, 1], when the axis has no entry).
 export function boxOf(config: SceneConfig, axis: Axis): Span {
   return config.cell.box[axis] ?? [0, 1];
-}
-
-// A value of a three-part setting (the supercell) with one part replaced.
-export function withPart(
-  parts: readonly [number, number, number],
-  index: number,
-  value: number,
-): [number, number, number] {
-  const next: [number, number, number] = [...parts];
-  next[index] = value;
-  return next;
 }
 
 // The chosen name when the structure still has it, else the first name (a list whose name went away shows a name).

@@ -1,4 +1,4 @@
-// The viewer's behaviour script, run by tests/test_browser.py in headless Chrome. This file is the shared harness: for each
+// The viewer's behavior script, run by tests/test_browser.py in headless Chrome. This file is the shared harness: for each
 // page it opens the page, runs the page's scenario (tests/browser/scenarios/<scenario>.mjs), then reads the layout at two
 // widths. A page with a card (the hosted front page) first records the start screen (home), then opens the card's
 // example. Each step is recorded as { name, draws, ...UI state }, where draws counts the WebGL clear and draw calls the
@@ -11,9 +11,10 @@
 // Prints one JSON document on stdout. Exit code 3 means WebGL 2 did not start, so the caller can retry with software
 // rendering.
 //
-// Usage: node driver.mjs <devtools-port> <base-url> <dropped-scene-path> <pages-json>
-// where pages-json is a JSON array of { name, path, card, scenario }: path is under the base URL, card is the example a
+// Usage: node driver.mjs <devtools-port> <base-url> <dropped-scene-path>, with the pages on stdin as a JSON array of
+// { name, path, card, scenario }: path is under the base URL, card is the example a
 // page opens from its start screen (null when the page opens on its scene), and scenario is one of the names above.
+import { readFileSync } from "node:fs";
 import { connect } from "./cdp.mjs";
 import * as alert from "./scenarios/alert.mjs";
 import * as closed from "./scenarios/closed.mjs";
@@ -23,8 +24,8 @@ import * as structure from "./scenarios/structure.mjs";
 import * as view from "./scenarios/view.mjs";
 
 const SCENARIOS = { view, drops, alert, panel, closed, structure };
-const [portText, base, droppedPath, pagesText] = process.argv.slice(2);
-const pages = JSON.parse(pagesText);
+const [portText, base, droppedPath] = process.argv.slice(2);
+const pages = JSON.parse(readFileSync(0, "utf8"));
 
 // Installed before each page loads. window.__gemmyTest is the test flag read by camera/view.ts (glides land at once).
 // The WebGL counters count every clear and draw call. The instances are the instanced draws' instance counts since the
@@ -38,7 +39,7 @@ const HOOK = `(() => {
     const original = proto[name];
     proto[name] = function (...args) { window.__gl[counter]++; return original.apply(this, args); };
   };
-  // A frame starts with a colour clear. A depth-only clear (the triad's) keeps the frame's count.
+  // A frame starts with a color clear. A depth-only clear (the triad's) keeps the frame's count.
   const clear = proto.clear;
   proto.clear = function (...args) {
     window.__gl.clear++;
@@ -60,6 +61,31 @@ const HOOK = `(() => {
   window.__blobs = [];
   const createObjectURL = URL.createObjectURL;
   URL.createObjectURL = function (blob) { window.__blobs.push(blob); return createObjectURL.call(URL, blob); };
+})();`;
+
+// Installed before a card page loads (the start-screen pages): each frame, whether the stage's axis triad is shown, with the
+// scene state and the stage's visibility. Only the changes are kept, so the record is short: a change to the scene, to the
+// triad's visibility or to the stage's visibility is one entry. The test reads it (test_browser.py, the start screen).
+const STAGE_PROBE = `(() => {
+  window.__stage = [];
+  let last = "";
+  const sample = () => {
+    const main = document.querySelector("main");
+    const triad = document.getElementById("triad");
+    if (!main || !triad) return;
+    const stage = getComputedStyle(main);
+    const shown = stage.visibility === "visible" && Number(stage.opacity) > 0
+      && getComputedStyle(triad).visibility === "visible" && Number(getComputedStyle(triad).opacity) > 0;
+    const scene = document.documentElement.dataset.scene ?? null;
+    const key = JSON.stringify([scene, shown, stage.visibility]);
+    if (key === last) return;
+    last = key;
+    window.__stage.push({ t: Math.round(performance.now()), scene, triadShown: shown, stageVisibility: stage.visibility });
+  };
+  // Each frame, and on a timer too: an idle page draws no frame, so a change made while it is idle would not be read.
+  const loop = () => { sample(); requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+  setInterval(sample, 100);
 })();`;
 
 // The UI state the picture and the controls show, read from the page.
@@ -97,12 +123,12 @@ const MENU = `(() => {
 })()`;
 
 // The layout the test checks (tests/test_browser.py): the controls of the top bar (the menu island and the tool island)
-// and their centre lines, the lens and zoom row's centre line, the page's sideways scroll, and
+// and their center lines, the lens and zoom row's center line, the page's sideways scroll, and
 // the box round the menu's items (none when the menu is shut).
 const LAYOUT = `(() => {
   const shown = (el) => el.getClientRects().length > 0;
-  const centre = (el) => { const r = el.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
-  const spread = (els) => { const ys = els.map(centre); return ys.length ? Math.max(...ys) - Math.min(...ys) : 0; };
+  const center = (el) => { const r = el.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+  const spread = (els) => { const ys = els.map(center); return ys.length ? Math.max(...ys) - Math.min(...ys) : 0; };
   const shownAll = (selector) => [...document.querySelectorAll(selector)].filter(shown);
   const menuControls = shownAll("#file-island button, #file-island a");
   const toolControls = shownAll("#tools button");
@@ -189,7 +215,7 @@ const LAYOUT = `(() => {
 })()`;
 
 // The page's reads for the drop scenarios: the card's error (the start screen's alert; null when the card shows none),
-// whether the type form is shown, and the message line. The line (React, web/src/react/message-line.tsx) exists only while it shows,
+// whether the type form is shown, and the message line (its title and detail). The line (React, web/src/react/message-line.tsx) exists only while it shows,
 // so "shown" is whether its element is there, and its actions are the buttons inside it.
 const ALERT_TEXT = `document.querySelector('#home [role="alert"]')?.textContent || null`;
 const FORM_SHOWN = `!!document.querySelector('[data-testid="type-map"]')`;
@@ -198,7 +224,8 @@ const TOAST_STATE = `(() => {
   const buttons = line ? [...line.querySelectorAll("button")] : [];
   return {
     shown: line !== null,
-    text: line?.textContent ?? "",
+    title: line?.querySelector('[data-part="title"]')?.textContent ?? "",
+    detail: line?.querySelector('[data-part="detail"]')?.textContent ?? null,
     actions: buttons.map((button) => button.textContent),
   };
 })()`;
@@ -289,7 +316,7 @@ function pageTools(s) {
   // Resolves once the frame that is drawn next has drawn what was changed before the call: two animation frames, the second
   // one after the page's render loop has drawn the first. Each change a step makes is drawn in a frame of its own this way.
   const nextFrame = () => evaluate(`new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))`);
-  // A press at the centre of an element, as a user's mouse makes it (the menu opens on a press, not a click).
+  // A press at the center of an element, as a user's mouse makes it (the menu opens on a press, not a click).
   const mouseClick = async (selector) => {
     const { x, y } =
       await evaluate(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
@@ -396,6 +423,8 @@ async function runPage(browser, page) {
     origin: new URL(base).origin,
     storageTypes: "local_storage,session_storage",
   });
+  // The start-screen pages record the stage's triad from the first frame (STAGE_PROBE, read at the end).
+  if (page.card !== null) await s("Page.addScriptToEvaluateOnNewDocument", { source: STAGE_PROBE });
   await s("Page.navigate", { url: new URL(page.path, base).href });
 
   // A page with a card opens on the start screen: the card's example is the first step's scene. A page without one
@@ -419,22 +448,29 @@ async function runPage(browser, page) {
 
   await SCENARIOS[page.scenario].run(context);
   const layout = await measureLayout({ s, evaluate, clickJs, settle, waitFor, waitForDock, dockIsOpen, mouseClick, pressKey, openExportMenu, closeExportMenu });
+  // A New tab from the scene, last (after the layout reading): the start screen's stage record then covers it too.
+  if (page.card !== null) {
+    await clickJs(`[data-testid="new-tab-button"]`);
+    await settle();
+    await sleep(1200); // the record's timer samples the page while it is idle (a throttled timer runs about once a second)
+    probes["stage"] = await evaluate("window.__stage");
+  }
   await s("Target.closeTarget", { targetId });
   return { steps, layout, probes };
 }
 
 // The top bar's two rows with the dock open (below 1560 px the views toolbar takes its own row): the toolbar's controls and
-// the title row's (the menu island and the Export area), each with its box and the spread of its centre lines.
+// the title row's (the menu island and the Export area), each with its box and the spread of its center lines.
 const ROWS = `(() => {
   const shown = (el) => el.getClientRects().length > 0;
   const boxOf = (els) => {
     const rects = els.filter(shown).map((el) => el.getBoundingClientRect());
     if (rects.length === 0) return null;
-    const centres = rects.map((r) => (r.top + r.bottom) / 2);
+    const centers = rects.map((r) => (r.top + r.bottom) / 2);
     return {
       top: Math.min(...rects.map((r) => r.top)),
       bottom: Math.max(...rects.map((r) => r.bottom)),
-      spread: Math.max(...centres) - Math.min(...centres),
+      spread: Math.max(...centers) - Math.min(...centers),
     };
   };
   return {
@@ -500,13 +536,13 @@ async function measureEdgeTab({ s, evaluate, mouseClick, pressKey, waitFor, wait
     await finishSlides();
   };
   const pointerAway = () => pointerTo(600, 400);
-  const tabCentre = () =>
+  const tabCenter = () =>
     evaluate(`(() => { const r = document.getElementById("inspector-tab").getBoundingClientRect();
       return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }; })()`);
   const edge = {};
   await pointerAway();
   edge.rest = await evaluate(EDGE_TAB);
-  const { x, y } = await tabCentre();
+  const { x, y } = await tabCenter();
   await pointerTo(x, y);
   edge.hover = await evaluate(EDGE_TAB);
   await pointerAway();

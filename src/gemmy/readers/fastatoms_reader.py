@@ -10,9 +10,16 @@ from pathlib import Path
 
 from ..elements import element_of_label
 from . import lammps_data, lammps_dump, typemap
-from .formats import LAMMPS_FORMATS, format_of, read_text
-from .record import NO_VOLUME, AtomRecord, Structure, float_triple, lattice_rows, no_cell_error, partial_sites
+from .extxyz import last_frame
+from .formats import LAMMPS_FORMATS, format_of, read_bytes, read_text
+from .record import (
+    AtomRecord,
+    Structure,
+    cell_and_fractional,
+    partial_sites,
+)
 from .species_text import extxyz_species, read_poscar
+from .xdatcar import last_frame_as_poscar
 
 
 class FastatomsReader:
@@ -22,19 +29,23 @@ class FastatomsReader:
             raise ValueError(f"{path.name}: cannot tell its format from its name")
         if fmt in LAMMPS_FORMATS:
             return _read_lammps(path, fmt, types)
-        if fmt == "vasp":
-            poscar = read_poscar(read_text(path), path.name)
-            atoms = _core_read(io.StringIO("\n".join(poscar.lines) + "\n"), fmt)
+        if fmt in ("vasp", "xdatcar"):
+            if fmt == "xdatcar":
+                text = last_frame_as_poscar(read_bytes(path), path.name)
+            else:
+                text = read_text(path)
+            poscar = read_poscar(text, path.name)
+            atoms = _core_read(io.StringIO("\n".join(poscar.lines) + "\n"), "vasp")
             # The binding's labels are the species line read_poscar inserted (a VASP 4 comment's labels included).
-            return _structure(atoms, path, atom_labels=atoms.labels if poscar.species else None)
+            labels = atoms.labels if poscar.species else None
+            return _structure(atoms, path, atom_labels=labels, fractional_file=True)
         if fmt == "extxyz":
-            text = read_text(path)
+            text = last_frame(read_bytes(path), path.name)
             atoms = _core_read(io.StringIO(text), fmt)
             return _structure(atoms, path, atom_labels=extxyz_species(text))
         # A CIF, or any other format the binding reads from a file: its own options (a CIF's disorder rule) apply.
-        with path.open("rb") as handle:
-            atoms = _core_read(handle, fmt, **_core_options(fmt))
-        structure = _structure(atoms, path)
+        atoms = _core_read(io.StringIO(read_text(path)), fmt, **_core_options(fmt))
+        structure = _structure(atoms, path, fractional_file=fmt == "cif")
         if fmt == "cif":
             # The partly occupied sites (R12) come from the binding's occupancy table, by each atom's row.
             structure.partial = partial_sites(atoms.info.get("occupancy"), atoms.arrays.get("spacegroup_kinds"))
@@ -60,26 +71,25 @@ def _core_read(source, fmt: str, **options):
 def _read_lammps(path: Path, fmt: str, types: Mapping[int, str]) -> Structure:
     """A LAMMPS file. The binding reads the text that gemmy has already made neutral: a data file with its labels as
     numbers, a dump's last frame with a neutral element column. The elements come from typemap, over the binding's."""
-    text = read_text(path)
     if fmt == "lammps-data":
-        numeric = lammps_data.normalised_data(text)
+        numeric = lammps_data.normalized_data(read_text(path))
         atoms = _core_read(io.StringIO(numeric), fmt)
         atom_types = [int(t) for t in atoms.arrays["type"]]
         identities = typemap.identities_of_atoms(lammps_data.data_identities(numeric), atom_types)
     else:
-        frame = lammps_dump.last_complete_frame(text, path.name)
-        atoms = _core_read(io.StringIO(frame.neutralised_element_column()), fmt)
+        frame = lammps_dump.last_dump_frame(read_bytes(path), path.name)
+        atoms = _core_read(io.StringIO(frame.neutralized_element_column()), fmt)
         atom_types = frame.types()
         identities = frame.identities()
-    lattice, fractional = _lattice_and_fractional(atoms, path.name)
+    lattice, fractional, pbc = _lattice_and_fractional(atoms, path.name)
     records = typemap.lammps_records(path, fractional, atom_types, identities, types)
-    return Structure(comment=path.name, lattice=lattice, atoms=records)
+    return Structure(comment=path.name, lattice=lattice, pbc=pbc, atoms=records)
 
 
-def _structure(atoms, path: Path, atom_labels: Sequence[str] | None = None) -> Structure:
+def _structure(atoms, path: Path, atom_labels: Sequence[str] | None = None, fractional_file: bool = False) -> Structure:
     """A VASP, extended XYZ or CIF structure. An atom with a species label (R10, R11) is keyed by it, and its element is
     the label's element; otherwise the binding's symbol is the element and the key."""
-    lattice, fractional = _lattice_and_fractional(atoms, path.name)
+    lattice, fractional, pbc = _lattice_and_fractional(atoms, path.name, fractional_file)
     if atom_labels is not None:
         records = [
             AtomRecord(element=element_of_label(label), fractional=frac, style_key=label)
@@ -90,14 +100,17 @@ def _structure(atoms, path: Path, atom_labels: Sequence[str] | None = None) -> S
             AtomRecord(element=symbol, fractional=frac, style_key=symbol)
             for symbol, frac in zip(atoms.symbols, fractional, strict=True)
         ]
-    return Structure(comment=path.name, lattice=lattice, atoms=records)
+    return Structure(comment=path.name, lattice=lattice, pbc=pbc, atoms=records)
 
 
-def _lattice_and_fractional(atoms, name: str):
-    """The lattice rows and each atom's fractional position. The cell must have volume: gemmy works in fractions."""
-    import numpy as np  # type: ignore
-
-    if abs(float(np.linalg.det(np.asarray(atoms.cell, dtype=float)))) < NO_VOLUME:
-        raise no_cell_error(name)
-    fractional = [float_triple(p) for p in atoms.scaled_positions(wrap=False)]
-    return lattice_rows(atoms.cell), fractional
+def _lattice_and_fractional(atoms, name: str, fractional_file: bool = False):
+    """The lattice rows, each atom's fractional position and the periodic axes. A cell with no volume is made up around
+    the atoms (record.cell_and_fractional)."""
+    return cell_and_fractional(
+        name,
+        atoms.cell,
+        lambda: atoms.scaled_positions(wrap=False),
+        atoms.positions,
+        atoms.pbc,
+        fractional_file,
+    )

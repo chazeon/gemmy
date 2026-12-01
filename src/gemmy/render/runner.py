@@ -1,6 +1,6 @@
 """The render runner: drives a backend from a scene document and a render plan.
 
-`render_plan` loads the scene, recentres it (bounds computed once), builds every primitive through the
+`render_plan` loads the scene, recenters it (bounds computed once), builds every primitive through the
 backend Protocols below, then renders each shot. All methods of the Protocols are mandatory; the runner
 never probes a backend with `hasattr`.
 """
@@ -12,7 +12,19 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TypeVar
 
-from ..geom import arrow_span, bounds, cell_box_edges, cross, dash_segments, dot_centres, length, normalize, shrink
+from ..geom import (
+    arrow_span,
+    bounds,
+    cell_box_edges,
+    cross,
+    dash_halves,
+    dash_segments,
+    dot_halves,
+    length,
+    midpoint,
+    normalize,
+    shrink,
+)
 from ..scene import MaterialStyle, SceneDocument, Vec3, load_scene
 from ..settings import Camera, RenderPlan
 from .looks import ortho_scale
@@ -35,7 +47,7 @@ def _three(items: Sequence[T]) -> tuple[T, T, T]:
 
 
 def scene_bounds(scene: SceneDocument) -> tuple[Vec3, float]:
-    """Centre and size (bounding-box diagonal) from scene data (points, displacement tips), computed once."""
+    """Center and size (bounding-box diagonal) from scene data (points, displacement tips), computed once."""
     point_map = {point.id: point.position for point in scene.points}
     points = list(point_map.values())
     for disp in scene.primitives.displacements:
@@ -49,8 +61,8 @@ def _polyhedron_material_ids(scene: SceneDocument) -> set[str]:
     return {poly.material_id for poly in scene.primitives.polyhedra}
 
 
-def _plain_material(color, roughness: float) -> MaterialStyle:
-    return MaterialStyle(type="principled", base_color=color, roughness=roughness, metallic=0.0, alpha=1.0)
+def _plain_material(color, roughness: float, alpha: float = 1.0) -> MaterialStyle:
+    return MaterialStyle(type="principled", base_color=color, roughness=roughness, metallic=0.0, alpha=alpha)
 
 
 def _add_materials(scene: SceneDocument, backend, plan: RenderPlan) -> tuple[str | None, str | None, set[str]]:
@@ -78,7 +90,7 @@ def _add_materials(scene: SceneDocument, backend, plan: RenderPlan) -> tuple[str
 
 
 def _local_camera(camera: Camera, center: tuple[float, float, float]) -> Camera:
-    """Camera target in recentred coordinates (None means the centre, i.e. the origin)."""
+    """Camera target in recentered coordinates (None means the center, i.e. the origin)."""
     if camera.target is None:
         return dataclasses.replace(camera, target=(0.0, 0.0, 0.0))
     t = camera.target
@@ -113,22 +125,30 @@ def _add_atoms(scene: SceneDocument, backend, point_map, quality) -> None:
         )
 
 
-def _add_cell_box(scene: SceneDocument, backend, plan: RenderPlan, center, extent: float) -> None:
-    style = plan.cell_box
-    if not style.show or scene.cell is None:
-        return
+def _add_cell_boxes(scene: SceneDocument, backend, plan: RenderPlan, center, extent: float) -> None:
+    """The unit cell's outline, and the display box's, solid and lighter. Both are drawn from the settings; the display
+    box is drawn whenever the scene has one, even when it is the unit cell."""
+    if scene.cell is not None and plan.cell_box.show:
+        _add_box_edges(scene.cell, "cell_box", "PBB_CellBox", plan.cell_box, backend, plan, center, extent)
+    if scene.display_box is not None and plan.display_box.show:
+        _add_box_edges(
+            scene.display_box, "display_box", "PBB_DisplayBox", plan.display_box, backend, plan, center, extent
+        )
+
+
+def _add_box_edges(box, name: str, material: str, style, backend, plan: RenderPlan, center, extent: float) -> None:
     backend.ensure_material(
-        "PBB_CellBox",
-        resolve_shader(_plain_material(style.color, 0.5), srgb=plan.look.srgb_colors, matte=True),
+        material,
+        resolve_shader(_plain_material(style.color, 0.5, style.color[3]), srgb=plan.look.srgb_colors, matte=True),
     )
     # Line width is a fraction of the image height; the frame is ortho_scale wide (square-ish images).
     radius = 0.5 * style.width * ortho_scale(extent, plan.shots[0].camera.zoom)
-    for n, (a, b) in enumerate(cell_box_edges(scene.cell.origin, scene.cell.vectors)):
+    n = 0
+    for a, b in cell_box_edges(box.origin, box.vectors):
         local_a = tuple(a[i] - center[i] for i in range(3))
         local_b = tuple(b[i] - center[i] for i in range(3))
-        backend.add_cylinder(
-            name=f"cell_box_{n}", a=local_a, b=local_b, radius=radius, material="PBB_CellBox", outline=False
-        )
+        backend.add_cylinder(name=f"{name}_{n}", a=local_a, b=local_b, radius=radius, material=material, outline=False)
+        n += 1
 
 
 def _lattice_directions(vectors) -> tuple[Vec3, Vec3, Vec3]:
@@ -160,7 +180,7 @@ def _axes_spec(scene: SceneDocument, backend, plan: RenderPlan) -> AxesSpec | No
         backend.ensure_material(name, shader)
         materials.append(name)
         shaders.append(shader)
-    # The origin ball takes the display box's colour, as the web viewer's ball takes the box colour.
+    # The origin ball takes the display box's color, as the web viewer's ball takes the box color.
     backend.ensure_material(
         AXES_HUB_MATERIAL,
         resolve_shader(_plain_material(plan.cell_box.color, 0.5), matte=True, srgb=look.srgb_colors),
@@ -180,7 +200,7 @@ def _axes_spec(scene: SceneDocument, backend, plan: RenderPlan) -> AxesSpec | No
 
 
 def build_scene_with_backend(scene: SceneDocument, backend, plan: RenderPlan) -> None:
-    """Populate the backend. Points are recentred here, so the camera target is always the origin."""
+    """Populate the backend. Points are recentered here, so the camera target is always the origin."""
     (cx, cy, cz), extent = scene_bounds(scene)
     point_map = {p.id: (p.position[0] - cx, p.position[1] - cy, p.position[2] - cz) for p in scene.points}
     topology_map = {t.id: t for t in scene.topologies}
@@ -197,7 +217,7 @@ def build_scene_with_backend(scene: SceneDocument, backend, plan: RenderPlan) ->
     _add_pieces(backend, _bond_and_arrow_pieces(scene, point_map, plan, arrow_material), plan, quality)
     _add_polyhedra(scene, backend, point_map, topology_map, plan, edge_material, ghosts)
 
-    _add_cell_box(scene, backend, plan, (cx, cy, cz), extent)
+    _add_cell_boxes(scene, backend, plan, (cx, cy, cz), extent)
 
     backend.setup_soft_lighting(target, extent, plan.soft_lighting)
     backend.setup_backdrop(target, extent, plan.look.backdrop)
@@ -219,15 +239,34 @@ class Piece:
 
 
 def _bond_pieces(bond, a: Vec3, b: Vec3) -> list[Piece]:
+    """A bond's pieces: a cylinder, its dashes or its dots. With `b_material_id` (bonds colored by their atoms) the
+    pieces on the side of b take that material, and a solid bond is two cylinders meeting at the midpoint."""
     r = bond.radius
+    materials = (bond.material_id, bond.b_material_id or bond.material_id)
     if bond.style == "dashed":
         dash = max(DASH_LENGTH * r, DASH_MIN)
-        segments = dash_segments(a, b, dash, dash * DASH_GAP / DASH_LENGTH)
-        return [Piece("cylinder", f"{bond.id}_{k}", s, e, r, bond.material_id) for k, (s, e) in enumerate(segments)]
+        gap = dash * DASH_GAP / DASH_LENGTH
+        if bond.b_material_id is None:
+            return [
+                Piece("cylinder", f"{bond.id}_{k}", s, e, r, bond.material_id)
+                for k, (s, e) in enumerate(dash_segments(a, b, dash, gap))
+            ]
+        segments = dash_halves(a, b, dash, gap)
+        return [
+            Piece("cylinder", f"{bond.id}_{k}", s, e, r, materials[half]) for k, (s, e, half) in enumerate(segments)
+        ]
     if bond.style == "dotted":
-        centres = dot_centres(a, b, max(DOT_SPACING * r, DOT_SPACING_MIN))
-        return [Piece("dot", f"{bond.id}_{k}", c, c, DOT_RADIUS * r, bond.material_id) for k, c in enumerate(centres)]
-    return [Piece("cylinder", bond.id, a, b, r, bond.material_id, outline=True)]
+        dots = dot_halves(a, b, max(DOT_SPACING * r, DOT_SPACING_MIN))
+        return [
+            Piece("dot", f"{bond.id}_{k}", c, c, DOT_RADIUS * r, materials[half]) for k, (c, half) in enumerate(dots)
+        ]
+    if bond.b_material_id is None:
+        return [Piece("cylinder", bond.id, a, b, r, bond.material_id, outline=True)]
+    mid = midpoint(a, b)
+    return [
+        Piece("cylinder", f"{bond.id}_a", a, mid, r, materials[0], outline=True),
+        Piece("cylinder", f"{bond.id}_b", mid, b, r, materials[1], outline=True),
+    ]
 
 
 def _bond_and_arrow_pieces(

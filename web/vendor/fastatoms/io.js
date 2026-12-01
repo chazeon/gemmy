@@ -8,8 +8,9 @@
  *   const file = await io.read(new File([bytes], "POSCAR.gz")); // Promise<Atoms>
  *   const out = io.write(atoms, { filename: "CONTCAR" });       // string
  *
- * Input types for `read`: a string, an ArrayBuffer or Uint8Array (decoded as
- * UTF-8, BOM stripped), or a Blob/File. A Blob is read asynchronously, so for
+ * Input types for `read`: a string, an ArrayBuffer or Uint8Array (UTF-8, BOM
+ * stripped; the bytes go to the core as they are, with no JS string made), or
+ * a Blob/File. A Blob is read asynchronously, so for
  * a Blob or File `read` returns a Promise; every other input gives the result
  * at once. Gzipped bytes (magic 1f 8b) are inflated with DecompressionStream,
  * which needs the async path, so they are an error for the synchronous inputs.
@@ -37,9 +38,17 @@ function isGzip(bytes) {
 function stripBom(text) {
     return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
 }
-/** UTF-8 decode. TextDecoder drops a leading BOM by default. */
-function decodeUtf8(bytes) {
-    return new TextDecoder("utf-8").decode(bytes);
+/** The bytes after a leading UTF-8 BOM (a view, no copy). */
+function stripBomBytes(bytes) {
+    return bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? bytes.subarray(3) : bytes;
+}
+/**
+ * The first `chars` UTF-16 units of UTF-8 bytes, for the format guess. A
+ * character is at most 4 bytes and 2 units, so 4 * chars bytes always decode to
+ * at least `chars` complete units: the head equals that of the decoded text.
+ */
+function decodeHead(bytes, chars) {
+    return new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes.subarray(0, 4 * chars)).slice(0, chars);
 }
 function toBytes(input) {
     return input instanceof Uint8Array ? input : new Uint8Array(input);
@@ -64,14 +73,19 @@ function baseName(filename) {
  * a strong content signature (a LAMMPS dump magic line in traj.xyz) wins over
  * the extension. This layer only passes both on.
  */
-function guessOrFail(filename, head, label) {
+function guessWith(filename, head, whole) {
     const mod = requireModule();
     const name = baseName(filename) ?? "";
-    const guessed = native(() => mod.guessFormat(name, head));
+    return native(() => mod.guessFormat(name, head, whole));
+}
+function orFail(guessed, label) {
     if (guessed === "") {
         throw new Error(`cannot determine the structure format of ${label}: pass { format }, or a { filename } with a known extension`);
     }
     return guessed;
+}
+function guessOrFail(filename, head, whole, label) {
+    return orFail(guessWith(filename, head, whole), label);
 }
 /** Head of the text the format guess sees: enough for every content signature. */
 const GUESS_HEAD_CHARS = 4096;
@@ -79,7 +93,32 @@ function resolveFormat(format, filename, text, label) {
     if (format !== undefined && format !== "") {
         return format;
     }
-    return guessOrFail(filename, text.slice(0, GUESS_HEAD_CHARS), label);
+    const { head, whole } = guessHead(text);
+    const guessed = guessWith(filename, head, whole);
+    if (guessed !== "" || whole) {
+        return orFail(guessed, label);
+    }
+    // The prefix decided nothing, and this layer holds the whole text: guess once more
+    // from all of it. The text is decoded only on this fallback path.
+    const all = typeof text === "string" ? text : new TextDecoder("utf-8", { ignoreBOM: true }).decode(text);
+    return orFail(guessWith(filename, all, true), label);
+}
+/**
+ * The head the format guess sees, and whether it is the whole text. A head that
+ * is only a prefix tells the core so: its sniff does not decide on lines it
+ * cannot see.
+ */
+function guessHead(text) {
+    if (typeof text === "string") {
+        return { head: text.slice(0, GUESS_HEAD_CHARS), whole: text.length <= GUESS_HEAD_CHARS };
+    }
+    // A UTF-8 character is at least a quarter of a UTF-16 unit, so more than 4 * chars
+    // bytes is more than chars units: the text is not whole. Otherwise decode it all.
+    if (text.length > 4 * GUESS_HEAD_CHARS) {
+        return { head: decodeHead(text, GUESS_HEAD_CHARS), whole: false };
+    }
+    const all = new TextDecoder("utf-8", { ignoreBOM: true }).decode(text);
+    return { head: all.slice(0, GUESS_HEAD_CHARS), whole: all.length <= GUESS_HEAD_CHARS };
 }
 // ---------------------------------------------------------------------------
 // Index handling
@@ -149,6 +188,7 @@ function parseIndex(index) {
 // ---------------------------------------------------------------------------
 // Reading
 // ---------------------------------------------------------------------------
+/** Read a JS string, or UTF-8 bytes (BOM already stripped) without decoding them. */
 function readText(text, filename, options) {
     const formatOptions = { ...options };
     delete formatOptions.format;
@@ -160,11 +200,14 @@ function readText(text, filename, options) {
     const frameIndex = parseIndex(options.index);
     const json = (extra) => JSON.stringify({ ...formatOptions, ...extra });
     if (frameIndex !== "slice") {
-        return new Atoms(native(() => mod.read(text, resolved, json({ index: frameIndex })), discardRaw));
+        const opts = json({ index: frameIndex });
+        const raw = native(() => (typeof text === "string" ? mod.read(text, resolved, opts) : mod.readBytes(text, resolved, opts)), discardRaw);
+        return new Atoms(raw);
     }
     // Validate the whole slice first, so a malformed one builds no frames.
     const { start, stop, step } = parseSlice(options.index);
-    const raws = native(() => mod.readAll(text, resolved, json({})));
+    const opts = json({});
+    const raws = native(() => typeof text === "string" ? mod.readAll(text, resolved, opts) : mod.readAllBytes(text, resolved, opts));
     const frames = raws.map((raw) => new Atoms(raw));
     const order = sliceIndices(frames.length, start, stop, step);
     const keep = new Set(order);
@@ -186,7 +229,7 @@ async function readBlob(blob, options) {
     if (isGzip(bytes)) {
         bytes = await gunzip(bytes);
     }
-    return readText(decodeUtf8(bytes), filename, options);
+    return readText(stripBomBytes(bytes), filename, options);
 }
 export function read(input, options = {}) {
     if (isBlob(input)) {
@@ -199,12 +242,12 @@ export function read(input, options = {}) {
     if (isGzip(bytes)) {
         throw new Error("gzip data needs the async path: pass a Blob or File to io.read");
     }
-    return readText(decodeUtf8(bytes), options.filename, options);
+    return readText(stripBomBytes(bytes), options.filename, options);
 }
 /**
  * Serialise one structure, or a list of them, and return the text. A list
- * needs a format that holds several frames (xyz, extxyz, cif). The format
- * comes from `format`, else from `filename`.
+ * needs a format that holds several frames (xyz, extxyz, cif, xdatcar). The
+ * format comes from `format`, else from `filename`.
  *
  * @throws if no format can be found, if a list is given for a single-frame
  *   format (as ASE does), or if the list is empty.
@@ -219,7 +262,7 @@ export function write(atoms, options = {}) {
         if (filename === undefined || filename === "") {
             throw new Error("write: { format } is required (or a { filename } with a known extension)");
         }
-        format = guessOrFail(filename, "", `"${filename}"`);
+        format = guessOrFail(filename, "", true, `"${filename}"`);
     }
     const mod = requireModule();
     const json = JSON.stringify(formatOptions);
@@ -228,7 +271,7 @@ export function write(atoms, options = {}) {
         return native(() => mod.write(handle, format, json));
     }
     if (!mod.canWriteFrames(format)) {
-        throw new Error(`write: format "${format}" holds one structure; pass a single Atoms (multi-frame formats: xyz, extxyz, cif)`);
+        throw new Error(`write: format "${format}" holds one structure; pass a single Atoms (multi-frame formats: xyz, extxyz, cif, xdatcar)`);
     }
     if (atoms.length === 0) {
         throw new Error("write: the list of structures is empty");

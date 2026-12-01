@@ -27,7 +27,7 @@ try {
     canvases: document.querySelectorAll("#stage canvas").length,
   }))()`);
   out.before = await evaluate("gemmy.state()");
-  await evaluate('(gemmy.set({ box: false, theme: "light", transparent: true }), gemmy.rendered())');
+  await evaluate('(gemmy.set({ unitCell: false, theme: "light", transparent: true }), gemmy.rendered())');
   out.after = await evaluate("gemmy.state()");
   out.png = await evaluate(`(async () => {
     const blob = await gemmy.export("png");
@@ -41,6 +41,17 @@ try {
     gemmy.set({ axes: false });
     const hidden = await gemmy.export("svg");
     return { shown: shown.includes('id="triad"'), hidden: hidden.includes('id="triad"'), state: gemmy.state().axes };
+  })()`);
+  // The Display box toggle reaches the SVG export: with the toggle on the document has one solid, lighter path
+  // (stroke-opacity 0.55, no dash) that it lacks with the toggle off. The page's window may equal its unit cell.
+  out.displaySvg = await evaluate(`(async () => {
+    gemmy.set({ unitCell: true, displayBox: false });
+    const off = await gemmy.export("svg");
+    gemmy.set({ displayBox: true });
+    const on = await gemmy.export("svg");
+    const lighter = (text) =>
+      (text.match(/<path[^>]*stroke-opacity="0.55"[^>]*>/g) ?? []).filter((tag) => !tag.includes("stroke-dasharray")).length;
+    return { off: lighter(off), on: lighter(on), state: gemmy.state().displayBox };
   })()`);
 } catch (error) {
   out.error = String(error);

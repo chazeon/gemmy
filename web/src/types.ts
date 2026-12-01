@@ -45,6 +45,9 @@ export interface BondPrimitive {
   b_point_id: string;
   radius: number;
   material_id: string;
+  // Bonds colored by their atoms are two halves meeting at the midpoint: `material_id` is the half at a, this the half at b.
+  // null: the whole bond is drawn in `material_id`.
+  b_material_id: string | null;
   a_element: string;
   b_element: string;
   a_label: string;
@@ -91,7 +94,8 @@ export interface Scene {
   points: Point[];
   topologies: Topology[];
   primitives: Primitives;
-  cell: Cell | null;
+  cell: Cell | null; // the unit cell, from the origin
+  display_box: Cell | null; // the window (cells.box), set even when it is the unit cell
   schema_version: number;
 }
 

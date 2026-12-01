@@ -1,6 +1,6 @@
 // Clusters: molecules (the hull of one bonded group of matching atoms) and rings (each smallest cycle as a fan from its
 // centroid), as in compile/clusters.py. Each cluster is found once as a periodic pattern and then placed in the display
-// box by its centroid. Every order here is Python's: lists keep their order, and the walks visit neighbours in graph
+// box by its centroid. Every order here is Python's: lists keep their order, and the walks visit neighbors in graph
 // order.
 import { shapeOf } from "../geom/flatness";
 import { meanOf, vadd, vcross, vdot, vsub } from "../geom/vector";
@@ -10,9 +10,19 @@ import { type NeighborGraph, siteAt } from "./bonds";
 import { convexHullFaces, isPlanar, MIN_POLYGON_CORNERS, type Triangle } from "./hull";
 import { type BoxRanges, boxShifts } from "./lattice";
 import { withBackFaces } from "./polyhedra";
-import { type Cell, type PointKey, type Shift, type Site, addShifts, image, pointKey, sameShift } from "./sites";
+import {
+  type Cell,
+  type PointKey,
+  type Shift,
+  type Site,
+  addShifts,
+  image,
+  pointKey,
+  ruleNameMatches,
+  sameShift,
+} from "./sites";
 
-// The most steps one rule's searches may take: each neighbour a search looks at, and each node it writes into a path.
+// The most steps one rule's searches may take: each neighbor a search looks at, and each node it writes into a path.
 // The same value as MAX_CLUSTER_SEARCH_STEPS in src/gemmy/compile/clusters.py (tests/test_ts_clusters.py checks it).
 export const MAX_CLUSTER_SEARCH_STEPS = 1_000_000;
 
@@ -36,8 +46,8 @@ interface Image {
   shift: Shift;
 }
 
-// The whole supercell: each atom unshifted and snapped by index, the neighbour graph and the cell.
-interface Neighbourhood {
+// The whole unit cell: each atom unshifted and snapped by index, the neighbor graph and the cell.
+interface Neighborhood {
   byIndex: Map<number, Site>;
   graph: NeighborGraph;
   cell: Cell;
@@ -51,7 +61,7 @@ interface DisplayBox {
 }
 
 type Finder = (
-  hood: Neighbourhood,
+  hood: Neighborhood,
   rule: ClusterRule,
   display: DisplayBox,
   budget: Budget,
@@ -71,8 +81,8 @@ class Budget {
 }
 
 // Clusters and rings for the visible rules, in rule order (compile/clusters.py find_clusters). `byIndex` holds the
-// unshifted, snapped sites of the whole supercell and `graph` must reach every rule's max_distance. `shown` is not
-// read: the clusters are found from the supercell and placed in the box (`_shown` is Python's `shown`, unused as well).
+// unshifted, snapped sites of the whole unit cell and `graph` must reach every rule's max_distance. `shown` is not
+// read: the clusters are found from the unit cell and placed in the box (`_shown` is Python's `shown`, unused as well).
 export function findClusters(
   _shown: Site[],
   byIndex: Map<number, Site>,
@@ -84,7 +94,7 @@ export function findClusters(
   eps: number,
   warnings?: string[],
 ): ClusterSpec[] {
-  const hood: Neighbourhood = { byIndex, graph, cell };
+  const hood: Neighborhood = { byIndex, graph, cell };
   const display: DisplayBox = { box, periodic, eps };
   const out: ClusterSpec[] = [];
   for (const rule of rules) {
@@ -134,7 +144,7 @@ const molecules: Finder = (hood, rule, display, budget, warnings) => {
 function walkGroup(
   start: Image,
   rule: ClusterRule,
-  hood: Neighbourhood,
+  hood: Neighborhood,
   budget: Budget,
 ): { group: Image[]; finite: boolean } {
   const shifts = new Map<number, Shift>([[start.index, start.shift]]);
@@ -202,16 +212,16 @@ function bondKey(a: Image, b: Image): string {
 }
 
 // The order a ring is drawn in, the order compile/clusters.py draws it in: from its origin (its lowest member, the first of the cycle),
-// and last the origin's other neighbour on the ring. That neighbour is the one whose bond no drawn ring has used yet,
+// and last the origin's other neighbor on the ring. That neighbor is the one whose bond no drawn ring has used yet,
 // else the first in graph order. The ring's bonds are then recorded in drawnBonds.
-function drawnOrder(cycle: Image[], rule: ClusterRule, hood: Neighbourhood, drawnBonds: Set<string>): Image[] {
+function drawnOrder(cycle: Image[], rule: ClusterRule, hood: Neighborhood, drawnBonds: Set<string>): Image[] {
   const origin = cycle[0];
   const first = cycle[1];
   const last = cycle[cycle.length - 1];
   const links = linkImages(origin, rule, hood).map(pointKey);
-  const preference = (neighbour: Image) => ({
-    drawn: drawnBonds.has(bondKey(origin, neighbour)),
-    position: links.indexOf(pointKey(neighbour)),
+  const preference = (neighbor: Image) => ({
+    drawn: drawnBonds.has(bondKey(origin, neighbor)),
+    position: links.indexOf(pointKey(neighbor)),
   });
   const lastRank = preference(last);
   const firstRank = preference(first);
@@ -236,7 +246,7 @@ function shortestCycles(
   origin: Image,
   target: Image,
   rule: ClusterRule,
-  hood: Neighbourhood,
+  hood: Neighborhood,
   budget: Budget,
 ): Image[][] {
   const depthLimit = maxMembers(rule) - 1;
@@ -290,19 +300,19 @@ function ringIdentity(members: Image[]): string {
   const least = moved.reduce((a, b) => (compareImages(b, a) < 0 ? b : a));
   const start = moved.findIndex((key) => pointKey(key) === pointKey(least));
   const ring = [...moved.slice(start), ...moved.slice(0, start)];
-  const firstNeighbour = ring[1];
-  const lastNeighbour = ring[ring.length - 1];
-  const oriented = compareImages(lastNeighbour, firstNeighbour) > 0 ? [ring[0], ...ring.slice(1).reverse()] : ring;
+  const firstNeighbor = ring[1];
+  const lastNeighbor = ring[ring.length - 1];
+  const oriented = compareImages(lastNeighbor, firstNeighbor) > 0 ? [ring[0], ...ring.slice(1).reverse()] : ring;
   return oriented.map(pointKey).join(";");
 }
 
-// A fan from the centroid (index fanCentre, after the members) in ring order, each triangle drawn from both sides. A
+// A fan from the centroid (index fanCenter, after the members) in ring order, each triangle drawn from both sides. A
 // triangle whose corners lie on one line has no area and is dropped. A ring with none left has no face.
 function ringFaces(members: Site[]): Triangle[] {
-  const fanCentre = members.length;
+  const fanCenter = members.length;
   const corners = [...members.map((m) => m.position), mean(members.map((m) => m.position))];
   const fan: Triangle[] = [];
-  for (let k = 0; k < fanCentre; k++) fan.push([k, (k + 1) % fanCentre, fanCentre]);
+  for (let k = 0; k < fanCenter; k++) fan.push([k, (k + 1) % fanCenter, fanCenter]);
   const drawable = fan.filter((triangle) => shapeOf(triangle.map((i) => corners[i])).kind !== "line");
   return withBackFaces(drawable);
 }
@@ -322,12 +332,12 @@ export function isFlatRing(corners: readonly Vec3[]): boolean {
   const length = Math.hypot(...area);
   if (length === 0) return false;
   const normal = area.map((x) => x / length);
-  const centre = meanOf(local);
-  return local.every((corner) => Math.abs(vdot(vsub(corner, centre), normal)) <= RING_FLAT_TOLERANCE);
+  const center = meanOf(local);
+  return local.every((corner) => Math.abs(vdot(vsub(corner, center), normal)) <= RING_FLAT_TOLERANCE);
 }
 
 function matchingAtoms(rule: ClusterRule, site: Site): boolean {
-  return rule.atoms.includes(site.label);
+  return rule.atoms.some((name) => ruleNameMatches(rule.match, name, site));
 }
 
 function inSizeWindow(rule: ClusterRule, members: number): boolean {
@@ -345,12 +355,12 @@ function maxMembers(rule: ClusterRule): number {
 }
 
 // The atom at this point: its unshifted site moved by the image's shift.
-function imageAt(hood: Neighbourhood, key: Image): Site {
+function imageAt(hood: Neighborhood, key: Image): Site {
   return image(siteAt(hood.byIndex, key.index), key.shift, hood.cell);
 }
 
-// The images of the matching neighbours of this one, inside the rule's distance window, in graph order.
-function linkImages(key: Image, rule: ClusterRule, hood: Neighbourhood): Image[] {
+// The images of the matching neighbors of this one, inside the rule's distance window, in graph order.
+function linkImages(key: Image, rule: ClusterRule, hood: Neighborhood): Image[] {
   const out: Image[] = [];
   for (const link of hood.graph.get(key.index) ?? []) {
     if (inDistanceWindow(rule, link.distance) && matchingAtoms(rule, siteAt(hood.byIndex, link.index))) {
@@ -386,7 +396,7 @@ function placed(
   rule: ClusterRule,
   name: string,
   facesOf: (members: Site[]) => Triangle[],
-  hood: Neighbourhood,
+  hood: Neighborhood,
   display: DisplayBox,
   warnings: string[] | undefined,
 ): ClusterSpec[] {
@@ -406,7 +416,7 @@ function copyOf(
   rule: ClusterRule,
   name: string,
   faces: Triangle[],
-  hood: Neighbourhood,
+  hood: Neighborhood,
 ): ClusterSpec {
   const members = pattern.map((m) => imageAt(hood, { index: m.index, shift: addShifts(m.shift, shift) }));
   return {
@@ -423,7 +433,7 @@ function mean(points: Vec3[]): Vec3 {
   return meanOf(points) as Vec3;
 }
 
-// Label counts in sorted label order, e.g. C60, or C_dna24 for labelled carbons.
+// Label counts in sorted label order, e.g. C60, or C_dna24 for labeled carbons.
 function formula(members: Site[]): string {
   const counts = new Map<string, number>();
   for (const m of members) counts.set(m.label, (counts.get(m.label) ?? 0) + 1);

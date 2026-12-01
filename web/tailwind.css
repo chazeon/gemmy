@@ -3,8 +3,9 @@
    layers as `theme, base, legacy, components, utilities`: the preflight is lowest, style.css is the `legacy` layer,
    which beats the preflight, and these utilities override both.
 
-   shadcn's colour names are the viewer's own tokens (style.css), so a shadcn component takes the page's light and dark
-   colours with no second palette. The accent is the viewer's blue, as primary. */
+   shadcn's color names are the viewer's own tokens (style.css), so a shadcn component takes the page's light and dark
+   colors with no second palette. Primary is shadcn's neutral; the viewer's blue (--accent) is only for focus and for the
+   picked object's cue. */
 @import "tailwindcss/preflight.css" layer(base);
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
@@ -17,7 +18,7 @@
 
 @source "./src";
 
-/* The buttons of the overlay take the viewer's font and colour (the preflight makes them inherit, which is not enough
+/* The buttons of the overlay take the viewer's font and color (the preflight makes them inherit, which is not enough
    here). Scoped to #overlay (page.html), where only React draws, and to the popovers, which Radix draws in a portal
    outside it (the menu's rows), so the page's own buttons (style.css) keep theirs; a utility still wins. */
 @layer base {
@@ -50,10 +51,10 @@
   }
 }
 
-/* shadcn's border colour (its `border` utilities take the theme's border token). The preflight resets every border to
-   `0 solid`, which takes currentColor, near-black in the light theme, so this still sets the colour. Only the colour:
+/* shadcn's border color (its `border` utilities take the theme's border token). The preflight resets every border to
+   `0 solid`, which takes currentColor, near-black in the light theme, so this still sets the color. Only the color:
    no border width or style, so an element with no border draws none. The page's own rules (the legacy layer) set
-   their colours above this one. */
+   their colors above this one. */
 @layer base {
   *, ::before, ::after {
     border-color: var(--rule);
@@ -73,8 +74,8 @@
   --color-card-foreground: var(--fg);
   --color-popover: var(--bar);
   --color-popover-foreground: var(--fg);
-  --color-primary: var(--accent);
-  --color-primary-foreground: var(--on-accent);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--on-primary);
   --color-secondary: var(--hover);
   --color-secondary-foreground: var(--fg);
   --color-muted: var(--hover);
@@ -83,7 +84,7 @@
   --color-accent-foreground: var(--fg);
   --color-destructive: var(--err);
 
-  /* shadcn's sidebar colours (components/ui/sidebar.tsx, the dock): the page's own tokens, as the rest above */
+  /* shadcn's sidebar colors (components/ui/sidebar.tsx, the dock): the page's own tokens, as the rest above */
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -93,7 +94,7 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-border: var(--rule);
-  --color-input: var(--rule);
+  --color-input: var(--input-edge);
   --color-ring: var(--accent);
 
   --radius-sm: 6px;

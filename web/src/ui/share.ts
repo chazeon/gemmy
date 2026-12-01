@@ -3,7 +3,7 @@
 import { setView, viewNow } from "../camera/view";
 import { VIEW_KEY, type ViewPose, decodeView, encodeView, poseOf, viewFromPose } from "../camera/viewhash";
 import { lens, loaded } from "../state";
-import { note } from "./message";
+import { type Message, note } from "./message";
 import { showRotated } from "./views";
 
 const SETTLE_MS = 200; // the address is written once the camera has been still for a read this long
@@ -73,15 +73,18 @@ export function setSceneLink(link: string | null): void {
 export function copyLink(): void {
   const url = new URL(sceneLink ?? location.href);
   url.hash = `${VIEW_KEY}=${encodeView(currentPose())}`;
-  const said =
+  const said: Message =
     sceneLink === null
-      ? "Copied the view only: an embedded or local scene cannot go in a link, " +
-        "so the link opens this page at this view."
-      : "Copied the link: this scene, at this view.";
+      ? {
+          title: "Copied the view only",
+          detail: "An embedded or local scene cannot go in a link, so the link opens this page at this view.",
+        }
+      : { title: "Copied the link", detail: "This scene, at this view." };
+  // A warning stays until the next note (docs/ui.md), so it takes no time of its own.
   const refused = () =>
-    note("Could not copy the link: the browser refused the clipboard.", { ms: NOTE_MS, kind: "warning" });
+    note({ title: "Could not copy the link", detail: "The browser refused the clipboard.", kind: "warning" });
   try {
-    navigator.clipboard.writeText(url.href).then(() => note(said, { ms: NOTE_MS }), refused);
+    navigator.clipboard.writeText(url.href).then(() => note({ ...said, ms: NOTE_MS }), refused);
   } catch {
     refused();
   }

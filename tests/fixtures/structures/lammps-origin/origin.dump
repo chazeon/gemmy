@@ -1,4 +1,3 @@
-# Synthetic: an orthogonal box with origin (1, -2, 0.5), unscaled x y z columns (positions are absolute).
 ITEM: TIMESTEP
 0
 ITEM: NUMBER OF ATOMS

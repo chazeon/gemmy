@@ -19,7 +19,7 @@ def _structure() -> Structure:
             n = [0.0, 0.0, 0.0]
             n[axis] = sign * 0.17
             atoms.append(AtomRecord("N", (n[0], n[1], n[2])))
-    return Structure("c", ((20.0, 0, 0), (0, 20.0, 0), (0, 0, 20.0)), atoms)
+    return Structure("c", ((20.0, 0, 0), (0, 20.0, 0), (0, 0, 20.0)), (False, False, False), atoms)
 
 
 def _config(complete: str, image_centers: bool = False) -> SceneConfig:
@@ -67,7 +67,7 @@ class TestBondCompletion(unittest.TestCase):
 
 
 def _c60_cell() -> Structure:
-    """One C60 at the origin of a 14.17 A cube, He marker at its centre (fractional 0). The box is the whole
+    """One C60 at the origin of a 14.17 A cube, He marker at its center (fractional 0). The box is the whole
     cell, so the He sits on 8 corners and each cage reaches outside the box."""
     from ase.build import molecule
 
@@ -75,7 +75,7 @@ def _c60_cell() -> Structure:
     c60.positions -= c60.get_center_of_mass()
     atoms = [AtomRecord("He", (0.0, 0.0, 0.0))]
     atoms += [AtomRecord("C", tuple(float(x) / 14.17 for x in p)) for p in c60.positions]
-    return Structure("c60", ((14.17, 0, 0), (0, 14.17, 0), (0, 0, 14.17)), atoms)
+    return Structure("c60", ((14.17, 0, 0), (0, 14.17, 0), (0, 0, 14.17)), (False, False, False), atoms)
 
 
 def _c60_config(
@@ -124,8 +124,8 @@ class TestClosingBonds(unittest.TestCase):
         self.assertEqual(points("none"), points("ends"))
         self.assertEqual(points("none"), points("polyhedra"))
 
-    def test_selected_centres_pull_in_ligands_whose_bonds_close(self) -> None:
-        # Only the He centres are selected. The C ligands come in through the polyhedra alone, and their bonds
+    def test_selected_centers_pull_in_ligands_whose_bonds_close(self) -> None:
+        # Only the He centers are selected. The C ligands come in through the polyhedra alone, and their bonds
         # must still be drawn because both ends are shown.
         scene = compile_scene(_c60_cell(), _c60_config("ends", select=SelectConfig(labels=["He"])))
         self.assertEqual(len(scene.primitives.polyhedra), 8)
@@ -147,7 +147,7 @@ class TestClosingBonds(unittest.TestCase):
         self.assertEqual(len(he_bonds), 8 * 60)
         self.assertTrue(all(b.b_element == "C" or b.a_element == "C" for b in he_bonds))
 
-    def test_hidden_centre_gets_no_bonds(self) -> None:
+    def test_hidden_center_gets_no_bonds(self) -> None:
         scene = compile_scene(_c60_cell(), _c60_config("polyhedra"))
         he_points = {p.id for p in scene.points if p.element == "He"}
         self.assertEqual(len(he_points), 8)

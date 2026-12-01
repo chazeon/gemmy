@@ -4,7 +4,6 @@ no area, a search cut short. tests/test_ts_clusters.py compares the TypeScript s
 
 from __future__ import annotations
 
-import math
 import time
 from pathlib import Path
 
@@ -37,10 +36,10 @@ from gemmy.config import MAX_RING_SIZE, ClusterRule
 QUICK_SECONDS = 10.0
 
 
-def clusters_of(tmp_path: Path, text: str, rules, supercell=(1, 1, 1), periodic=PERIODIC, box=None, eps=1e-4):
+def clusters_of(tmp_path: Path, text: str, rules, periodic=PERIODIC, box=None, eps=1e-4):
     """The clusters and the warnings find_clusters gives for `text`: (specs, warnings)."""
     cutoff = max(r.max_distance for r in rules)
-    shown, by_index, graph, cell = stages(tmp_path, text, supercell, periodic, box, eps, cutoff)
+    shown, by_index, graph, cell = stages(tmp_path, text, periodic, box, eps, cutoff)
     warnings: list[str] = []
     specs = find_clusters(shown, by_index, graph, rules, cell, box or {}, periodic, eps, warnings)
     return specs, warnings
@@ -92,21 +91,21 @@ def test_ring_split_by_the_cell_boundary_is_one_whole_ring(tmp_path):
     assert len(specs) == 1
     spec = specs[0]
     assert len(member_keys(spec)) == 6
-    # the members are whole: some sit at negative fractional x in the file, and the centroid is the ring's centre
+    # the members are whole: some sit at negative fractional x in the file, and the centroid is the ring's center
     assert spec.centroid_fractional == pytest.approx((0.02, 0.5, 0.5), abs=1e-9)
     assert spec.centroid == pytest.approx((0.2, 5.0, 5.0), abs=1e-9)
 
 
 def test_ring_centroid_on_a_box_face_keeps_both_translates(tmp_path):
-    """The centroid rule is inclusive, as base_box is: a ring centred on x = 0 has a copy on x = 1."""
-    specs, _ = clusters_of(tmp_path, split_ring(centre_x=0.0), [ring()])
+    """The centroid rule is inclusive, as base_box is: a ring centered on x = 0 has a copy on x = 1."""
+    specs, _ = clusters_of(tmp_path, split_ring(center_x=0.0), [ring()])
     assert sorted(round(s.centroid_fractional[0], 6) for s in specs) == [0.0, 1.0]
 
 
-def test_crop_slab_finds_a_ring_centred_on_the_slab_face(tmp_path):
-    """A display box that is a thin slab around x = 0 crops every atom of a ring centred on x = 0 except a few; the
+def test_crop_slab_finds_a_ring_centered_on_the_slab_face(tmp_path):
+    """A display box that is a thin slab around x = 0 crops every atom of a ring centered on x = 0 except a few; the
     ring is still found, because its centroid is in the box."""
-    specs, warnings = clusters_of(tmp_path, split_ring(centre_x=0.0), [ring()], box={"x": [-0.02, 0.02]}, eps=1e-4)
+    specs, warnings = clusters_of(tmp_path, split_ring(center_x=0.0), [ring()], box={"a": [-0.02, 0.02]}, eps=1e-4)
     assert warnings == []
     assert len(specs) == 1
     assert len(member_keys(specs[0])) == 6
@@ -267,25 +266,30 @@ def _rounded(position) -> tuple[float, float, float]:
     return tuple(round(v, 3) for v in position)
 
 
-@pytest.mark.parametrize(("supercell", "cages"), [((1, 1, 1), 14), ((2, 2, 2), 63)])
-def test_c60_gives_one_cage_per_molecule_copy(tmp_path, supercell, cages):
-    """One cage per molecule copy in the display box: a 1x1x1 cell has molecules across its faces (copies included), a
-    2x2x2 cell has them across the cell edges too. Folded into the supercell, the copies are the 4 molecules of each
-    conventional cell."""
-    specs, warnings = clusters_of(tmp_path, c60_poscar(), [molecule()], supercell=supercell)
+def _window(periods: int) -> dict[str, tuple[float, float]]:
+    """A window of `periods` cells along each axis."""
+    return {axis: (0.0, float(periods)) for axis in "abc"}
+
+
+@pytest.mark.parametrize(("periods", "cages"), [(1, 14), (2, 63)])
+def test_c60_gives_one_cage_per_molecule_copy(tmp_path, periods, cages):
+    """One cage per molecule copy in the display box: a window of one cell has molecules across its faces (copies
+    included), a window of two cells has them across the edges too. Folded into the cell, the copies are the 4 molecules
+    of each conventional cell."""
+    specs, warnings = clusters_of(tmp_path, c60_poscar(), [molecule()], box=_window(periods))
     assert warnings == []
     assert len(specs) == cages
     assert all(spec.name == "C60" for spec in specs)
     assert all(len(spec.members) == 60 for spec in specs)
     assert all(len(spec.faces) == 116 for spec in specs)  # 12 pentagons (3 each) and 20 hexagons (4 each)
     folded = {tuple(round(v, 6) % 1.0 for v in spec.centroid_fractional) for spec in specs}
-    assert len(folded) == 4 * math.prod(supercell)
+    assert len(folded) == 4
 
 
 def test_c60_cage_members_are_equidistant_from_its_centroid(tmp_path):
     """A C60 cage: all 60 carbons sit at one distance from the molecule's centroid (3.51 A), so the centroid is the
-    cage's centre."""
-    specs, _ = clusters_of(tmp_path, c60_poscar(), [molecule()], supercell=(2, 2, 2))
+    cage's center."""
+    specs, _ = clusters_of(tmp_path, c60_poscar(), [molecule()], box=_window(2))
     assert len(specs) == 63
     for spec in specs:
         radii = [np.linalg.norm(np.asarray(m.position) - np.asarray(spec.centroid)) for m in spec.members]
@@ -294,8 +298,8 @@ def test_c60_cage_members_are_equidistant_from_its_centroid(tmp_path):
 
 
 def test_c60_split_molecule_is_whole_across_the_edge(tmp_path):
-    """In a 1x1x1 cell some cages are split by the cell faces: their members sit outside [0, 1) in the cell."""
-    specs, _ = clusters_of(tmp_path, c60_poscar(), [molecule()], supercell=(1, 1, 1))
+    """In a window of one cell some cages are split by the cell faces: their members sit outside [0, 1) in the cell."""
+    specs, _ = clusters_of(tmp_path, c60_poscar(), [molecule()])
     split = [s for s in specs if any(not (0 <= m.fractional[k] < 1) for m in s.members for k in range(3))]
     assert split, "no molecule crosses a cell face in this cell"
     assert all(len(s.members) == 60 for s in split)
@@ -319,4 +323,4 @@ def test_cluster_atoms_are_a_sorted_set_and_the_window_has_aliases():
     )
     assert rule.atoms == ["C", "N"]
     assert (rule.min_distance, rule.max_distance) == (1.3, 1.5)
-    assert rule.color == (0.2, 0.6, 1.0, 1.0) and rule.material == "polyhedron" and rule.name is None
+    assert rule.color is None and rule.material == "polyhedron" and rule.name is None

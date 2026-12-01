@@ -6,11 +6,11 @@ import { GEMMY } from "../config";
 import type { Vec } from "../geom/vector";
 // One axis of the triad. `depth` is its camera-space z (larger is nearer the viewer); the arrow fields are absent when
 // the axis points (almost) straight at the viewer and shows only as a dot-and-label.
-export type TriadItem = TriadLabelled & (TriadArrowed | { shaftEnd?: undefined; head?: undefined });
-interface TriadLabelled {
+export type TriadItem = TriadLabeled & (TriadArrowed | { shaftEnd?: undefined; head?: undefined });
+interface TriadLabeled {
   index: number;
   depth: number;
-  fade: number; // how far the axis's colour is mixed toward the background (geom.triad_draw's fades)
+  fade: number; // how far the axis's color is mixed toward the background (geom.triad_draw's fades)
   label: { x: number; y: number };
 }
 interface TriadArrowed {

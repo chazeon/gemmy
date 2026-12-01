@@ -50,12 +50,12 @@ Three files, so the library can change in one place:
 
 The sections:
 
-- **Atoms**: a folder per name, with Show (checkbox), Colour (a colour picker, RGBA from 0 to 1, collapsed) and Radius.
+- **Atoms**: a folder per name, with Show (checkbox), Color (a color picker, RGBA from 0 to 1, collapsed) and Radius.
 - **Bonds**: a folder per rule, titled "O–Si": Show, Window (an interval from zero to past the pair's farthest distance,
-  step 0.01), Radius, Colour, Style (solid, dashed, dotted) and Remove. The header's + opens a "New bond" folder with two
+  step 0.01), Radius, Color, Style (solid, dashed, dotted) and Remove. The header's + opens a "New bond" folder with two
   atom lists and Add bond. The list picks are the section's state until Add bond commits the rule.
-- **Shapes**: a folder per polyhedron or cluster, titled "Fe (O, F) · polyhedron" or "C, H · molecule": Centre (a list)
-  and Ligands (a comma-separated text) or Kind and Atoms, then Show, Window, Colour and Remove. The + opens "New shape".
+- **Shapes**: a folder per polyhedron or cluster, titled "Fe (O, F) · polyhedron" or "C, H · molecule": Center (a list)
+  and Ligands (a comma-separated text) or Kind and Atoms, then Show, Window, Color and Remove. The + opens "New shape".
   Atoms are typed as text and checked against the structure's names, so a name it lacks is reported rather than kept.
 - **Cell**: a folder per lattice vector: Supercell (1 to 10), Periodic, Box from and Box to; and a Reset box button.
 

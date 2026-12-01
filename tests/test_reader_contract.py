@@ -23,10 +23,129 @@ from ts_bundle import run
 
 CASES_DIR = Path(__file__).resolve().parent / "fixtures" / "reader-contract"
 ROUND_DIGITS = 6
+NODE_CHEMFILES = (CASES_DIR.parents[2] / "web" / "vendor" / "chemfiles" / "node" / "chemfiles.node.mjs").as_uri()
 PYTHON_READERS = tuple(READERS)
 # (reader, case) -> the rule the reader does not meet yet, and why. A strict expected failure: when the reader starts to
 # meet it, the test reports XPASS and the entry is removed.
-EXPECTED_FAILURES: dict[tuple[str, str], str] = {}
+# A one-word VASP 4 title names no element (R21). The readers read an H atom (or refuse a zero-atom structure)
+# where the contract gives the title's error: a reader gap, reported rather than hidden.
+_TITLE_NO_ELEMENT = (
+    "a one-word VASP 4 title names no element (R21): the reader reads an H atom or refuses a zero-atom structure, "
+    "where the contract gives the title's error"
+)
+EXPECTED_FAILURES: dict[tuple[str, str], str] = {
+    ("ase", "R11-extxyz-id-order"): "the ASE reader keeps an extended XYZ's rows in file order, not in ascending id",
+    (
+        "fastatoms",
+        "R11-extxyz-id-order",
+    ): "the fastatoms binding keeps an extended XYZ's rows in file order, not in ascending id",
+    ("fastatoms-page", "R11-extxyz-id-order"): "the binding keeps the rows' order, and the page sorts by id",
+    (
+        "ase",
+        "F3-xdatcar-zero-atoms-single",
+    ): _TITLE_NO_ELEMENT,
+    (
+        "fastatoms",
+        "F3-xdatcar-zero-atoms-single",
+    ): _TITLE_NO_ELEMENT,
+    (
+        "ase",
+        "F3-xdatcar-config-equals-only",
+    ): _TITLE_NO_ELEMENT,
+    (
+        "fastatoms",
+        "F3-xdatcar-config-equals-only",
+    ): _TITLE_NO_ELEMENT,
+    (
+        "ase",
+        "F3-xdatcar-trailing-cut-E",
+    ): _TITLE_NO_ELEMENT,
+    (
+        "fastatoms",
+        "F3-xdatcar-trailing-cut-E",
+    ): _TITLE_NO_ELEMENT,
+    (
+        "ase",
+        "F3-xdatcar-trailing-cut-D",
+    ): _TITLE_NO_ELEMENT,
+    (
+        "fastatoms",
+        "F3-xdatcar-trailing-cut-D",
+    ): _TITLE_NO_ELEMENT,
+    (
+        "ase",
+        "F3-xdatcar-trailing-cut-1-1-dots",
+    ): _TITLE_NO_ELEMENT,
+    (
+        "fastatoms",
+        "F3-xdatcar-trailing-cut-1-1-dots",
+    ): _TITLE_NO_ELEMENT,
+    (
+        "ase",
+        "F3-xdatcar-trailing-cut-0-10-1",
+    ): _TITLE_NO_ELEMENT,
+    (
+        "fastatoms",
+        "F3-xdatcar-trailing-cut-0-10-1",
+    ): _TITLE_NO_ELEMENT,
+    (
+        "page",
+        "F3-xdatcar-zero-atoms-single",
+    ): _TITLE_NO_ELEMENT,
+    (
+        "page",
+        "F3-xdatcar-config-equals-only",
+    ): _TITLE_NO_ELEMENT,
+    (
+        "page",
+        "F3-xdatcar-trailing-cut-E",
+    ): _TITLE_NO_ELEMENT,
+    (
+        "page",
+        "F3-xdatcar-trailing-cut-D",
+    ): _TITLE_NO_ELEMENT,
+    (
+        "page",
+        "F3-xdatcar-trailing-cut-1-1-dots",
+    ): _TITLE_NO_ELEMENT,
+    (
+        "page",
+        "F3-xdatcar-trailing-cut-0-10-1",
+    ): _TITLE_NO_ELEMENT,
+    (
+        "ase",
+        "F3-xdatcar-config-c-after-complete-frame",
+    ): _TITLE_NO_ELEMENT,
+    (
+        "fastatoms",
+        "F3-xdatcar-config-c-after-complete-frame",
+    ): _TITLE_NO_ELEMENT,
+    (
+        "page",
+        "F3-xdatcar-config-c-after-complete-frame",
+    ): _TITLE_NO_ELEMENT,
+}
+
+
+# R26: PDB and GRO files are read by chemfiles in the page. The fastatoms binding reads neither, and ASE's guessed read
+# (the file object, not its name) fails on a PDB and gives every GRO atom the dummy element.
+_NO_FASTATOMS_PDB_GRO = "the fastatoms binding does not read PDB or GRO files (R26)"
+_ASE_PDB = "ASE's guessed read from the open file fails on a PDB (R26): it hands ASE a binary handle, not the name"
+_ASE_GRO = "ASE's guessed read from the open file gives every GRO atom the dummy element X (R26)"
+_ASE_D28 = (
+    "ASE reads a POSCAR head with no coordinates as a POSCAR and fails with a numpy broadcast error, which does not "
+    "name the missing coordinate lines"
+)
+EXPECTED_FAILURES |= {
+    ("ase", "D28-poscar-head-direct-terminated"): _ASE_D28,
+    ("ase", "D28-poscar-blank-title-head-direct-terminated"): _ASE_D28,
+    ("ase", "R26-pdb-cryst1"): _ASE_PDB,
+    ("ase", "R26-gro-box"): _ASE_GRO,
+    ("fastatoms", "R26-pdb-cryst1"): _NO_FASTATOMS_PDB_GRO,
+    ("fastatoms", "R26-gro-box"): _NO_FASTATOMS_PDB_GRO,
+    ("fastatoms-page", "R26-pdb-cryst1"): _NO_FASTATOMS_PDB_GRO,
+    ("fastatoms-page", "R26-gro-box"): _NO_FASTATOMS_PDB_GRO,
+}
 
 
 @dataclass(frozen=True)
@@ -45,7 +164,7 @@ def _cases() -> list[Case]:
     cases = []
     for folder in sorted(p for p in CASES_DIR.iterdir() if p.is_dir()):
         expected = json.loads((folder / "expected.json").read_text(encoding="utf-8"))
-        inputs = [p for p in folder.iterdir() if p.name not in ("expected.json", "README.md")]
+        inputs = [p for p in folder.iterdir() if p.name not in ("expected.json", "scan.expect.json", "README.md")]
         assert len(inputs) == 1, f"{folder.name}: one input file expected, found {[p.name for p in inputs]}"
         types = expected.get("types")
         cases.append(
@@ -60,6 +179,12 @@ def _cases() -> list[Case]:
 
 
 CASES = _cases()
+
+
+def test_every_fixture_folder_is_a_case() -> None:
+    """The parametrized lists are built from the folders: none empty, none dropped."""
+    folders = [p for p in CASES_DIR.iterdir() if p.is_dir()]
+    assert CASES and len(CASES) == len(folders)
 
 
 def _rounded(values) -> list:
@@ -104,11 +229,14 @@ def _outcome_from_python(case: Case, reader: str) -> dict[str, Any]:
 
 
 def _ts_job(case: Case) -> dict[str, Any]:
-    """The page's job: the file's raw bytes (base64), decoded by the page's own decoder in the bundle."""
+    """The page's job: the file's raw bytes (base64), decoded by the page's own decoder in the bundle. A PDB or GRO is
+    read by chemfiles (node build), which the job names by its file URL."""
     options: dict[str, Any] = {"fileName": case.path.name}
     if case.types:
         options["configTypes"] = {str(k): v for k, v in case.types.items()}
     raw = base64.b64encode(case.path.read_bytes()).decode("ascii")
+    if case.path.suffix in (".pdb", ".gro"):
+        return {"fn": "readChemFromBase64", "args": [NODE_CHEMFILES, raw, options]}
     return {"fn": "readStructureFromBase64", "args": [raw, options]}
 
 

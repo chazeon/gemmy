@@ -47,8 +47,8 @@ once drawn: `inspectorFocus` (`ui/panels.ts`, the focus after the dock opens or 
 - To add one, copy its source from the registry (`https://ui.shadcn.com/r/styles/new-york-v4/<name>.json`, the `content`
   of its `files`) into `src/components/ui/<name>.tsx`, keep the header, point its imports at `@/`, and run
   `npm --prefix web run check` and the build. A change to a copy is a change to this repo's copy, not to shadcn.
-- The colours are the viewer's own. `tailwind.css` maps shadcn's colour names (`--color-primary`, `--color-border`, ...)
-  onto the tokens in `style.css` (`--accent`, `--rule`, ...), so a component takes the light and dark colours with no second
+- The colors are the viewer's own. `tailwind.css` maps shadcn's color names (`--color-primary`, `--color-border`, ...)
+  onto the tokens in `style.css` (`--accent`, `--rule`, ...), so a component takes the light and dark colors with no second
   palette. The `dark` class on `<html>`, set by `ui/theme.ts`, selects shadcn's dark variant.
 
 ## Styles and the build
@@ -59,7 +59,8 @@ once drawn: `inspectorFocus` (`ui/panels.ts`, the focus after the dock opens or 
   screen's cards, the fade of a scrolling row and the phone rules. Its phone width must match `PHONE_MAX_WIDTH` in
   `ui/panels.ts`.
 - `build.mjs` bundles `src/main.ts` with React into `viewer.js` (minified, `process.env.NODE_ENV` set to production, three.js
-  external) and `src/compiler/entry.ts` into `compile.js` (the structure compiler, no externals, its own script). It compiles
+  external), `src/compiler/entry.ts` into `compile.js` (the structure compiler, no externals, its own script) and
+  `src/motion/entry.ts` into `motion.js` (the trajectory worker, a module worker of its own). It compiles
   `tailwind.css` with the Tailwind CLI, and writes the stylesheet as the Tailwind layers followed by `style.css` in
   `legacy`. It copies `page.html` with a generated-file comment.
 
@@ -69,9 +70,10 @@ once drawn: `inspectorFocus` (`ui/panels.ts`, the focus after the dock opens or 
 page.html's `/*__STYLE__*/` and `//__SCRIPT__` markers. So the bundle is one script and the stylesheet is one file: no code
 splitting, no imports that esbuild would write out beside it (stylesheets, images, fonts), and no dynamic `import()`. The page
 loads only two things from elsewhere: the Google Fonts stylesheet and three.js (an importmap to a pinned CDN build). The
-single file has no compiler: `compile.js` is loaded only by a page with a `gemmy-compiler` meta (the hosted site and
-`gemmy serve`). The hosted site (`gemmy view --hosted`) is the one place with separate files: the same viewer and
-stylesheet, and the compiler, named by their hash.
+single file has no compiler and no motion worker: `compile.js` is loaded only by a page with a `gemmy-compiler` meta, and
+`motion.js` only by a page with a `gemmy-motion` meta (the hosted site and `gemmy serve`). The hosted site
+(`gemmy view --hosted`) is the one place with separate files: the same viewer and stylesheet, the compiler and the motion
+worker, named by their hash.
 
 ## How a scene reaches the page
 
@@ -87,7 +89,7 @@ The sources:
   (`src/scene/source.ts`).
 - **Home** (no scene open, the file island's `+`, a loader page's start): the start screen. React draws it
   (`src/react/home.tsx`) from the state in `src/ui/home.ts`: the Open card (a file, or one address box for a scene URL or a
-  gist) centred on the first screen, and below it the examples of a hosted site (`examples.json` beside the page:
+  gist) centered on the first screen, and below it the examples of a hosted site (`examples.json` beside the page:
   `src/scene/examples.ts`), each with its thumbnail picture (pre-rendered by `scripts/render_thumbnails.sh`).
   Choosing one there opens it as a tab in place of the home tab.
 - **Gist** (`?gist=`): the gist's file, fetched from its raw address.
@@ -102,7 +104,7 @@ The sources:
   refused), resolves the LAMMPS types (the tab's map, else the one saved preset that matches, else the card's form), picks
   the config (`compile/files.ts`: a dropped config, else `configs/default.json` with the structure's element styles and
   bonds filled in, `compiler/entry.ts`), checks the
-  expanded atom count against `MAX_ATOMS_IN_PAGE` before the neighbour search, and compiles. The tab keeps its
+  expanded atom count against `MAX_ATOMS_IN_PAGE` before the neighbor search, and compiles. The tab keeps its
   `StructureModel` (`ui/structure-model.ts`), and `activeModel` is the model the stage shows. Its link is the view only.
   A page without a compiler (a single file, or a bad compiler meta) says so on the card.
 - **Attempts** (`ui/attempts.ts`): every load of a tab takes an attempt number. A load checks it after each await and
@@ -125,8 +127,9 @@ restores it once the first scene is shown; Copy link is there too. `src/ui/stage
 
 ## The hosted site
 
-`gemmy view --hosted` (scripts/build_site.sh) writes one viewer, one stylesheet and the compiler at the site root, named by
-the first 10 hex digits of their SHA-256 (`viewer.<hash>.js`, `style.<hash>.css`, `compile.<hash>.js`). Every page references those names, so a new
+`gemmy view --hosted` (scripts/build_site.sh) writes one viewer, one stylesheet, the compiler and the motion worker at the
+site root, named by the first 10 hex digits of their SHA-256 (`viewer.<hash>.js`, `style.<hash>.css`, `compile.<hash>.js`,
+`motion.<hash>.js`). Every page references those names, so a new
 build never gets an old, cached file under the same name. The names are computed in one place
 (`gemmy.site`), and the page writers take them as hrefs. The scene files (`scene.json.gz`) are not hashed.
 The one page (`index.html`) is the viewer: a page with `examples.json` beside it opens the start screen (home), and
@@ -148,7 +151,7 @@ no scene is open by default. A gallery card opens an example's structure, compil
 - `react/type-map-form.tsx`: the LAMMPS type form on the card and the saved presets under it. `react/message-line.tsx`: the
   message line under the toolbar, with a sign for its kind (info, warning, error) and the note's action button (Undo).
 - `ui/`: the state and the page's own DOM. `panels.ts` (the dock's open state and focus, the sections' folds, and the phone rule), `readout.ts` (the
-  selection's text, as data), `readout-centre.ts` (the card's Center buttons, split out so
+  selection's text, as data), `readout-center.ts` (the card's Center buttons, split out so
   `readout.ts` runs in node), `picking.ts` (clicks and the selection highlight), `pivot.ts` (what a turn turns about),
   `press.ts` (the hold-to-repeat controller), `keyboard.ts` (the keys), `stage.ts` (a scene on the stage, the show flags),
   `views.ts` (the look-along views), `share.ts` (the view in the address, Copy link), `loader.ts` (the tabs and how each

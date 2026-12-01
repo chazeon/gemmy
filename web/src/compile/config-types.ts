@@ -2,7 +2,7 @@
 // MAX_TYPE, and its label names the element of that type (elementOfLabel is the rule). config.ts takes lammpsTypes for
 // the `types` key.
 import * as z from "zod/mini";
-import { elementOfLabel } from "../structure/elements";
+import { elementOfLabel, elementSymbol } from "../structure/elements";
 
 // The largest type number: fastatoms keys its types as int32, so a larger one cannot be read.
 export const MAX_TYPE = 2147483647;
@@ -43,4 +43,14 @@ export const lammpsTypes = z.pipe(
     }
   }),
   z.record(z.string(), speciesLabel),
+);
+
+// An element symbol as the config writes it, in any case ("ca" is read as Ca), for `labels.elements`.
+export const elementSymbolText = z.pipe(
+  z.string().check((ctx) => {
+    if (elementSymbol(ctx.value) === undefined) {
+      ctx.issues.push(customIssue(`${JSON.stringify(ctx.value)} is not an element symbol`, ctx.value));
+    }
+  }),
+  z.transform((text: string) => elementSymbol(text) as string),
 );

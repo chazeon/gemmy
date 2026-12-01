@@ -48,21 +48,18 @@ def load_displacement_file(path: str | Path) -> dict[int, Vec3]:
 def make_displacements(
     shown: list[Site],
     vectors: dict[int, Vec3],
-    base_count: int,
     scale: float,
     style: str,
     inward_from: Vec3 | None = None,
 ) -> list[ArrowSpec]:
     """One arrow per site in `shown` that has a non-zero vector. The caller decides whether hidden atoms count.
-    With `inward_from` (a polyhedron centre), arrows pointing towards it get anchor "tip"."""
+    With `inward_from` (a polyhedron center), arrows pointing towards it get anchor "tip"."""
     mode = str(style).lower()
     if mode not in {"arrow", "line"}:
         mode = "arrow"
     out: list[ArrowSpec] = []
     for site in shown:
         vec = vectors.get(site.index)
-        if vec is None and base_count > 0:
-            vec = vectors.get(site.index % base_count)
         if vec is None:
             continue
         arr = np.asarray(vec, dtype=float)

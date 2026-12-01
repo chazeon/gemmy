@@ -18,7 +18,7 @@ from typing import Any, Literal
 
 Vec3 = tuple[float, float, float]
 Color = tuple[float, float, float, float]
-SCENE_SCHEMA_VERSION = 3
+SCENE_SCHEMA_VERSION = 5
 TopologyMode = Literal["topology_locked", "topology_adaptive"]
 DisplacementMode = Literal["arrow", "line"]
 ArrowAnchor = Literal["tail", "tip"]
@@ -80,6 +80,9 @@ class BondPrimitive(Strict):
     a_label: str
     b_label: str
     style: BondStyle = "solid"  # dashed / dotted: e.g. hydrogen bonds
+    # Bonds colored by their atoms are two halves meeting at the midpoint: `material_id` is the half at a, this the
+    # half at b. None: the whole bond is drawn in `material_id`.
+    b_material_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,9 +92,9 @@ class PolyhedronPrimitive(Strict):
     center_point_id: str
     ligand_point_ids: list[str]
     topology_id: str
-    topology_mode: TopologyMode  # reserved for animation; see PolyhedronRule.topology_mode
+    topology_mode: TopologyMode  # both modes behave the same; see PolyhedronRule.topology_mode
     material_id: str
-    per_frame_topology: dict[str, str] | None = None  # frame -> topology id; reserved for animation (only "0" today)
+    per_frame_topology: dict[str, str] | None = None  # frame -> topology id: {"0": id} for locked, None for adaptive
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,7 +118,7 @@ class ScenePrimitives(Strict):
 
 @dataclass(frozen=True, slots=True)
 class CellBox(Strict):
-    """Display box as a parallelepiped: Cartesian origin plus the three edge vectors."""
+    """A parallelepiped: Cartesian origin plus the three edge vectors. The scene's unit cell, or its display box."""
 
     origin: Vec3
     vectors: tuple[Vec3, Vec3, Vec3]
@@ -128,7 +131,8 @@ class SceneDocument(Strict):
     points: list[PointRecord] = field(default_factory=list)
     topologies: list[TopologyRecord] = field(default_factory=list)
     primitives: ScenePrimitives = field(default_factory=ScenePrimitives)
-    cell: CellBox | None = None
+    cell: CellBox | None = None  # the unit cell, from the origin
+    display_box: CellBox | None = None  # the window (cells.box), set even when it is the unit cell
     schema_version: int = SCENE_SCHEMA_VERSION
 
 
@@ -168,6 +172,8 @@ def check_references(scene: SceneDocument) -> None:
         need(points, bond.a_point_id, where, "point_id")
         need(points, bond.b_point_id, where, "point_id")
         need(scene.materials, bond.material_id, where, "material_id")
+        if bond.b_material_id is not None:
+            need(scene.materials, bond.b_material_id, where, "b_material_id")
     for i, poly in enumerate(prim.polyhedra):
         where = f"primitives.polyhedra[{i}]"
         need(points, poly.center_point_id, where, "center point")
@@ -223,4 +229,6 @@ def from_dict(tp: Any, data: Any) -> Any:
 
 
 def load_scene(path: str | Path) -> SceneDocument:
-    return from_dict(SceneDocument, json.loads(Path(path).read_text(encoding="utf-8")))
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    check_version(data.get("schema_version", SCENE_SCHEMA_VERSION))
+    return from_dict(SceneDocument, data)

@@ -1,5 +1,12 @@
-// The Bonds section: the Detect group, the Add row, and one folder per bond rule.
-import type { BondRule, BondStyle, SceneConfig } from "../../compile/config";
+// The Bonds section: the color scheme row, the Detect group, the Add row, and one folder per bond rule.
+import {
+  BOND_WHITE,
+  type BondRule,
+  type BondStyle,
+  type Color,
+  type RuleMatch,
+  type SceneConfig,
+} from "../../compile/config";
 import {
   addBondRule,
   clearAutomaticBonds,
@@ -13,7 +20,10 @@ import {
   setBondVisible,
   setBondWindow,
 } from "../../compile/config-edit-bonds";
+import { setSchemeBonds } from "../../compile/config-edit-scheme";
 import type { DetectionOptions } from "../../compile/default-rules";
+import { materialColor } from "../../compile/material-table";
+import { type Coloring, shapeColorOf } from "../../compile/style-resolve";
 import { type DetectedValues, bondDefaultKey } from "../../ui/structure-model";
 import {
   BOND_RADIUS_RANGE,
@@ -22,15 +32,15 @@ import {
   RADIUS_STEP,
   type Span,
   chosenName,
-  defaultBondNames,
   firstShellWindow,
   pairDistances,
+  LABEL_ORDER,
   pairName,
 } from "../../ui/style-panel-model";
-import type { Choice, PaneNode } from "./pane-model";
+import type { Choice, PaneNode, Swatch } from "./pane-model";
 import {
   choiceValue,
-  colorOf,
+  colorRow,
   distanceRange,
   endingAutomatic,
   forgetDefaults,
@@ -38,12 +48,17 @@ import {
   numberRange,
   replaceOwnership,
   rgbaOf,
+  sameOwnColor,
+  schemeRow,
   windowSummary,
 } from "./node-helpers";
 import { revealStyle } from "./style-reveal";
+import { type RuleTabs, matchOfTab, scopeFor, scopeOf, tabsNode } from "./rule-tabs";
 
 export interface BondsInput {
   config: SceneConfig;
+  // The colors the rules follow (the scheme table and each label's element): the rule dot shows them.
+  coloring: Coloring;
   names: readonly string[];
   distances: PairDistances;
   apply: Apply;
@@ -59,10 +74,11 @@ export interface BondsInput {
   onDetection(next: DetectionOptions): void;
   // Runs the detection with these settings on the structure (the page supplies the structure).
   detect(options: DetectionOptions): BondRule[];
+  // The Elements and Labels tabs, or null when every label is its own element (the list is then flat).
+  tabs: RuleTabs | null;
 }
 
-// The Add row's picks. A bond draft is its two names; a shape draft holds the text the user typed for the names, which
-// namesFromText reads when the row adds the shape.
+// The Add row's picks for a new bond: its two names.
 export type BondDraft = [string, string];
 
 // The detection's tolerance: a fraction of the covalent-radius sum (BOND_TOLERANCE is the default).
@@ -75,19 +91,50 @@ const BOND_STYLES: Choice<BondStyle>[] = [
   { text: "Dotted", value: "dotted" },
 ];
 
-export function newBondDraft(distances: PairDistances, names: readonly string[]): BondDraft {
-  return defaultBondNames(distances, names);
+// How bonds are colored: each in its atoms' colors, two halves meeting at the midpoint, in the bond material's gray, or white.
+const BOND_SCHEMES: Choice<SceneConfig["scheme"]["bonds"]>[] = [
+  { text: "By atoms", value: "atoms" },
+  { text: "Gray", value: "gray" },
+  { text: "White", value: "white" },
+];
+
+// The Bonds section's color scheme row; the scheme table is per tab, as the Atoms section's.
+function schemeNode(config: SceneConfig, apply: Apply): PaneNode {
+  return schemeRow(config.scheme.bonds, BOND_SCHEMES, apply, (choice) => setSchemeBonds(config, choice));
 }
 
-function bondSummary(rule: { min_distance: number; max_distance: number }): string {
-  return windowSummary(rule.min_distance, rule.max_distance);
-}
-
-// The Detect group above the rules, then the Add row while it is open, then the rules.
+// With tabs, the Elements page holds the rules that match elements and the Labels page those that match labels; without, one
+// list of every rule. A page is the Detect group, then the rules, then the Add row while it is open (on the tab on show).
 export function bondsNodes(input: BondsInput): PaneNode[] {
-  const rules = input.config.bonds.map((_rule, index) => bondNode(input, index));
-  const add = input.draft === null ? [] : [addBondNode(input, input.draft)];
-  return [detectNode(input), ...rules, ...add];
+  const { tabs } = input;
+  if (tabs === null) return page(input, null);
+  return [tabsNode(tabs.tab, tabs.onTab, { elements: page(input, "elements"), labels: page(input, "labels") })];
+}
+
+function page(input: BondsInput, match: RuleMatch | null): PaneNode[] {
+  // The rules in natural order of their pair names (C1–C2 … C9–C10); each keeps its index in the config.
+  const order = input.config.bonds.flatMap((rule, index) => (match === null || rule.match === match ? [index] : []));
+  const named = (index: number) => pairName(input.config.bonds[index].a, input.config.bonds[index].b);
+  // Rules of one pair keep their config order: the newest is the last of its pair.
+  order.sort((x, y) => LABEL_ORDER.compare(named(x), named(y)) || x - y);
+  // A pair with several rules on this page is told apart by its windows; a single rule keeps the bare pair name.
+  const several = (index: number) => order.filter((other) => named(other) === named(index)).length > 1;
+  const rules = order.map((index) => bondNode(input, index, several(index)));
+  const shown = input.tabs === null || match === matchOfTab(input.tabs.tab);
+  const add = input.draft === null || !shown ? [] : [addBondNode(input, input.draft)];
+  return [schemeNode(input.config, input.apply), detectNode(input), ...rules, ...add];
+}
+
+// The label rules that draw a pair the element rule names: its exceptions. A field they set differently from the rule reads
+// "mixed" on the rule's folder.
+function exceptionsOf(rule: BondRule, input: BondsInput): BondRule[] {
+  const { tabs, config } = input;
+  if (tabs === null || rule.match !== "elements") return [];
+  const key = JSON.stringify([rule.a, rule.b].sort());
+  return config.bonds.filter(
+    (other) =>
+      other.match === "labels" && JSON.stringify([tabs.elements.of(other.a), tabs.elements.of(other.b)].sort()) === key,
+  );
 }
 
 // Detect from radii: the settings, then the two actions. Re-detect replaces only the automatic rules; Clear removes them.
@@ -143,27 +190,53 @@ function redetect(
   const kept = detectedOwnership(config, owned, detected);
   forgetDefaults(defaults, owned.map(bondDefaultKey));
   for (const rule of detected) {
-    if (kept.includes(pairOf(rule)))
-      defaults.set(bondDefaultKey(pairOf(rule)), { radius: rule.radius, color: rule.color });
+    if (kept.includes(pairOf(rule))) defaults.set(bondDefaultKey(pairOf(rule)), { radius: rule.radius });
   }
   replaceOwnership(automatic, kept);
   return next;
 }
 
-function bondNode(input: BondsInput, index: number): PaneNode {
-  const { config, distances, apply, automatic, detected } = input;
+// The dot of a bond rule shows what is drawn: its own color; else, by atoms, the colors of its two ends (the dot split down
+// the middle); else the material's gray, or white.
+function bondSwatch(coloring: Coloring, rule: BondRule, followed: Color): Swatch {
+  const dim = !rule.visible;
+  if (rule.color !== null) return { rgba: rgbaOf(rule.color), dim };
+  if (coloring.config.scheme.bonds === "gray") return { rgba: rgbaOf(followed), dim };
+  if (coloring.config.scheme.bonds === "white") return { rgba: rgbaOf(BOND_WHITE), dim };
+  const end = (name: string) => shapeColorOf(coloring.config, coloring.table, name, rule.match, coloring.elementOf);
+  return { rgba: rgbaOf(end(rule.a)), dim, second: rgbaOf(end(rule.b)) };
+}
+
+// The key of a bond rule's folder: its index in the config, so rules of one pair never share a fold or a reveal.
+export function bondFoldKey(index: number): string {
+  return `bond:${index}`;
+}
+
+function bondNode(input: BondsInput, index: number, titledByWindow: boolean): PaneNode {
+  const { config, apply, automatic, detected } = input;
   const rule = config.bonds[index];
-  // Any edit of the rule ends its automatic status: the rule is the user's from then on. Its default stays (detected).
+  const { distances } = scopeFor(rule.match, input.tabs, input);
+  const exceptions = exceptionsOf(rule, input);
+  const differs = (same: (other: BondRule) => boolean) => exceptions.some((other) => !same(other));
+  // Any edit of the automatic rule ends its automatic status: the rule is the user's from then on. Its default stays
+  // (detected). The automatic rule of a pair is the first rule of it; a later rule of the pair is the user's, and an edit of
+  // it leaves the pair owned.
   const key = pairOf(rule);
-  const change = endingAutomatic(apply, automatic, key);
-  const isAutomatic = automatic.has(key);
+  const isFirstOfPair = config.bonds.findIndex((other) => pairOf(other) === key) === index;
+  const change = isFirstOfPair ? endingAutomatic(apply, automatic, key) : apply;
+  const isAutomatic = isFirstOfPair && automatic.has(key);
   const fallback = detected.get(bondDefaultKey(key));
+  // What the rule shows while it follows the scheme: its material's gray (by atoms, the color is two, one per half).
+  const followed = materialColor(config, rule.material);
   return {
     kind: "folder",
-    title: pairName(rule.a, rule.b),
-    summary: bondSummary(rule),
+    title: titledByWindow
+      ? `${pairName(rule.a, rule.b)} ${windowSummary(rule.min_distance, rule.max_distance)}`
+      : pairName(rule.a, rule.b),
+    foldKey: bondFoldKey(index),
+    summary: windowSummary(rule.min_distance, rule.max_distance),
     origin: isAutomatic ? "automatic" : "manual",
-    swatch: { rgba: rgbaOf(rule.color), dim: !rule.visible },
+    swatch: bondSwatch(input.coloring, rule, followed),
     visible: { value: rule.visible, commit: (visible) => change(() => setBondVisible(config, index, visible)) },
     expanded: false,
     children: [
@@ -172,6 +245,7 @@ function bondNode(input: BondsInput, index: number): PaneNode {
         label: "Window",
         value: [rule.min_distance, rule.max_distance],
         ...distanceRange(pairDistances(distances, rule.a, rule.b)),
+        mixed: differs((o) => o.min_distance === rule.min_distance && o.max_distance === rule.max_distance),
         commit: ([min, max]) => change(() => setBondWindow(config, index, min, max)),
       },
       {
@@ -180,16 +254,15 @@ function bondNode(input: BondsInput, index: number): PaneNode {
         value: rule.radius,
         ...numberRange(BOND_RADIUS_RANGE, RADIUS_STEP),
         default: fallback?.radius,
+        mixed: differs((o) => o.radius === rule.radius),
         commit: (radius) => change(() => setBondRadius(config, index, radius)),
       },
-      {
-        kind: "color",
-        label: "Colour",
-        alpha: true,
-        value: rgbaOf(rule.color),
-        default: fallback ? rgbaOf(fallback.color) : undefined,
-        commit: (rgba) => change(() => setBondColor(config, index, colorOf(rgba))),
-      },
+      colorRow(
+        rule.color,
+        followed,
+        (next) => change(() => setBondColor(config, index, next)),
+        differs((o) => sameOwnColor(o.color, rule.color)),
+      ),
       {
         kind: "list",
         label: "Style",
@@ -202,7 +275,7 @@ function bondNode(input: BondsInput, index: number): PaneNode {
         title: "Remove",
         commit: () =>
           change(() => {
-            detected.delete(bondDefaultKey(key));
+            if (isFirstOfPair) detected.delete(bondDefaultKey(key));
             return removeBondRule(config, index);
           }),
       },
@@ -210,7 +283,12 @@ function bondNode(input: BondsInput, index: number): PaneNode {
   };
 }
 
-function addBondNode({ config, names, distances, apply, onDraft }: BondsInput, picks: BondDraft): PaneNode {
+function addBondNode(
+  { config, apply, onDraft, tabs, names: labelNames, distances: labelDistances }: BondsInput,
+  picks: BondDraft,
+): PaneNode {
+  // A new rule takes the tab's kind: element symbols on the Elements tab, labels otherwise.
+  const { names, distances, match } = scopeOf(tabs, { names: labelNames, distances: labelDistances });
   const first = chosenName(picks[0], names);
   const second = chosenName(picks[1], names);
   return {
@@ -239,9 +317,10 @@ function addBondNode({ config, names, distances, apply, onDraft }: BondsInput, p
         commit: () => {
           const [min, max] = firstShellWindow(pairDistances(distances, first, second));
           // A saved draft closes, and its rule's folder is shown where the draft was (style-reveal.ts).
-          if (apply(() => addBondRule(config, first, second, min, max))) {
+          if (apply(() => addBondRule(config, first, second, min, max, match))) {
             onDraft(null);
-            revealStyle({ section: "bonds", key: pairName(first, second) }, true);
+            // The new rule is the last in the config.
+            revealStyle({ section: "bonds", key: bondFoldKey(config.bonds.length) }, true);
           }
         },
       },

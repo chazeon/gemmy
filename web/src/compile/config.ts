@@ -5,22 +5,30 @@
 import * as z from "zod/mini";
 import { readData } from "./datafile";
 import { ALIASES, ConfigError, configError, isObject } from "./config-errors";
-import { lammpsTypes } from "./config-types";
+import { elementSymbol } from "../structure/elements";
+import { elementSymbolText, lammpsTypes } from "./config-types";
+import { SCHEMES } from "./schemes/registry";
+import { schemeOfPbc } from "./structure-kind";
 
 export type Color = [number, number, number, number];
 export type BondStyle = "solid" | "dashed" | "dotted";
-export type Axis = "x" | "y" | "z";
+export type Axis = "a" | "b" | "c"; // a cell vector (the box)
+export type CartesianAxis = "x" | "y" | "z"; // the limits
 export type Range = [number, number];
 export type AxisRanges = Partial<Record<Axis, Range>>;
-// An atom reference: a supercell index, or "5+1_0_0" for an image (selection.parse_site_ref).
+export type CartesianLimits = Partial<Record<CartesianAxis, Range>>;
+// An atom reference: a unit-cell atom index, or "5+1_0_0" for an image (selection.parse_site_ref).
 export type AtomRef = number | string;
 
-const AXES: readonly string[] = ["x", "y", "z"];
+const BOX_AXES: readonly string[] = ["a", "b", "c"];
+const LIMIT_AXES: readonly string[] = ["x", "y", "z"];
 
 // Defaults that more than one schema uses.
-const DEFAULT_GREY: Color = [0.8, 0.8, 0.8, 1];
-const DEFAULT_BOND_COLOUR: Color = [0.7, 0.7, 0.7, 1];
-const DEFAULT_POLYHEDRON_COLOUR: Color = [0.2, 0.6, 1.0, 1];
+const DEFAULT_GRAY: Color = [0.8, 0.8, 0.8, 1];
+const DEFAULT_BOND_COLOR: Color = [0.85, 0.85, 0.85, 1]; // config.py writes the same value (BOND_COLOR)
+// The color of a bond in the "white" scheme (a rule with its own color keeps it). config.py writes the same values.
+export const BOND_WHITE: Color = [1, 1, 1, 1];
+const DEFAULT_POLYHEDRON_COLOR: Color = [0.2, 0.6, 1.0, 1];
 const POLYHEDRON_MATERIAL = "polyhedron";
 // Tolerance, in fractional units, for wrapping and for the inclusive display box.
 const DEFAULT_EPS = 1e-4;
@@ -52,15 +60,16 @@ const refOrList = z.union([ref, z.array(ref)]);
 
 // Axis ranges (cell.box, cell.cartesian_limits). The box also needs low <= high; the limits do not.
 function axisRanges(field: "box" | "limits", checkOrder: boolean) {
+  const axes = field === "box" ? BOX_AXES : LIMIT_AXES;
   return z.record(z.string(), range).check((ctx) => {
     const value = ctx.value;
     const bad = Object.keys(value)
-      .filter((axis) => !AXES.includes(axis))
+      .filter((axis) => !axes.includes(axis))
       .sort();
     if (bad.length > 0) {
       ctx.issues.push({
         code: "custom",
-        message: `${field} axes must be x, y or z; got ${JSON.stringify(bad)}.`,
+        message: `${field} axes must be ${axes.slice(0, 2).join(", ")} or ${axes[2]}; got ${JSON.stringify(bad)}.`,
         input: value,
       });
     }
@@ -125,29 +134,55 @@ function acceptAliases<T extends z.ZodMiniType>(schema: T, fields: readonly stri
 
 const materialStyle = z.strictObject({
   type: z._default(z.string(), "principled"),
-  base_color: z._default(rgb, DEFAULT_GREY),
+  base_color: z._default(rgb, DEFAULT_GRAY),
   roughness: z._default(float, 0.4),
   metallic: z._default(float, 0),
   alpha: z._default(float, 1),
 });
 
+// The fields a style entry sets: a label's own entry (`elements`) or an element's (`element_styles`). A field it leaves out is
+// null: the next layer gives it (style-resolve.ts styleFor).
 const elementStyle = z.strictObject({
-  visible: z._default(z.boolean(), true),
-  representation: z._default(z.string(), "sphere"),
-  radius: z._default(radius, 0.35),
-  color: z._default(rgb, DEFAULT_GREY),
-  material: z._default(z.string(), "matte"),
+  visible: z._default(z.nullable(z.boolean()), null),
+  representation: z._default(z.nullable(z.string()), null),
+  radius: z._default(z.nullable(radius), null),
+  color: z._default(z.nullable(rgb), null),
+  material: z._default(z.nullable(z.string()), null),
 });
+
+// The `element_styles` table: each key an element symbol as written, checked before the record is built (as the `types` keys are).
+const elementStyles = z.pipe(
+  z.unknown().check((ctx) => {
+    if (typeof ctx.value !== "object" || ctx.value === null) return;
+    for (const key of Object.keys(ctx.value)) {
+      if (elementSymbol(key) !== key) {
+        ctx.issues.push({
+          code: "custom" as const,
+          message: "the key is an element symbol as written, such as `H` or `Ca`",
+          input: key,
+          path: [key],
+        });
+      }
+    }
+  }),
+  z.record(z.string(), elementStyle),
+);
+
+// What a rule's names are: species labels (exact), or element symbols (every label of the element). For one pair a
+// matching label rule wins over a matching element rule; within a kind the first rule wins. Python: RuleMatch.
+const ruleMatch = z._default(z.enum(["labels", "elements"]), "labels");
 
 const bondRule = acceptAliases(
   z
     .strictObject({
       a: z.string(),
       b: z.string(),
+      match: ruleMatch,
       min_distance: distance,
       max_distance: distance,
       radius: z._default(radius, 0.08),
-      color: z._default(rgb, DEFAULT_BOND_COLOUR),
+      // Left out (null), the bond follows the scheme: two halves in its atoms' colors, or the material's gray.
+      color: z._default(z.nullable(rgb), null),
       material: z._default(z.string(), "bond"),
       visible: z._default(z.boolean(), true),
       // dashed or dotted, e.g. for hydrogen bonds
@@ -166,15 +201,19 @@ const polyhedronRule = acceptAliases(
       center: z.string(),
       // A set of names, stored sorted and unique.
       ligands: nameSet,
+      match: ruleMatch,
       min_distance: distance,
       max_distance: distance,
       min_coordination: z._default(z.int(), 4),
       max_coordination: z._default(z.nullable(z.int()), null),
       visible: z._default(z.boolean(), true),
-      color: z._default(rgb, DEFAULT_POLYHEDRON_COLOUR),
+      // Left out (null), the polyhedron takes the resolved color of its center label.
+      color: z._default(z.nullable(rgb), null),
       material: z._default(z.string(), POLYHEDRON_MATERIAL),
       name: z._default(z.nullable(z.string()), null),
-      // Reserved for animation; both modes give the same scene today.
+      // In a trajectory a polyhedron keeps its faces while its ligand set holds; a changed set gives a new polyhedron, with
+      // faces from the hull at that run's start (motion-polyhedra.ts). Both modes behave the same: only per_frame_topology
+      // differs ({"0": id} for locked, null for adaptive).
       topology_mode: z._default(
         z.pipe(
           z.transform((value: unknown) => String(value).toLowerCase()),
@@ -184,7 +223,7 @@ const polyhedronRule = acceptAliases(
         ),
         "topology_locked",
       ),
-      // Also build this polyhedron for centres that are boundary images (e.g. the 8 corner copies).
+      // Also build this polyhedron for centers that are boundary images (e.g. the 8 corner copies).
       image_centers: z._default(z.boolean(), false),
     })
     .check(checkWindow),
@@ -248,13 +287,15 @@ const clusterRule = acceptAliases(
         kind: z.enum(["molecule", "ring"]),
         // A set: sorted, duplicates dropped, and at least one left.
         atoms: nameSet,
+        match: ruleMatch,
         min_distance: distance,
         max_distance: distance,
         min_size: clusterSize,
         max_size: z.nullable(clusterSize),
         flat: z._default(z.boolean(), false),
         visible: z._default(z.boolean(), true),
-        color: z._default(rgb, DEFAULT_POLYHEDRON_COLOUR),
+        // Left out (null), the cluster takes the resolved color of its first atom label.
+        color: z._default(z.nullable(rgb), null),
         material: z._default(z.string(), POLYHEDRON_MATERIAL),
         name: z._default(z.nullable(z.string()), null),
       })
@@ -263,37 +304,57 @@ const clusterRule = acceptAliases(
   ["min_distance", "max_distance"],
 );
 
+// The axes the cell repeats along: cell.periodic when the config sets it, else the structure file's pbc. The one rule the
+// compile and the panel both use (Python: resolved_periodic).
+// A config whose cell has its periodic flags resolved against a structure's pbc (withPbc). The motion code reads the flags of
+// the scene it bakes, so it takes this type, and the one place that resolves them is withPbc.
+export type ResolvedCell = CellConfig & { periodic: [boolean, boolean, boolean] };
+// The scheme of a resolved config is a scheme id, never "auto": Auto is decided by the file's pbc (schemeOfPbc).
+export type ResolvedConfig = SceneConfig & { cell: ResolvedCell };
+
+// The cell a config's neighbor source is built from, as a key: the periodic flags it resolves to against the
+// structure's pbc. An inherited triple and the same triple written out give the same key, so they share a source.
+export function cellKey(config: SceneConfig, pbc: readonly boolean[]): string {
+  return JSON.stringify(resolvedPeriodic(config.cell, pbc));
+}
+
+// The config with its periodic flags resolved against `pbc` (resolvedPeriodic).
+export function withPbc(config: SceneConfig, pbc: readonly boolean[]): ResolvedConfig {
+  const periodic = resolvedPeriodic(config.cell, pbc);
+  return {
+    ...config,
+    cell: { ...config.cell, periodic },
+    scheme: { ...config.scheme, atoms: schemeOfPbc(config.scheme.atoms, pbc) },
+  };
+}
+
+export function resolvedPeriodic(
+  cell: { periodic?: readonly boolean[] | null },
+  pbc: readonly boolean[],
+): [boolean, boolean, boolean] {
+  const periodic = cell.periodic ?? pbc;
+  return [periodic[0], periodic[1], periodic[2]];
+}
+
 const cellConfig = acceptAliases(
-  z
-    .strictObject({
-      supercell: z._default(z.tuple([z.int(), z.int(), z.int()]), [1, 1, 1]),
-      periodic: z._default(z.tuple([z.boolean(), z.boolean(), z.boolean()]), [false, false, false]),
-      cartesian_limits: z._default(z.nullable(axisRanges("limits", false)), null),
-      // A fractional tolerance: finite, and below half a cell.
-      eps: z._default(
-        finite.check(
-          z.gte(0, { error: "Input should be greater than or equal to 0" }),
-          z.lt(0.5, { error: "Input should be less than 0.5" }),
-        ),
-        DEFAULT_EPS,
+  z.strictObject({
+    // Left out (or null), the structure file's pbc decides (resolvedPeriodic). Python's CellConfig.periodic is the same.
+    periodic: z._default(z.nullable(z.tuple([z.boolean(), z.boolean(), z.boolean()])), null),
+    cartesian_limits: z._default(z.nullable(axisRanges("limits", false)), null),
+    // A fractional tolerance: finite, and below half a cell.
+    eps: z._default(
+      finite.check(
+        z.gte(0, { error: "Input should be greater than or equal to 0" }),
+        z.lt(0.5, { error: "Input should be less than 0.5" }),
       ),
-      // Display box in fractional coordinates of the supercell, per axis; missing axes default to [0, 1].
-      box: z._default(axisRanges("box", true), {}),
-    })
-    // A supercell repeats the cell along an axis only where the structure is periodic (the Python config says the same).
-    .check((ctx) => {
-      const { supercell, periodic } = ctx.value;
-      supercell.forEach((count, index) => {
-        if (count > 1 && !periodic[index]) {
-          const axis = "abc"[index];
-          ctx.issues.push({
-            code: "custom",
-            message: `cell.supercell: ${axis} is ${count} but ${axis} is not periodic; a supercell repeats only along periodic axes.`,
-            input: ctx.value,
-          });
-        }
-      });
-    }),
+      DEFAULT_EPS,
+    ),
+    // The window: a range in fractions of the unit cell per axis, which may go below 0 or past 1 on a periodic axis;
+    // an axis left out is [0, 1].
+    box: z._default(axisRanges("box", true), {}),
+    // Place each molecule by its center, so it shows whole on the side its center is on (compile/molecules.ts).
+    whole_molecules: z._default(z.boolean(), false),
+  }),
   ["cartesian_limits"],
 );
 
@@ -319,6 +380,8 @@ const displacementConfig = z.strictObject({
 const labelsConfig = z.strictObject({
   file: z._default(z.nullable(z.string()), null),
   labeler: z._default(z.nullable(z.string()), null),
+  // label -> element symbol: a label with an entry takes that element (compile/labels.ts applyLabelElements).
+  elements: z._default(z.record(z.string(), elementSymbolText), {}),
 });
 
 const selectConfig = z.strictObject({
@@ -334,6 +397,30 @@ const highlightConfig = z.strictObject({
   ghost_value: z._default(unit, 0.95),
 });
 
+// How bonds and polyhedra form and break in a trajectory (docs/plans/motion.md §4): a bond forms below its rule's max
+// distance and breaks only above max × (1 + hysteresis); a form or a break that reverses within `debounce` frames is
+// ignored. An atom that diffuses across the box edge follows the window rule: its periodic image is drawn while inside
+// the box, and the atom is not drawn outside it unless a bond or polyhedron holds it.
+const nonNegativeInt = z.int().check(z.gte(0, { error: "Input should be greater than or equal to 0" }));
+const motionConfig = z.strictObject({
+  hysteresis: z._default(unit, 0.05),
+  debounce: z._default(nonNegativeInt, 3),
+});
+
+// The color schemes: what the atoms take their color and radius from ("auto": VESTA for a crystal, Jmol for a molecule,
+// or a scheme id), and how bonds are colored ("atoms": two halves in the end atoms' colors, "gray", or "white"). Python: SchemeConfig.
+const schemeIds: readonly string[] = SCHEMES.map((scheme) => scheme.id);
+const schemeAtoms = z.custom<string>(
+  (value) => value === "auto" || (typeof value === "string" && schemeIds.includes(value)),
+  {
+    error: `scheme.atoms must be auto or one of ${[...schemeIds].sort().join(", ")}.`,
+  },
+);
+const schemeConfig = z.strictObject({
+  atoms: z._default(schemeAtoms, "auto"),
+  bonds: z._default(z.enum(["atoms", "gray", "white"]), "atoms"),
+});
+
 const sceneConfig = acceptAliases(
   z.strictObject({
     // The structure file, relative to the config file. A structure given to the page or the CLI overrides it.
@@ -341,6 +428,8 @@ const sceneConfig = acceptAliases(
     // LAMMPS type number -> species label, for LAMMPS data and dump files (structure/fastatoms.ts readStructure).
     types: z._default(lammpsTypes, {}),
     elements: z._default(z.record(z.string(), elementStyle), {}),
+    element_styles: z._default(elementStyles, {}),
+    scheme: z.prefault(schemeConfig, {}),
     materials: z._default(z.record(z.string(), materialStyle), {}),
     cell: z.prefault(cellConfig, {}),
     bonds: z._default(z.array(bondRule), []),
@@ -350,23 +439,29 @@ const sceneConfig = acceptAliases(
     labels: z.prefault(labelsConfig, {}),
     select: z.prefault(selectConfig, {}),
     highlight: z.prefault(highlightConfig, {}),
+    motion: z.prefault(motionConfig, {}),
   }),
   ["cell"],
 );
 
 export type MaterialStyle = z.output<typeof materialStyle>;
 export type ElementStyle = z.output<typeof elementStyle>;
+// The style an atom is drawn with: every field has a value (style-resolve.ts styleFor).
+export type ResolvedStyle = { [K in keyof ElementStyle]-?: NonNullable<ElementStyle[K]> };
+export type RuleMatch = z.output<typeof ruleMatch>;
+export type SchemeConfig = z.output<typeof schemeConfig>;
 export type BondRule = z.output<typeof bondRule>;
 export type PolyhedronRule = z.output<typeof polyhedronRule>;
 export type ClusterRule = z.output<typeof clusterRule>;
 export type CellConfig = Omit<z.output<typeof cellConfig>, "box" | "cartesian_limits"> & {
   box: AxisRanges;
-  cartesian_limits: AxisRanges | null;
+  cartesian_limits: CartesianLimits | null;
 };
 export type DisplacementConfig = z.output<typeof displacementConfig>;
 export type LabelsConfig = z.output<typeof labelsConfig>;
 export type SelectConfig = z.output<typeof selectConfig>;
 export type HighlightConfig = z.output<typeof highlightConfig>;
+export type MotionConfig = z.output<typeof motionConfig>;
 export type SceneConfig = Omit<z.output<typeof sceneConfig>, "cell" | "materials"> & {
   cell: CellConfig;
   materials: Record<string, MaterialStyle>;
@@ -377,19 +472,37 @@ export type SceneConfig = Omit<z.output<typeof sceneConfig>, "cell" | "materials
 export const DEFAULT_MATERIALS: Readonly<Record<string, MaterialStyle>> = Object.fromEntries(
   Object.entries({
     matte: { roughness: 0.6 },
-    bond: { base_color: DEFAULT_BOND_COLOUR },
-    polyhedron: { base_color: DEFAULT_POLYHEDRON_COLOUR, roughness: 0.2, alpha: 1 },
+    bond: { base_color: DEFAULT_BOND_COLOR },
+    polyhedron: { base_color: DEFAULT_POLYHEDRON_COLOR, roughness: 0.2, alpha: 1 },
     metal: { roughness: 0.15, metallic: 0.9 },
     glass: { roughness: 0.05, alpha: 0.2 },
   } as Record<string, Partial<MaterialStyle>>).map(([name, style]) => [name, z.parse(materialStyle, style)]),
 );
 
-export function defaultElementStyle(): ElementStyle {
-  return z.parse(elementStyle, {});
+// The key of the element styles' fallback entry: the style of an element with no entry of its own.
+export const DEFAULT_ELEMENT_KEY = "default";
+
+// The built-in style, under every entry.
+export function defaultElementStyle(): ResolvedStyle {
+  return { visible: true, representation: "sphere", radius: 0.35, color: [...DEFAULT_GRAY], material: "matte" };
 }
 
 export function defaultMaterialStyle(): MaterialStyle {
   return z.parse(materialStyle, {});
+}
+
+// A built-in material (DEFAULT_MATERIALS) that leaves its base_color out takes its own built-in color, not the generic
+// gray. config.py does the same in its materials validator.
+function withBuiltinColors(raw: unknown): unknown {
+  if (!isObject(raw) || !isObject(raw.materials)) return raw;
+  const materials = Object.fromEntries(
+    Object.entries(raw.materials).map(([name, style]) =>
+      isObject(style) && !("base_color" in style) && Object.hasOwn(DEFAULT_MATERIALS, name)
+        ? [name, { ...style, base_color: DEFAULT_MATERIALS[name].base_color }]
+        : [name, style],
+    ),
+  );
+  return { ...raw, materials };
 }
 
 // Validates a config, then merges the default materials under the user's. The materials keep their order: the defaults,
@@ -397,7 +510,7 @@ export function defaultMaterialStyle(): MaterialStyle {
 // already lost the order, so a material named "1" lands before the others. Names that are not integers keep their order
 // (test_ts_config pins it). An ordered JSON parser would be needed for the rest; none is built.
 export function parseSceneConfig(raw: unknown): SceneConfig {
-  const parsed = z.safeParse(sceneConfig, raw);
+  const parsed = z.safeParse(sceneConfig, withBuiltinColors(raw));
   if (!parsed.success) throw configError(parsed.error, raw);
   return {
     ...parsed.data,

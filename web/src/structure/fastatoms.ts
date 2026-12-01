@@ -1,12 +1,13 @@
-// Reads structure files with fastatoms (the wasm build in web/vendor/fastatoms) into Structure records. The only module
-// that imports fastatoms: neighbors.ts builds the supercell neighbour source on the wasm atoms this file opens (through
-// withSupercell, readSupercell and neighborPairsOf). Call initStructureReader() once before anything else here.
+// Reads structure files with fastatoms (the wasm build in web/vendor/fastatoms) into Structure records: one file, one
+// structure. Three modules import the vendored package: this one (the single read), fastatoms-batch.ts (a trajectory's
+// batch of frames) and neighbors.ts (the unit cell and its neighbor pairs); the rules both reads share are in read-prep.ts.
+// Call initStructureReader() once before anything else here.
 //
 // The glue is imported statically and handed to init(), so the bundle needs no dynamic import of the wasm file.
-import { Atoms, init, neighborList, read } from "../../vendor/fastatoms/index.js";
+import { type Atoms, init, read } from "../../vendor/fastatoms/index.js";
 import { native, requireModule } from "../../vendor/fastatoms/module.js";
 import createFastAtoms from "../../vendor/fastatoms/wasm/fastatoms.mjs";
-import type { AtomRecord, NeighborPairs, NeighborSource, Structure } from "./structure";
+import type { AtomRecord, Structure } from "./structure";
 import {
   baseName,
   READERS,
@@ -16,12 +17,26 @@ import {
   type ReaderEntry,
   type StyleKeys,
 } from "./readers";
-import { hasCompleteFrame, neutralisedElementColumn } from "./lammps-dump";
-import { dataTypeNames, noMapIdentity, tiltsInLabelOrder } from "./lammps-data";
-import { extxyzSpecies, vasp4AtomLabels, vasp4CommentSpecies } from "./species-text";
-import { hasEntries, type TypeMap, type TypeSignature, typeSignatureOf, unmappedTypes, unresolvedTypes } from "./types";
-import { elementOfLabel } from "./elements";
+import { isPoscarText } from "./grammar";
+import { createScanner } from "../scan/driver";
+import { frameText } from "../scan/frame-text";
+import type { Row } from "../scan/types";
+import { ascendingOrder } from "./batch-frames";
+import { dataTypeNames, noMapIdentity } from "./lammps-data";
+import { extxyzSpecies, vasp4AtomLabels } from "./species-text";
+import { type TypeCensus, type TypeMap, typeCensusOf, unmappedTypes, unresolvedTypes } from "./types";
+import { DUMMY_ELEMENT, elementByMass, elementOfLabel } from "./elements";
+import { boxAround, fractionalIn, hasVolume, type MadeUpBox, noCellError, zeroCellError } from "./made-up-box";
 import { partialSites } from "./partial";
+import {
+  elementMap,
+  isPoscarLayout,
+  preparedText,
+  type TypeChoice,
+  triple,
+  typeChoice,
+  vaspSpecies,
+} from "./read-prep";
 import type { Vec3 } from "../types";
 
 export interface ReadStructureOptions {
@@ -36,21 +51,20 @@ export interface ReadStructureOptions {
   // map and the file leave without an element are reported in unresolvedTypes, and the page asks for those. Only LAMMPS
   // readers use it.
   pageTypes?: TypeMap;
-}
-
-// The map a read uses, and whether it is the config's (strict) or the page's. typeChoice gives undefined for a read with
-// no map.
-interface TypeChoice {
-  map: TypeMap;
-  strict: boolean;
+  // A trajectory's frame 1 made-up box (R27): a later frame with no cell is read in it, as frame 1 was.
+  box?: MadeUpBox;
 }
 
 export interface ReadStructureResult {
   structure: Structure;
+  // Each atom's id (the file's id column), in the structure's atom order; null when the file has no id column. Float64
+  // numbers hold an id of any size exactly (Int32 would make 1 and 2**32 + 1 the same atom).
+  ids: Float64Array | null;
   // The LAMMPS types that the map and the file did not resolve. Their atoms have the element X.
   unresolvedTypes: number[];
-  // The file's type signature (what a preset of its map is matched against); null for a file with no types.
-  typeSignature: TypeSignature | null;
+  // The file's types (the signature a preset of its map is matched against, and each type's atom count in the frame
+  // read); null for a file with no types.
+  typeCensus: TypeCensus | null;
 }
 
 export function initStructureReader(): Promise<void> {
@@ -64,7 +78,12 @@ export function readStructure(text: string, options: ReadStructureOptions): Read
   const name = baseName(options.fileName);
   const choice = typeChoice(options);
   if (options.format !== undefined) return readAs(readerNamed(options.format), text, name, choice);
-  // Content first (R5): the text alone is asked, and the name only when the text says nothing.
+  // A multi-frame row is the scanner's: its sniff names the row (scan/README, "Format by content"), before fastatoms' guess.
+  const scanned = scannedRow(text, name);
+  if (scanned !== null) return readAs(readerNamed(scanned), text, name, choice);
+  // A POSCAR's layout is the text's own signature (R5), whatever fastatoms guesses from a blank title.
+  if (isPoscarText(text)) return readAs(readerNamed("vasp"), text, name, choice);
+  // The text alone, as fastatoms guesses it (the scanner has said the row first, above).
   const guessed = guessFormat("", text);
   if (guessed !== "") {
     return readAs(readerForFormat(guessed) ?? unlistedReader(guessed), text, name, choice);
@@ -74,43 +93,81 @@ export function readStructure(text: string, options: ReadStructureOptions): Read
   return readEachRow(text, name, choice);
 }
 
-// The config's map when it has entries, else the page's, else no map.
-function typeChoice(options: ReadStructureOptions): TypeChoice | undefined {
-  if (hasEntries(options.configTypes)) return { map: options.configTypes, strict: true };
-  if (hasEntries(options.pageTypes)) return { map: options.pageTypes, strict: false };
-  return undefined;
+// The multi-frame row of a whole text, as the scanner's sniff decides it, or null when no multi-frame row holds (a POSCAR, a
+// CIF). The text is read as a single read reads it (final), so a row with no complete frame is the scanner's error, which
+// names the row's frames: the row is then known from the scanner, and the error is thrown.
+function scannedRow(text: string, name: string): Row | null {
+  const scanner = createScanner(name);
+  try {
+    scanner.push(new TextEncoder().encode(text), true);
+  } catch (error) {
+    if (scanner.cursor.row === null) return null;
+    throw error;
+  }
+  return scanner.cursor.row;
 }
 
-// The format fastatoms guesses, or "" when it cannot tell. Only the head of the text is needed for any signature.
+// The format fastatoms guesses, or "" when it cannot tell. Only the head of the text is needed for any signature; a
+// head that is cut short is not the whole text, so fastatoms is told it is final only when nothing was cut.
 const GUESS_HEAD_CHARS = 4096;
 
 function guessFormat(name: string, text: string): string {
-  return native(() => requireModule().guessFormat(name, text.slice(0, GUESS_HEAD_CHARS)));
+  const whole = text.length <= GUESS_HEAD_CHARS;
+  return native(() => requireModule().guessFormat(name, text.slice(0, GUESS_HEAD_CHARS), whole));
 }
 
 function readAs(reader: ReaderEntry, text: string, name: string, choice: TypeChoice | undefined): ReadStructureResult {
-  const atoms = openAtoms(text, name, reader, choice);
+  const opened = openFrame(reader, text, name, choice);
+  const atoms = opened.atoms;
   try {
     checkStrictMap(atoms, reader, name, choice);
-    return describe(atoms, reader, text, name, choice);
+    return describe(atoms, reader, opened.text, name, choice);
   } finally {
     atoms.dispose();
   }
+}
+
+// R4, R15, R22 and R24: a single read of a multi-frame file gives its last complete frame, as the Python readers do. The
+// frames are the scanner's (web/src/scan), so a cut frame before another is an error naming it, and a cut last frame is
+// dropped; a file with no complete frame is the scanner's error. The read is of that frame's canonical text alone, so its
+// species are its own. A single-frame file is read as it is.
+function lastCompleteFrame(reader: ReaderEntry, text: string, name: string): { text: string; frame: number | null } {
+  if (!MULTI_FRAME_ROWS.has(reader.fastatomsFormat)) return { text, frame: null };
+  const bytes = new TextEncoder().encode(text);
+  const refs = createScanner(name).push(bytes, true);
+  const last = refs[refs.length - 1];
+  const header = last.header === null ? null : bytes.subarray(last.header.start, last.header.end);
+  const span = bytes.subarray(last.start, last.end);
+  return { text: frameText(span, last, header), frame: refs.length === 1 ? null : last.number };
+}
+
+const MULTI_FRAME_ROWS: ReadonlySet<string> = new Set(["extxyz", "xdatcar", "lammps-dump"]);
+
+// The atoms of a read's frame (lastCompleteFrame), with the text they were read from.
+function openFrame(
+  reader: ReaderEntry,
+  text: string,
+  name: string,
+  choice: TypeChoice | undefined,
+): { atoms: Atoms; text: string } {
+  const frame = lastCompleteFrame(reader, text, name);
+  return { atoms: openAtoms(frame.text, name, reader, choice, frame.frame), text: frame.text };
 }
 
 // A file fastatoms cannot tell apart: the first row that reads it. A failed read is an ordinary error here, since a
 // failed fastatoms call leaves the module usable.
 function readEachRow(text: string, name: string, choice: TypeChoice | undefined): ReadStructureResult {
   for (const reader of READERS) {
-    let atoms: Atoms;
+    let opened: { atoms: Atoms; text: string };
     try {
-      atoms = openAtoms(text, name, reader, choice);
+      opened = openFrame(reader, text, name, choice);
     } catch {
       continue;
     }
+    const atoms = opened.atoms;
     try {
       checkStrictMap(atoms, reader, name, choice);
-      return describe(atoms, reader, text, name, choice);
+      return describe(atoms, reader, opened.text, name, choice);
     } finally {
       atoms.dispose();
     }
@@ -122,14 +179,26 @@ function readEachRow(text: string, name: string, choice: TypeChoice | undefined)
 
 // A format fastatoms guessed that has no row: its atoms are keyed by symbol, and it has no type numbers.
 function unlistedReader(fastatomsFormat: string): ReaderEntry {
-  return { name: fastatomsFormat, fastatomsFormat, matches: () => false, styleKeys: "symbols", typeNumbers: false };
+  return {
+    name: fastatomsFormat,
+    label: fastatomsFormat,
+    fastatomsFormat,
+    names: [],
+    styleKeys: "symbols",
+    typeNumbers: false,
+  };
 }
 
 // Read errors carry the file's name, whichever way the format was picked. Before a read, the checks gemmy makes on the
 // text itself (R4: a dump with a complete frame; R10: a VASP 4 file's comment names elements).
-function openAtoms(text: string, name: string, reader: ReaderEntry, choice: TypeChoice | undefined): Atoms {
+function openAtoms(
+  text: string,
+  name: string,
+  reader: ReaderEntry,
+  choice: TypeChoice | undefined,
+  frame: number | null,
+): Atoms {
   try {
-    checkText(text, reader);
     return read(preparedText(text, reader, choice), {
       filename: name,
       format: reader.fastatomsFormat,
@@ -139,42 +208,9 @@ function openAtoms(text: string, name: string, reader: ReaderEntry, choice: Type
     });
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    throw new Error(`cannot read ${name} as a structure: ${reason}`);
+    const named = frame === null ? reason : `frame ${frame}: ${reason}`;
+    throw new Error(`cannot read ${name} as a structure: ${named}`);
   }
-}
-
-// The checks on the text before fastatoms reads it. A dump with no complete frame is an error (R4).
-function checkText(text: string, reader: ReaderEntry): void {
-  if (reader.fastatomsFormat === "lammps-dump" && !hasCompleteFrame(text)) {
-    throw new Error("no complete frame: every frame ends before its atom rows are complete");
-  }
-}
-
-// The text fastatoms reads: a data file's tilts in label order (R1), and a dump's element column neutralised under a map
-// (R8), since the map decides the element.
-function preparedText(text: string, reader: ReaderEntry, choice: TypeChoice | undefined): string {
-  if (reader.fastatomsFormat === "lammps-data") return tiltsInLabelOrder(text);
-  if (reader.fastatomsFormat === "lammps-dump" && choice !== undefined) return neutralisedElementColumn(text);
-  return text;
-}
-
-// R12: a CIF file keeps the site of maximum occupancy where sites are disordered (the binding keeps every site otherwise).
-function cifOptions(reader: ReaderEntry): { disorder?: string } {
-  return reader.fastatomsFormat === "cif" ? { disorder: "max_occupancy" } : {};
-}
-
-// R10: a VASP 4 file's species are the words of its comment line, each of which must name an element. The species are
-// handed to the reader, which has no species line to read them from.
-function vaspSpecies(text: string, reader: ReaderEntry): { species?: string[] } {
-  if (reader.fastatomsFormat !== "vasp") return {};
-  const species = vasp4CommentSpecies(text);
-  if (species === undefined) return {};
-  for (const label of species) {
-    if (elementOfLabel(label) === undefined) {
-      throw new Error(`the VASP 4 comment line names ${label}, which names no element`);
-    }
-  }
-  return { species };
 }
 
 // R13 with no map: a data file's types are named by their labels, then their Masses comments, then their type numbers
@@ -208,9 +244,27 @@ function withExtxyzSpecies(structure: Structure, reader: ReaderEntry, text: stri
 
 // R10: a VASP 4 file's atoms are keyed by the labels of its comment line (fastatoms keys them by symbol).
 function withVasp4Labels(structure: Structure, reader: ReaderEntry, text: string): Structure {
-  const labels = reader.fastatomsFormat === "vasp" ? vasp4AtomLabels(text) : undefined;
+  const labels = isPoscarLayout(reader) ? vasp4AtomLabels(text) : undefined;
   if (labels === undefined || labels.length !== structure.atoms.length) return structure;
   return { ...structure, atoms: structure.atoms.map((atom, k) => ({ ...atom, styleKey: labels[k] })) };
+}
+
+// R13 step 3 for a dump: an atom with no element of its own (fastatoms gives it the dummy X) takes the one element its
+// mass column names. A mass alone names no label, so the style key is the type number (the element with no type column).
+// It runs under a page's partial map too: labelAtoms then overrides the types the map names, and every other type keeps
+// what its mass says.
+function withDumpMasses(structure: Structure, atoms: Atoms, reader: ReaderEntry): Structure {
+  if (reader.fastatomsFormat !== "lammps-dump" || !atoms.arrays.includes("mass")) return structure;
+  const masses = atoms.getArray("mass") as Float64Array;
+  const hasTypes = atoms.arrays.includes("type");
+  return {
+    ...structure,
+    atoms: structure.atoms.map((atom, k) => {
+      const element = atom.element === DUMMY_ELEMENT ? elementByMass(masses[k]) : undefined;
+      if (element === undefined) return atom;
+      return { ...atom, element, styleKey: hasTypes ? atom.styleKey : element };
+    }),
+  };
 }
 
 // R12: a CIF's partly occupied sites, from the binding's occupancy table (info) and each atom's row (spacegroup_kinds).
@@ -222,6 +276,14 @@ function withPartial(structure: Structure, atoms: Atoms, reader: ReaderEntry): S
   return { ...structure, partial: partialSites(atoms.info.occupancy, kinds) };
 }
 
+// R12: a CIF file keeps the site of maximum occupancy where sites are disordered (the binding keeps every site otherwise).
+function cifOptions(reader: ReaderEntry): { disorder?: string } {
+  return reader.fastatomsFormat === "cif" ? { disorder: "max_occupancy" } : {};
+}
+
+// The formats whose positions are fractions of their cell (R27): a zero cell gives them no place.
+const FRACTIONAL_FORMATS = new Set(["vasp", "xdatcar", "cif"]);
+
 // The structure and, for a LAMMPS file, its unresolved types. The caller disposes the atoms.
 function describe(
   atoms: Atoms,
@@ -231,32 +293,60 @@ function describe(
   choice: TypeChoice | undefined,
 ): ReadStructureResult {
   const keys: StyleKeys = typeof reader.styleKeys === "function" ? reader.styleKeys(text) : reader.styleKeys;
-  const structure = withPartial(
-    withExtxyzSpecies(withVasp4Labels(toStructure(atoms, name, keys), reader, text), reader, text),
-    atoms,
-    reader,
-  );
+  let structure = toStructure(atoms, name, keys, FRACTIONAL_FORMATS.has(reader.fastatomsFormat));
+  structure = withVasp4Labels(structure, reader, text);
+  structure = withExtxyzSpecies(structure, reader, text);
+  structure = withPartial(structure, atoms, reader);
+  structure = withDumpMasses(structure, atoms, reader);
+  const read = inIdOrder(structure, reader, idsOf(atoms));
   // Only a LAMMPS file has a type array, and it is numeric.
   if (!(reader.typeNumbers && atoms.arrays.includes("type"))) {
-    return { structure, unresolvedTypes: [], typeSignature: null };
+    return { structure: read.structure, ids: read.ids, unresolvedTypes: [], typeCensus: null };
   }
-  const labelled =
-    choice === undefined ? withNoMapNames(structure, atoms, reader, text) : labelAtoms(structure, atoms, choice.map);
+  const labeled =
+    choice === undefined
+      ? withNoMapNames(read.structure, atoms, reader, text)
+      : labelAtoms(read.structure, atoms, choice.map);
   const labels = atoms.getLabels();
   const typeArray = atoms.getArray("type") as Float64Array;
   const masses = atoms.arrays.includes("masses") ? (atoms.getArray("masses") as Float64Array) : null;
   return {
-    structure: labelled,
-    unresolvedTypes: unresolvedTypes(labels, typeArray),
-    typeSignature: typeSignatureOf(labels, typeArray, masses),
+    structure: labeled,
+    ids: read.ids,
+    unresolvedTypes: unresolvedTypes(labels, typeArray).filter(
+      (type) => !namedByMass(labeled, typeArray, type, reader),
+    ),
+    typeCensus: typeCensusOf(labels, typeArray, masses, MULTI_FRAME_ROWS.has(reader.fastatomsFormat)),
   };
 }
 
-// The map fastatoms reads with: each label replaced by the element it names by gemmy's rule. fastatoms refuses some labels
-// that the rule accepts ("d1"), so its labels are not used; labelAtoms gives the atoms their labels after the read.
-function elementMap(map: TypeMap | undefined): TypeMap | undefined {
-  if (map === undefined) return undefined;
-  return Object.fromEntries(Object.entries(map).map(([type, label]) => [type, elementOfLabel(label) ?? label]));
+// A dump's type that its atoms' mass column named (withDumpMasses): its atoms have an element, so it is resolved (R13).
+function namedByMass(structure: Structure, types: ArrayLike<number>, type: number, reader: ReaderEntry): boolean {
+  return (
+    reader.fastatomsFormat === "lammps-dump" &&
+    structure.atoms.some((atom, k) => types[k] === type && atom.element !== DUMMY_ELEMENT)
+  );
+}
+
+// The atoms' ids: the file's id column, or null when the file has none.
+export function idsOf(atoms: Atoms): Float64Array | null {
+  return atoms.arrays.includes("id") ? (atoms.getArray("id") as Float64Array) : null;
+}
+
+// An extended XYZ's rows are read in file order, so with an id column they are put in ascending id, as a dump's are
+// (reader-contract.md, intro). It runs after the species are set from the rows, and the ids are put in the same order.
+function inIdOrder(
+  structure: Structure,
+  reader: ReaderEntry,
+  ids: Float64Array | null,
+): { structure: Structure; ids: Float64Array | null } {
+  if (ids === null || reader.fastatomsFormat !== "extxyz") return { structure, ids };
+  const order = ascendingOrder(ids);
+  if (order === null) return { structure, ids };
+  return {
+    structure: { ...structure, atoms: Array.from(order, (k) => structure.atoms[k]) },
+    ids: Float64Array.from(order, (k) => ids[k]),
+  };
 }
 
 // With a map, each atom's style key is its type's label and its element is the one that label names (gemmy's rule, as
@@ -300,80 +390,37 @@ function checkConfigTypes(atoms: Atoms, reader: ReaderEntry, name: string, map: 
   }
 }
 
-// A cell with less volume has no cell: the compile works in fractional coordinates. The same bound as record.py's.
-const NO_VOLUME = 1e-9;
-
-// The cell must have a volume: the compile works in fractional coordinates.
-function toStructure(atoms: Atoms, name: string, keys: StyleKeys): Structure {
-  if (Math.abs(atoms.getVolume()) < NO_VOLUME) {
-    throw new Error(`${name} has no cell; give it a lattice (non-periodic axes can be a box around the atoms).`);
-  }
+// A cell with no volume and at least one atom is made up around the atoms and is periodic on no axis (R27). With no
+// atom there is nothing to put a cell around, and a file whose positions are fractions of its cell has no positions to
+// put one around: both are refused.
+function toStructure(atoms: Atoms, name: string, keys: StyleKeys, fractionalFile: boolean): Structure {
   const cell = atoms.cell;
-  const lattice: [Vec3, Vec3, Vec3] = [triple(cell, 0), triple(cell, 3), triple(cell, 6)];
-  const [px, py, pz] = atoms.pbc;
   const symbols = atoms.getChemicalSymbols();
   const styleKeys = keys === "labels" ? atoms.getLabels() : symbols;
-  const scaled = atoms.getScaledPositions({ wrap: false });
+  const made = hasVolume(cell) ? null : madeUpFor(atoms, name, fractionalFile);
+  const lattice = made?.box.lattice ?? ([triple(cell, 0), triple(cell, 3), triple(cell, 6)] as [Vec3, Vec3, Vec3]);
+  const scaled = made?.fractional ?? atoms.getScaledPositions({ wrap: false });
+  const [px, py, pz] = atoms.pbc;
   const records: AtomRecord[] = symbols.map((element, k) => ({
     element,
     fractional: triple(scaled, 3 * k),
     styleKey: styleKeys[k],
   }));
-  return { comment: name, lattice, pbc: [px, py, pz], atoms: records, partial: [] };
-}
-
-// Three numbers from a flat array, from offset `at`.
-function triple(values: ArrayLike<number>, at: number): Vec3 {
-  return [values[at], values[at + 1], values[at + 2]];
-}
-
-// The base of a supercell for withSupercell: the lattice rows, the element symbols, and the Cartesian positions (flat,
-// three numbers per atom).
-export interface SupercellBase {
-  lattice: [Vec3, Vec3, Vec3];
-  symbols: string[];
-  positions: number[];
-}
-
-// Builds the supercell's wasm atoms from a base, with the periodic flags set, hands them to `use`, and frees them after.
-// The base atoms are freed once the repeat is made; the supercell is freed when `use` returns or throws.
-export function withSupercell<T>(
-  base: SupercellBase,
-  supercell: readonly number[],
-  periodic: readonly boolean[],
-  use: (atoms: Atoms) => T,
-): T {
-  const pbc: [boolean, boolean, boolean] = [periodic[0], periodic[1], periodic[2]];
-  const unit = Atoms.fromArrays({ symbols: base.symbols, positions: base.positions, cell: base.lattice, pbc });
-  try {
-    const repeated = unit.repeat([supercell[0], supercell[1], supercell[2]]);
-    try {
-      repeated.setPbc(pbc);
-      return use(repeated);
-    } finally {
-      repeated.dispose();
-    }
-  } finally {
-    unit.dispose();
-  }
-}
-
-// The cell, the positions, the scaled positions and the symbols of supercell atoms, as plain rows (the labels are added
-// by neighbors.ts, which knows the structure's labels).
-export function readSupercell(atoms: Atoms): Omit<NeighborSource, "neighbors" | "labels"> {
-  const count = atoms.length;
-  const cell = atoms.cell;
-  const positions = atoms.getPositions();
-  const scaled = atoms.getScaledPositions({ wrap: false });
   return {
-    cell: [triple(cell, 0), triple(cell, 3), triple(cell, 6)],
-    positions: Array.from({ length: count }, (_, k) => triple(positions, 3 * k)),
-    scaled: Array.from({ length: count }, (_, k) => triple(scaled, 3 * k)),
-    symbols: atoms.getChemicalSymbols(),
+    comment: name,
+    lattice,
+    pbc: made === null ? [px, py, pz] : [false, false, false],
+    madeUpCorner: made?.box.corner ?? null,
+    atoms: records,
+    partial: [],
   };
 }
 
-// The neighbour pairs of atoms within a cutoff (fastatoms' "ijSd" list).
-export function neighborPairsOf(atoms: Atoms, cutoff: number): NeighborPairs {
-  return neighborList("ijSd", atoms, cutoff);
+// The box around the atoms of a cell-less read, and their fractional coordinates in it.
+function madeUpFor(atoms: Atoms, name: string, fractionalFile: boolean): { box: MadeUpBox; fractional: Float64Array } {
+  if (atoms.length === 0) throw noCellError(name);
+  if (fractionalFile) throw zeroCellError(name);
+  const positions = atoms.getPositions();
+  const box = boxAround(positions);
+  return { box, fractional: fractionalIn(box, positions) };
 }

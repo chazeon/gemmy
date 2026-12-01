@@ -134,7 +134,7 @@ export function LensRow() {
       >
         <Group
           id="lens-group"
-          label="Lens: focal length in millimetres, infinity is orthographic"
+          label="Lens: focal length in millimeters, infinity is orthographic"
           className="flex min-w-0 items-center gap-0.5"
         >
           <LensScroller shown={shown} />

@@ -8,7 +8,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$here"
 main="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
 
-uv sync --quiet
+uv sync --quiet --group fastatoms  # the fastatoms reader too: strict mode needs it (uv run would drop it)
 echo "worktree-setup: .venv ready"
 
 if ! command -v npm >/dev/null; then

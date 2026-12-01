@@ -1,4 +1,4 @@
-// A labelled run of controls, and the rule between two runs: the toolbar, the lens row, the selection card and the menu
+// A labeled run of controls, and the rule between two runs: the toolbar, the lens row, the selection card and the menu
 // draw them the same way. Group is a div with role group (its layout is the caller's), so a screen reader reads its
 // buttons as one set. A fieldset would be a form control, and these are not.
 import type { ReactNode } from "react";

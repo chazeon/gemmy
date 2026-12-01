@@ -1,8 +1,8 @@
 """The hosted site (`gemmy view --hosted`, scripts/build_site.sh): one viewer page at the site root, which is the start
-screen and opens any scene by address or file. Beside it: the shared viewer, stylesheet and structure compiler, named by
-the hash of their content, examples.json (the gallery, when there is one), and per scene a data folder with its
-structure and the files its config reads (the page compiles them in the browser), or its scene.json.gz, and its
-thumbnail. The page itself comes from gemmy.view. Stdlib only."""
+screen and opens any scene by address or file. Beside it: the shared viewer, stylesheet, structure compiler and motion
+worker, named by the hash of their content, examples.json (the gallery, when there is one), and per scene a data folder
+with its structure and the files its config reads (the page compiles them in the browser), or its scene.json.gz, and
+its thumbnail. The page itself comes from gemmy.view. Stdlib only."""
 
 from __future__ import annotations
 
@@ -17,7 +17,16 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 from .datafile import read_data
-from .view import VIEWER, render_loader_page, scene_names, shared_compiler, shared_script, validate_scene_dict
+from .view import (
+    CHEMFILES_FILE,
+    VIEWER,
+    render_loader_page,
+    scene_names,
+    shared_compiler,
+    shared_motion,
+    shared_script,
+    validate_scene_dict,
+)
 
 # A scene without a structure is kept as scene.json.gz in its folder, and opens by address: ?scene=NAME/scene.json.gz.
 HOSTED_SCENE_FILE = "scene.json.gz"
@@ -33,17 +42,19 @@ EXAMPLES_FILE = "examples.json"
 THUMBNAIL_FILE = "thumbnail.png"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 # The head of the one page: its title and description (the README's first line, for the description).
-FRONT_TITLE = "gemmy: crystal structure viewer for POSCAR, CIF, extxyz and LAMMPS"
+FRONT_TITLE = "gemmy: crystal structure viewer for POSCAR, CIF, extxyz, LAMMPS and MD trajectories"
 SITE_DESCRIPTION = (
-    "View VASP POSCAR, CIF, extxyz and LAMMPS files in the browser: bonds, coordination polyhedra and rings in "
-    "VESTA or Jmol colours, exported as figures for papers."
+    "View VASP POSCAR, CIF, extxyz and LAMMPS files, and DCD, XTC or TRR trajectories with their structure, in the "
+    "browser: bonds, coordination polyhedra and rings in "
+    "VESTA or Jmol colors, exported as figures for papers."
 )
 
 
 @dataclass(frozen=True)
 class _SharedFiles:
     """The hosted site's shared files, with the names they are published under (their content's hash): the viewer, its
-    stylesheet, and the structure compiler, which the page uses to compile structures."""
+    stylesheet, the structure compiler, which the page uses to compile structures, and the motion worker, which reads
+    trajectories."""
 
     script: str  # viewer.<hash>.js
     script_bytes: bytes
@@ -51,6 +62,8 @@ class _SharedFiles:
     style_bytes: bytes
     compiler: str  # compile.<hash>.js
     compiler_bytes: bytes
+    motion: str  # motion.<hash>.js
+    motion_bytes: bytes
 
 
 def _hashed_name(stem: str, extension: str, data: bytes) -> str:
@@ -63,6 +76,7 @@ def _shared_files() -> _SharedFiles:
     script = shared_script().encode("utf-8")
     style = (VIEWER / "style.css").read_bytes()
     compiler = shared_compiler().encode("utf-8")
+    motion = shared_motion().encode("utf-8")
     return _SharedFiles(
         script=_hashed_name("viewer", "js", script),
         script_bytes=script,
@@ -70,6 +84,8 @@ def _shared_files() -> _SharedFiles:
         style_bytes=style,
         compiler=_hashed_name("compile", "js", compiler),
         compiler_bytes=compiler,
+        motion=_hashed_name("motion", "js", motion),
+        motion_bytes=motion,
     )
 
 
@@ -167,10 +183,11 @@ def write_hosted_site(
     site_url: str | None = None,
 ) -> Path:
     """A hosted site (GitHub Pages): one viewer page at the root (index.html), which is the start screen and opens any
-    scene by address or file, with the shared viewer, stylesheet and structure compiler beside it, named by their
-    content's hash (viewer.<hash>.js, style.<hash>.css, compile.<hash>.js). Per scene, a data folder named by the scene:
-    with `structures[name]`, the scene's structure file and the files its config reads (the first path is the structure,
-    the rest are the files the config names and the config itself; each is copied under its own file name), which the
+    scene by address or file, with the shared viewer, stylesheet, structure compiler and motion worker beside it, named
+    by their content's hash (viewer.<hash>.js, style.<hash>.css, compile.<hash>.js, motion.<hash>.js). Per scene, a data
+    folder named by the scene: with `structures[name]`, the scene's structure file and the files its config reads (the
+    first path is the structure, the rest are the files the config names and the config itself; each is copied under its
+    own file name), which the
     gallery's card opens; without one, the scene is kept as `scene.json.gz` (gzip, no timestamp, so the same scene gives
     the same bytes). With `gallery` (a folder with <scene name>/gallery.json for each scene), examples.json lists the
     scenes in order, as {name, title, description, thumbnail, structure}, and the start screen shows them. With
@@ -196,6 +213,8 @@ def write_hosted_site(
     (out / shared.script).write_bytes(shared.script_bytes)
     (out / shared.style).write_bytes(shared.style_bytes)
     (out / shared.compiler).write_bytes(shared.compiler_bytes)
+    (out / shared.motion).write_bytes(shared.motion_bytes)
+    (out / CHEMFILES_FILE).write_bytes((VIEWER / CHEMFILES_FILE).read_bytes())
     for name, text in zip(names, texts, strict=True):
         structure = structure_files.get(name)
         picture = None if thumbnails is None else Path(thumbnails) / f"{name}.png"
@@ -247,6 +266,7 @@ def _write_front_page(out: Path, shared: _SharedFiles, entries: list[dict[str, o
         "gemmy",
         assets=(shared.style, shared.script),
         compiler=shared.compiler,
+        motion=shared.motion,
         open_files=True,
         head=head,
     )

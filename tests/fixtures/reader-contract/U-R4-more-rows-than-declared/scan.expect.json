@@ -1,0 +1,6 @@
+{
+  "error": {
+    "frame": 1,
+    "text": "frame 1 has more atom rows than its ITEM: NUMBER OF ATOMS declares"
+  }
+}

@@ -1,6 +1,7 @@
 """The viewer's loading of the structure compiler (web/src/scene/compiler.ts): the compiler address's rules, the retry
 address, the redacted load message and the check of the fetched script's reply, run in node through
-tests/viewer_bundle.py. The fetch, the blob script and the DOM are not tested here."""
+tests/viewer_bundle.py. The fetch, the blob script and the DOM are not tested here. The same address rules serve the
+motion worker (gemmy-motion), tested beside the compiler's."""
 
 from __future__ import annotations
 
@@ -12,6 +13,7 @@ from viewer_bundle import available, node_json
 
 pytestmark = pytest.mark.skipif(not available(), reason="node or web/node_modules is missing (cd web && npm ci)")
 PAGE = "https://chazeon.github.io/gemmy/view/compile.js"
+MOTION_PAGE = "https://chazeon.github.io/gemmy/view/motion.js"
 
 
 def _try(call: str, *args: Any) -> dict[str, Any]:
@@ -32,6 +34,10 @@ def _message(href: str, reason: str, protocol: str) -> str:
 
 def _compiler_url(content: str, page: str) -> dict[str, Any]:
     return _try("compilerUrl(args[0], args[1])", content, page)
+
+
+def _motion_url(content: str, page: str) -> dict[str, Any]:
+    return _try("motionUrl(args[0], args[1])", content, page)
 
 
 def _reply_problem(url: str, status: int, content_type: str | None) -> str | None:
@@ -121,3 +127,41 @@ def test_a_script_reply_redirected_to_another_site_is_refused() -> None:
 def test_a_script_reply_that_is_not_javascript_is_refused() -> None:
     assert _reply_problem(PAGE, 200, "text/plain") == "it is served as text/plain, not JavaScript"
     assert _reply_problem(PAGE, 200, None) == "it is served as no type, not JavaScript"
+
+
+def test_a_relative_motion_address_resolves_against_the_page() -> None:
+    assert _motion_url("motion.js", MOTION_PAGE) == {"ok": MOTION_PAGE}
+    assert _motion_url("../motion.js", MOTION_PAGE) == {"ok": "https://chazeon.github.io/gemmy/motion.js"}
+
+
+def test_a_motion_worker_on_another_site_is_refused_and_named_as_the_worker() -> None:
+    result = _motion_url("https://evil.example/motion.js?t=1", MOTION_PAGE)
+    assert result == {
+        "error": "The motion worker's address https://evil.example/motion.js is on another site"
+        " (https://evil.example); the page loads it from its own site only."
+    }
+
+
+def test_a_motion_worker_that_is_not_http_is_refused() -> None:
+    assert _motion_url("javascript:alert(1)", MOTION_PAGE)["error"] == (
+        "The motion worker's address javascript:alert(1) is not http or https, so the page will not load it."
+    )
+
+
+def test_a_file_page_cannot_load_the_motion_worker() -> None:
+    result = _motion_url("motion.js", "file:///tmp/view.html")
+    assert result == {
+        "error": "The motion worker (file:/tmp/motion.js) cannot load from a file: page."
+        " A hosted page must be served over http."
+    }
+
+
+def test_a_motion_meta_that_is_not_an_address_is_refused_with_a_message() -> None:
+    assert _motion_url("http://[", MOTION_PAGE) == {"error": "The page's motion worker meta is not a valid address."}
+
+
+def test_the_compiler_and_motion_worker_share_the_address_rules() -> None:
+    """Each rule names its script: the same content gives the same reason with the other label."""
+    compiler = _compiler_url("https://evil.example/x.js", PAGE)["error"]
+    motion = _motion_url("https://evil.example/x.js", MOTION_PAGE)["error"]
+    assert compiler.replace("The compiler", "The motion worker") == motion

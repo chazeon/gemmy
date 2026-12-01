@@ -5,21 +5,20 @@ through tests/viewer_bundle.py; the DOM (the card, the thumbnails) is checked in
 from __future__ import annotations
 
 import json
-import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from viewer_bundle import available, header
+from viewer_bundle import ARGS_LINE, available, header, run_node
 
 pytestmark = pytest.mark.skipif(not available(), reason="node or web/node_modules is missing (cd web && npm ci)")
 
 
 def _run(body: str, args: Any, tmp_path: Path) -> Any:
     script = tmp_path / "home.mjs"
-    script.write_text(header() + "\nconst args = JSON.parse(process.argv[2]);\n" + body, encoding="utf-8")
-    result = subprocess.run(["node", str(script), json.dumps(args)], capture_output=True, text=True)
+    script.write_text(header() + ARGS_LINE + body, encoding="utf-8")
+    result = run_node(script, args)
     assert result.returncode == 0, result.stderr
     return json.loads(result.stdout)
 
@@ -43,7 +42,7 @@ def test_closing_the_last_scene_tab_leaves_the_home_tab(tmp_path: Path) -> None:
     assert _tabs(body, {"tabs": ["home", "scene"], "k": 1}, tmp_path) == {"tabs": ["home"], "current": 0}
 
 
-def test_closing_the_current_tab_shows_its_right_neighbour_else_the_left_one(tmp_path: Path) -> None:
+def test_closing_the_current_tab_shows_its_right_neighbor_else_the_left_one(tmp_path: Path) -> None:
     body = "({ tabs, current, k }) => closeTab(tabsOf(tabs, current), k, 'home')"
     assert _tabs(body, {"tabs": ["a", "b", "c"], "current": 2, "k": 2}, tmp_path) == {"tabs": ["a", "b"], "current": 1}
     assert _tabs(body, {"tabs": ["a", "b", "c"], "current": 0, "k": 0}, tmp_path) == {"tabs": ["b", "c"], "current": 0}

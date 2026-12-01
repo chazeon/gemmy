@@ -1,7 +1,7 @@
 """Parity of the TypeScript clusters stage (web/src/compile/clusters.ts findClusters) with Python's (find_clusters).
 
 Both sides read the same POSCAR text (tests/cluster_structures.py builds the synthetic structures; the C60 cages are
-read from the c60 example's POSCAR). Each side runs its own display box, neighbour graph and stage; the TypeScript side
+read from the c60 example's POSCAR). Each side runs its own display box, neighbor graph and stage; the TypeScript side
 through clusterRows in web/test/compile-entry.ts. Compared per cluster, in order: members (point keys, exact),
 name, rule index and centroids (1e-9), and the warnings, exactly. Faces are exact for rings and for flat molecules. For
 a solid molecule the hull's triangles may split a facet along another diagonal (qhull and quickhull differ), so those
@@ -49,8 +49,8 @@ def _rule_json(rule: ClusterRule) -> dict[str, Any]:
     return rule.model_dump()
 
 
-def _cells(supercell=(1, 1, 1), periodic=(True, True, True), box=None, eps=1e-4) -> dict[str, Any]:
-    return {"supercell": list(supercell), "periodic": list(periodic), "eps": eps, "box": box or {}}
+def _cells(periodic=(True, True, True), box=None, eps=1e-4) -> dict[str, Any]:
+    return {"periodic": list(periodic), "eps": eps, "box": box or {}}
 
 
 def _python_rows(
@@ -60,9 +60,7 @@ def _python_rows(
     periodic = tuple(cells["periodic"])
     box = cells["box"]
     cutoff = max(r.max_distance for r in rules)
-    shown, by_index, graph, cell = stages(
-        tmp_path, text, tuple(cells["supercell"]), periodic, box, cells["eps"], cutoff
-    )
+    shown, by_index, graph, cell = stages(tmp_path, text, periodic, box, cells["eps"], cutoff)
     warnings: list[str] = []
     specs = find_clusters(shown, by_index, graph, rules, cell, box, periodic, cells["eps"], warnings)
     rows = []
@@ -110,26 +108,26 @@ def _assert_outward(faces: list[list[int]], positions: list[list[float]]) -> Non
     centroid = arr.mean(axis=0)
     for i, j, k in faces:
         normal = np.cross(arr[j] - arr[i], arr[k] - arr[i])
-        centre = (arr[i] + arr[j] + arr[k]) / 3.0
-        assert float(normal @ (centre - centroid)) > 0, f"triangle {(i, j, k)} is wound inwards"
+        center = (arr[i] + arr[j] + arr[k]) / 3.0
+        assert float(normal @ (center - centroid)) > 0, f"triangle {(i, j, k)} is wound inwards"
 
 
 def _is_flat(positions: list[list[float]]) -> bool:
     """Every point on one plane (the flat path of the hull): the same test the stage uses, via the plane's facets."""
     arr = np.asarray(positions, dtype=float)
-    centred = arr - arr.mean(axis=0)
-    return float(np.linalg.svd(centred, compute_uv=False)[-1]) <= 1e-6 * float(np.linalg.norm(centred, axis=1).max())
+    centered = arr - arr.mean(axis=0)
+    return float(np.linalg.svd(centered, compute_uv=False)[-1]) <= 1e-6 * float(np.linalg.norm(centered, axis=1).max())
 
 
 CASES: list[tuple[str, str, dict[str, Any], list[ClusterRule]]] = [
-    ("benzene-ring", benzene(), _cells(supercell=(1, 1, 1), box={}), [ring()]),
+    ("benzene-ring", benzene(), _cells(box={}), [ring()]),
     ("naphthalene-ring", naphthalene(), _cells(), [ring()]),
     ("split-ring", split_ring(), _cells(box={}), [ring()]),
-    ("split-ring-face", split_ring(centre_x=0.0), _cells(box={}), [ring()]),
-    ("split-ring-crop-slab", split_ring(centre_x=0.0), _cells(box={"x": [-0.02, 0.02]}), [ring()]),
+    ("split-ring-face", split_ring(center_x=0.0), _cells(box={}), [ring()]),
+    ("split-ring-crop-slab", split_ring(center_x=0.0), _cells(box={"a": [-0.02, 0.02]}), [ring()]),
     ("chair-ring", chair_cyclohexane(), _cells(), [ring()]),
     ("chair-ring-flat", chair_cyclohexane(), _cells(), [ring(flat=True)]),
-    ("benzene-ring-flat", benzene(), _cells(supercell=(1, 1, 1), box={}), [ring(flat=True)]),
+    ("benzene-ring-flat", benzene(), _cells(box={}), [ring(flat=True)]),
     ("k23-squares", k23(), _cells(), [ring(min_size=4, max_size=4, min=0.99, max=1.01)]),
     ("graphene-ring", honeycomb_sheet(cells=1), _cells(), [ring(min=1.35, max=1.5)]),
     (
@@ -144,9 +142,9 @@ CASES: list[tuple[str, str, dict[str, Any], list[ClusterRule]]] = [
     ("chain-periodic", chain(2000), _cells(), [molecule(), ring()]),
     ("benzene-molecule", benzene(), _cells(), [molecule()]),
     ("benzene-both-rules", benzene(), _cells(), [molecule(min_size=7), ring()]),
-    ("c60-molecule-1x1x1", c60_poscar(), _cells(supercell=(1, 1, 1)), [molecule()]),
-    ("c60-molecule-2x2x2", c60_poscar(), _cells(supercell=(2, 2, 2)), [molecule()]),
-    ("c60-molecule-explicit-box", c60_poscar(), _cells(supercell=(1, 1, 1), box={"x": [0.0, 0.5]}), [molecule()]),
+    ("c60-molecule-1x1x1", c60_poscar(), _cells(), [molecule()]),
+    ("c60-molecule-2x2x2", c60_poscar(), _cells(box={"a": [0, 2], "b": [0, 2], "c": [0, 2]}), [molecule()]),
+    ("c60-molecule-explicit-box", c60_poscar(), _cells(box={"a": [0.0, 0.5]}), [molecule()]),
 ]
 
 
@@ -239,10 +237,10 @@ def test_a_molecule_with_the_most_copies_the_box_allows_does_not_throw():
     MAX_BOX_SITES (200,000). The box cap bounds a 4-atom molecule near 50,000 copies, far below node's argument limit
     (about 125,000 spread arguments), so this guards the path at its largest size, not the overflow itself."""
     a = 0.424  # a regular tetrahedron of edge 2 * a * sqrt(2), about 1.2 A
-    centre = 5.0
+    center = 5.0
     corners = [(1, 1, 1), (1, -1, -1), (-1, 1, -1), (-1, -1, 1)]
-    text = poscar(10.0, [("C", tuple(centre + a * c for c in corner)) for corner in corners])
-    box = {axis: [-17, 18] for axis in ("x", "y", "z")}
+    text = poscar(10.0, [("C", tuple(center + a * c for c in corner)) for corner in corners])
+    box = {axis: [-17, 18] for axis in ("a", "b", "c")}
     rule = molecule(min=0.5, max=1.5)
     (result,) = run([{"fn": "clusterRows", "args": [text, "POSCAR", _cells(box=box), [_rule_json(rule)]]}])
     assert "ok" in result, f"TypeScript clusters failed: {result.get('type')}: {result.get('error')}"

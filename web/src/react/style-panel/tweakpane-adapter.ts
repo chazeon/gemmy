@@ -12,13 +12,20 @@ import {
   isValueNode,
   structureKey,
 } from "./pane-model";
-import { CHANNEL_MAX, fromHex, toHex } from "./colour-hex";
-import { EYE, EYE_OFF } from "./eye-icons";
+import { fromHex, toHex } from "./color-hex";
+import { showFolderHeader } from "./folder-header";
 import { type FieldChecks, mountFieldChecks, showFieldChecks } from "./field-checks";
 import { mountFieldReset, showFieldReset } from "./field-reset";
 import { type FieldSizes, mountFieldSizes, readFieldSizes, showFieldSizes } from "./field-sizes";
-import { type FieldToggle, mountFieldToggle, showFieldToggle, showPointDisabled } from "./field-toggle";
-import { ORIGIN_ICONS } from "./origin-icons";
+import {
+  type FieldToggle,
+  mountFieldToggle,
+  showFieldToggle,
+  showPointDisabled,
+  showPointTitles,
+  showUnit,
+} from "./field-toggle";
+import { keepBarInPlace } from "./tab-anchor";
 import { WriteGate, sameValue } from "./tweakpane-commit";
 import { rangeHistogramBundle } from "./tweakpane-range-histogram";
 
@@ -27,6 +34,7 @@ interface Container {
   addBinding(target: object, key: string, params: Record<string, unknown>): Bound;
   addButton(params: { title: string }): { on(event: "click", handler: () => void): unknown };
   addFolder(params: { title: string; expanded: boolean }): Folder;
+  addTab(params: { pages: { title: string }[] }): Tab;
   addBlade(params: Record<string, unknown>): {
     element: HTMLElement;
     on(event: "click", handler: (ev: { index: number[] }) => void): unknown;
@@ -35,6 +43,11 @@ interface Container {
 interface Bound {
   element: HTMLElement;
   on(event: "change", handler: (ev: { value: unknown; last: boolean }) => void): unknown;
+}
+interface Tab {
+  element: HTMLElement;
+  pages: (Container & { selected: boolean })[];
+  on(event: "select", handler: (ev: { index: number }) => void): unknown;
 }
 interface Folder extends Container {
   title: string;
@@ -56,6 +69,8 @@ interface Slot {
   node: PaneNode;
   holder?: { value: unknown };
   folder?: Folder;
+  // A tabs node's blade: the tab on show follows the node's `selected` (the Atoms, Bonds and Shapes sections share one choice).
+  tabs?: Tab;
   // A number's toggle (field-toggle.ts) and the row it sits in.
   toggle?: { toggle: FieldToggle; row: HTMLElement };
   // A checks row's checkboxes (field-checks.ts).
@@ -64,12 +79,16 @@ interface Slot {
   sizes?: FieldSizes;
   // The reset button of a field that has a default (field-reset.ts).
   reset?: HTMLButtonElement;
+  // The label cell of a color or number row, where "mixed" is written (showMixed).
+  label?: HTMLElement;
   // The point row of a point3d node (its disabled boxes are written to it, field-toggle.ts).
   point?: HTMLElement;
 }
 
 // How long a folder flashes after a reveal (style.css, .dock-flash).
 const FLASH_MS = 1000;
+// The lines a note (a muted text row) has room for.
+const NOTE_ROWS = 2;
 
 // Whether each folder is open, by its title (a rule's name, which is its key). Kept here, not in the pane, so a rebuild (a
 // rule added or removed) keeps the folders the user opened, and a section that is shut and opened again keeps them too.
@@ -107,21 +126,30 @@ export class PaneAdapter {
   // Opens, scrolls to and flashes the folder with this key, and focuses its title when `focus` (a saved draft's rule).
   // False when no folder has it (yet).
   private showFolder(key: string, focus: boolean): boolean {
-    const folder = this.slots.find((slot) => slot.node.kind === "folder" && slot.node.title === key)?.folder;
+    // The same title can be on two tabs: the one on show is the one to reveal.
+    const named = this.slots.filter(
+      (slot) => slot.node.kind === "folder" && (slot.node.foldKey === key || slot.node.title === key),
+    );
+    const slot = named.find((entry) => entry.folder?.element.offsetParent !== null) ?? named[0];
+    const folder = slot?.folder;
     if (folder === undefined) return false;
-    folds.set(key, true);
+    folds.set(slot.node.kind === "folder" ? (slot.node.foldKey ?? slot.node.title) : key, true);
     folder.expanded = true;
     const element = folder.element;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     element.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
     if (focus) element.querySelector<HTMLElement>(".tp-fldv_b")?.focus({ preventScroll: true });
+    // A flash already running is restarted, so a second pick of the same object flashes again.
+    element.classList.remove("dock-flash");
+    void element.offsetWidth;
     element.classList.add("dock-flash");
     window.setTimeout(() => element.classList.remove("dock-flash"), FLASH_MS);
     return true;
   }
 
   dispose(): void {
-    this.pane?.dispose();
+    // Taking the pane down unselects its tabs, which Tweakpane reports as a change: it is not a commit.
+    this.gate.run(() => this.pane?.dispose());
     this.pane = null;
     this.slots = [];
     this.key = "";
@@ -146,7 +174,10 @@ export class PaneAdapter {
     this.slots.forEach((slot, index) => {
       const node = flat[index];
       slot.node = node;
-      if (slot.folder !== undefined && node.kind === "folder") showSummary(slot.folder, node);
+      if (slot.folder !== undefined && node.kind === "folder") showFolderHeader(slot.folder, node);
+      if (slot.tabs !== undefined && node.kind === "tabs") slot.tabs.pages[node.selected].selected = true;
+      if (slot.label !== undefined && (node.kind === "color" || node.kind === "number" || node.kind === "interval"))
+        showMixed(slot.label, node.label, node.mixed === true);
       if (slot.holder !== undefined && isValueNode(node)) slot.holder.value = tweakValue(node);
       if (slot.checks !== undefined && node.kind === "checks") showFieldChecks(slot.checks, node.items);
       if (slot.sizes !== undefined && node.kind === "sizes") showFieldSizes(slot.sizes, node.value);
@@ -191,11 +222,23 @@ function mountNodes(container: Container, nodes: readonly PaneNode[], gate: Writ
 function mountNode(container: Container, node: PaneNode, gate: WriteGate): Slot[] {
   const slot: Slot = { node };
   if (node.kind === "folder") {
-    const folder = container.addFolder({ title: node.title, expanded: folds.get(node.title) ?? node.expanded });
-    folder.on("fold", (ev) => folds.set(node.title, ev.expanded));
-    showSummary(folder, node);
+    const foldKey = node.foldKey ?? node.title;
+    const folder = container.addFolder({ title: node.title, expanded: folds.get(foldKey) ?? node.expanded });
+    folder.on("fold", (ev) => folds.set(foldKey, ev.expanded));
+    showFolderHeader(folder, node);
     slot.folder = folder;
     return [slot, ...mountNodes(slot.folder, node.children, gate)];
+  }
+  if (node.kind === "tabs") {
+    const tab = container.addTab({ pages: node.pages.map((page) => ({ title: page.title })) });
+    tab.pages[node.selected].selected = true;
+    slot.tabs = tab;
+    tab.on("select", (ev) => {
+      if (slot.node.kind !== "tabs" || !gate.accepts()) return;
+      const { commit } = slot.node;
+      keepBarInPlace(tab.element, () => commit(ev.index));
+    });
+    return [slot, ...node.pages.flatMap((page, index) => mountNodes(tab.pages[index], page.children, gate))];
   }
   if (node.kind === "button") {
     container.addButton({ title: node.title }).on("click", () => {
@@ -229,7 +272,16 @@ function mountNode(container: Container, node: PaneNode, gate: WriteGate): Slot[
         const current = slot.node;
         if (current.kind === "sizes" && current.default !== undefined) current.commit(current.default);
       });
+      showFieldReset(slot.reset, isChangedFromDefault(node)); // hidden at its default from the first draw
     }
+    return [slot];
+  }
+  if (node.kind === "note") {
+    // A muted line of text: Tweakpane's read-only text blade with no label, so it spans the row.
+    const holder = { value: node.text };
+    container
+      .addBinding(holder, "value", { readonly: true, multiline: true, rows: NOTE_ROWS, label: "" })
+      .element.classList.add("gemmy-note");
     return [slot];
   }
   slot.holder = { value: tweakValue(node) };
@@ -237,10 +289,20 @@ function mountNode(container: Container, node: PaneNode, gate: WriteGate): Slot[
   binding.on("change", (ev) => {
     if (ev.last && gate.accepts() && isValueNode(slot.node)) commitValue(slot.node, ev.value);
   });
+  // A live text field (the label filter) commits each keystroke; Tweakpane's change comes only when the edit ends.
+  if (node.kind === "text" && node.live === true) {
+    binding.element.querySelector("input")?.addEventListener("input", (event) => {
+      const current = slot.node;
+      if (current.kind === "text") current.commit((event.target as HTMLInputElement).value);
+    });
+  }
   if (node.kind === "point3d" && node.disabled !== undefined) {
     slot.point = binding.element;
     showPointDisabled(binding.element, node.disabled);
   }
+  if (node.kind === "point3d" && node.titles !== undefined) showPointTitles(binding.element, node.titles);
+  if (node.kind === "number" && node.unit !== undefined) showUnit(binding.element, node.unit);
+  if (node.kind === "checkbox" && node.roomy === true) binding.element.classList.add("gemmy-roomy");
   if (node.kind === "number" && node.toggle !== undefined) {
     const row = binding.element;
     const toggle = mountFieldToggle(row, (on) => {
@@ -250,6 +312,10 @@ function mountNode(container: Container, node: PaneNode, gate: WriteGate): Slot[
     slot.toggle = { toggle, row };
     showFieldToggle(toggle, row, node.toggle.value);
   }
+  if (node.kind === "number" || node.kind === "color" || node.kind === "interval") {
+    slot.label = binding.element.querySelector<HTMLElement>(".tp-lblv_l") ?? undefined;
+    if (slot.label !== undefined) showMixed(slot.label, node.label, node.mixed === true);
+  }
   if ((node.kind === "number" || node.kind === "color") && node.default !== undefined) {
     // The dot hangs in the row's gutter, so it is the row that takes it.
     slot.reset = mountFieldReset(binding.element, () => {
@@ -257,100 +323,16 @@ function mountNode(container: Container, node: PaneNode, gate: WriteGate): Slot[
       if (current.kind === "number" && current.default !== undefined) current.commit(current.default);
       else if (current.kind === "color" && current.default !== undefined) current.commit(current.default);
     });
+    showFieldReset(slot.reset, isChangedFromDefault(node)); // hidden at its default from the first draw
   }
   return [slot];
 }
 
-// The eye at the right end of an item's title row: a 14 px button that shows or hides the item without folding it. It is
-// injected here, once per folder, and its commit is read on each click, so it always writes the latest node. Its icons
-// are in eye-icons.ts.
-const eyeNodes = new WeakMap<
-  HTMLElement,
-  { title: string; visible: { value: boolean; commit(next: boolean): void } }
->();
-
-function showEye(button: HTMLElement, node: PaneNode & { kind: "folder" }): void {
-  let eye = button.querySelector<HTMLButtonElement>(":scope > .dock-eye");
-  if (node.visible === undefined) {
-    eye?.remove();
-    eyeNodes.delete(button);
-    delete button.dataset.hidden;
-    return;
-  }
-  if (eye === null) {
-    eye = document.createElement("button");
-    eye.type = "button";
-    eye.className = "dock-eye";
-    eye.addEventListener("click", (event) => {
-      event.stopPropagation(); // the eye shows or hides the item; the folder keeps its fold
-      event.preventDefault();
-      const current = eyeNodes.get(button);
-      current?.visible.commit(!current.visible.value);
-    });
-    button.append(eye);
-  }
-  eyeNodes.set(button, { title: node.title, visible: node.visible });
-  const shown = node.visible.value;
-  eye.setAttribute("aria-pressed", String(shown));
-  eye.setAttribute("aria-label", `${shown ? "Hide" : "Show"} ${node.title}`);
-  eye.title = `${shown ? "Hide" : "Show"} ${node.title}`;
-  eye.innerHTML = shown ? EYE : EYE_OFF;
-  if (shown) delete button.dataset.hidden;
-  else button.dataset.hidden = "";
-}
-
-// A folder's summary (the state it shows while shut) goes on its title button as data-summary: the page draws it at the
-// right, muted (style.css). Set on every refresh, so a change of state does not rebuild the pane.
-function showSummary(folder: Folder, node: PaneNode & { kind: "folder" }): void {
-  const button = folder.element.querySelector<HTMLElement>(":scope > .tp-fldv_b");
-  if (button === null) return;
-  showEye(button, node);
-  button.dataset.summary = node.summary ?? "";
-  button.title = node.title; // the full title, where the row truncates it (style.css)
-  showOrigin(button, node);
-  showDraftMark(button, node);
-  showSwatch(button, node);
-}
-
-// A rule's origin: an icon at the start of its summary, automatic (detected) or manual (the user's own). It is a real element,
-// labelled, so it is not icon-only for a screen reader. A row with no origin has none.
-function showOrigin(button: HTMLElement, node: PaneNode & { kind: "folder" }): void {
-  let mark = button.querySelector<HTMLElement>(":scope > .dock-origin");
-  if (node.origin === undefined) {
-    mark?.remove();
-    return;
-  }
-  if (mark === null) {
-    mark = document.createElement("span");
-    mark.className = "dock-origin";
-    mark.setAttribute("role", "img");
-    button.append(mark);
-  }
-  const icon = ORIGIN_ICONS[node.origin];
-  mark.setAttribute("aria-label", icon.label);
-  mark.title = icon.label;
-  mark.innerHTML = icon.svg;
-}
-
-// An add row (New bond, New shape) draws a "+" in the muted colour (style.css).
-function showDraftMark(button: HTMLElement, node: PaneNode & { kind: "folder" }): void {
-  if (node.draft === true) button.dataset.draft = "";
-  else delete button.dataset.draft;
-}
-
-// The colour dot before the name: its colour as a CSS variable, and a dim flag for a hidden item (style.css).
-function showSwatch(button: HTMLElement, node: PaneNode & { kind: "folder" }): void {
-  if (node.swatch === undefined) {
-    button.style.removeProperty("--swatch");
-    delete button.dataset.swatch;
-    delete button.dataset.dim;
-    return;
-  }
-  const { r, g, b, a } = node.swatch.rgba;
-  button.style.setProperty("--swatch", `rgb(${r * CHANNEL_MAX} ${g * CHANNEL_MAX} ${b * CHANNEL_MAX} / ${a})`);
-  button.dataset.swatch = "";
-  if (node.swatch.dim) button.dataset.dim = "";
-  else delete button.dataset.dim;
+// A field of a group whose members do not all take its value reads "mixed" after its label (the label cell is written, so a
+// change of the mark does not rebuild the pane).
+function showMixed(cell: HTMLElement, label: string, mixed: boolean): void {
+  cell.textContent = mixed ? `${label} (mixed)` : label;
+  cell.title = mixed ? "Some labels set their own value" : "";
 }
 
 // What a binding holds: an interval is Tweakpane's {min, max} object, the other controls hold their value as it is.
@@ -367,7 +349,7 @@ function tweakValue(node: ValueNode): unknown {
   }
 }
 
-// The options of a binding. A colour is hex text, with the alpha slider when the colour takes transparency (the text then
+// The options of a binding. A color is hex text, with the alpha slider when the color takes transparency (the text then
 // has eight digits); collapsed until opened. An absent min or max is left out.
 function bindingParams(node: ValueNode): Record<string, unknown> {
   const { label } = node;
@@ -402,7 +384,7 @@ function bindingParams(node: ValueNode): Record<string, unknown> {
 }
 
 // Hands one committed value to its node. Tweakpane's value has the shape of the control: a {min, max} object for an
-// interval, a {r, g, b, a} object for a colour, and the plain value otherwise.
+// interval, a {r, g, b, a} object for a color, and the plain value otherwise.
 function commitValue(node: ValueNode, raw: unknown): void {
   switch (node.kind) {
     // A read-only row never commits: its value is the readout's, written by the refresh.
@@ -414,7 +396,7 @@ function commitValue(node: ValueNode, raw: unknown): void {
       return;
     }
     case "color": {
-      // The text is compared as text, so a text that shows the colour already is not an edit.
+      // The text is compared as text, so a text that shows the color already is not an edit.
       const text = raw as string;
       const next = fromHex(text, node.value);
       if (next !== null && !sameValue(text, toHex(node.value, node.alpha))) node.commit(next);

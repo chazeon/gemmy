@@ -6,9 +6,9 @@ import numpy as np
 
 from gemmy.compile.bonds import cell_array
 from gemmy.compile.pipeline import compile_scene
-from gemmy.compile.selection import resolve_centre
-from gemmy.compile.sites import base_box, build_sites, repeat_structure, snap_sites, wrap_sites
-from gemmy.config import load_scene_config
+from gemmy.compile.selection import resolve_center
+from gemmy.compile.sites import build_sites, snap_sites, unit_cell_atoms
+from gemmy.config import load_scene_config, resolved_periodic
 from gemmy.readers import load_structure
 from golden import FIXTURES
 
@@ -18,14 +18,14 @@ def _round_trip(poscar, config_path):
     structure = load_structure(poscar)
     cfg = load_scene_config(config_path)
     scene = compile_scene(structure, cfg, base_dir=config_path.parent)
-    atoms = repeat_structure(structure, cfg.cell.supercell, cfg.cell.periodic)
+    periodic = resolved_periodic(cfg.cell, structure.pbc)
+    atoms = unit_cell_atoms(structure, periodic)
     cell = cell_array(atoms)
-    base = snap_sites(build_sites(structure, atoms), cell, cfg.cell.eps)
+    base = snap_sites(build_sites(structure, atoms), cell, cfg.cell.eps, periodic)
     by_index = {s.index: s for s in base}
-    shown = base_box(wrap_sites(base, cell, cfg.cell.periodic), cell, cfg.cell.box, cfg.cell.periodic, cfg.cell.eps)
     for point in scene.points:
         assert point.ref is not None
-        site = resolve_centre(point.ref, shown, by_index, cell)
+        site = resolve_center(point.ref, by_index, cell, periodic)
         np.testing.assert_allclose(site.position, point.position, atol=1e-9, err_msg=point.ref)
     return scene
 

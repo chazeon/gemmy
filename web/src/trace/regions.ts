@@ -10,7 +10,7 @@ import { type Attrs, svgEl } from "../export/svg-dom";
 import { type Ellipse, type View, vec3 } from "../export/view";
 import { OUTLINE_SIZE_FRACTION } from "../render/draw";
 import { type Curve, type EllipseCurve, coneCurves, cylinderCurves, instanceFrame, sphereCurves } from "./candidates";
-import { type ObjectStats, type Passes, boxOf, darkKey, idOf, keyAtCentre } from "./buffers";
+import { type ObjectStats, type Passes, boxOf, darkKey, idOf, keyAtCenter } from "./buffers";
 import { type Box, regionRings } from "./field";
 import { pointAt } from "./ellipse";
 import { type LinePass, onScreen } from "./edges";
@@ -20,10 +20,10 @@ import type { Project } from "./passes";
 import type { InstanceObject, TracedObject } from "./objects";
 import { type Stretch, ringPaths, stretchesOf } from "./stretch";
 
-// The seam trap: each fill is stroked in its own colour, this many output px outward, so the hairline seams between
-// neighbouring regions close.
+// The seam trap: each fill is stroked in its own color, this many output px outward, so the hairline seams between
+// neighboring regions close.
 const SEAM_TRAP_PX = 0.5;
-// A centred stroke's width is twice its outward reach: the seam trap's stroke is SEAM_TRAP_PX out on each side.
+// A centered stroke's width is twice its outward reach: the seam trap's stroke is SEAM_TRAP_PX out on each side.
 const SEAM_STROKE_WIDTH = 2 * SEAM_TRAP_PX;
 // A tiny atom's silhouette is a path through this many points on its ellipse.
 const SILHOUETTE_SAMPLES = 48;
@@ -48,13 +48,13 @@ export class Layers {
   }
 }
 
-// How an object looks: its sRGB fill colour, and the opacity it is drawn at (1 unless it is faded by opacity).
+// How an object looks: its sRGB fill color, and the opacity it is drawn at (1 unless it is faded by opacity).
 interface Paint {
   rgb: (obj: TracedObject) => number[];
   opacity: (obj: TracedObject) => number;
 }
 
-// The live view's outline shell, as the SVG draws it: its colour, the full width of the outline in output px (before
+// The live view's outline shell, as the SVG draws it: its color, the full width of the outline in output px (before
 // the user's scale), and whether the shell is capped to the shape's on-screen radius (the instanced meshes of the live
 // view are; the triad's plain meshes are not).
 export interface Outlines {
@@ -108,7 +108,7 @@ export function ownCurves(obj: TracedObject, view: View): Curve[] {
   switch (obj.kind) {
     case "sphere":
     case "dot":
-      return sphereCurves(view, vec3(obj.centre), obj.matrix[0]);
+      return sphereCurves(view, vec3(obj.center), obj.matrix[0]);
     case "cylinder":
       return cylinderCurves(obj.matrix, screenOf(view));
     case "cone":
@@ -136,7 +136,7 @@ function drawOrder(g: Group): { id: number; obj: TracedObject }[] {
   return g.objects
     .map((obj, i) => ({
       id: i + 1,
-      nearestDepth: g.thin(obj) ? g.project(vec3(obj.centre)).depth : g.stats.nearest[i + 1],
+      nearestDepth: g.thin(obj) ? g.project(vec3(obj.center)).depth : g.stats.nearest[i + 1],
       obj,
     }))
     .sort((p, q) => q.nearestDepth - p.nearestDepth);
@@ -201,12 +201,12 @@ function regionFill(g: Group, id: number, obj: TracedObject, box: Box): { fill: 
   return { fill, outline };
 }
 
-// A tiny object's fill: its exact silhouette, when it is the object at its centre and covers at least MIN_SILHOUETTE_PX.
+// A tiny object's fill: its exact silhouette, when it is the object at its center and covers at least MIN_SILHOUETTE_PX.
 // Otherwise nothing: a tiny fragment is dropped (the seam trap covers it).
 function tinySilhouette(g: Group, id: number, obj: TracedObject, regionPx: number): string {
   const exact = g.curves.own(id).find((c): c is EllipseCurve => c.kind === "ellipse");
-  const centre = g.project(vec3(obj.centre));
-  if (!exact || keyAtCentre(g.passes, centre) !== id || regionPx < MIN_SILHOUETTE_PX) return "";
+  const center = g.project(vec3(obj.center));
+  if (!exact || keyAtCenter(g.passes, center) !== id || regionPx < MIN_SILHOUETTE_PX) return "";
   return closedPath(silhouettePoints(exact.e));
 }
 
@@ -227,7 +227,7 @@ function toCss(ring: Pt[], scale: number): Pt[] {
 }
 
 // The live view's outline stroke: it thins with the shape's on-screen radius, so a sub-pixel shape gets none, as in the
-// live view. A centred stroke is twice its outward reach, and the cap is a share of the radius.
+// live view. A centered stroke is twice its outward reach, and the cap is a share of the radius.
 function outlineMarkup(g: Group, obj: TracedObject, d: string): SVGElement {
   const r = g.outlines.capped ? radiusPx(g.view, obj) : null;
   const width = r === null ? g.outlines.width / 2 : Math.min(g.outlines.width / 2, 2 * OUTLINE_SIZE_FRACTION * r);
@@ -241,12 +241,12 @@ function outlineMarkup(g: Group, obj: TracedObject, d: string): SVGElement {
   });
 }
 
-// A fill, stroked in its own colour SEAM_TRAP_PX outward, so the seams between neighbouring regions close.
-function seamTrapped(d: string, colour: string, extra: Attrs): SVGElement {
+// A fill, stroked in its own color SEAM_TRAP_PX outward, so the seams between neighboring regions close.
+function seamTrapped(d: string, color: string, extra: Attrs): SVGElement {
   return svgEl("path", {
     d,
-    fill: colour,
-    stroke: colour,
+    fill: color,
+    stroke: color,
     "stroke-width": SEAM_STROKE_WIDTH,
     "stroke-linejoin": "round",
     ...extra,
@@ -267,14 +267,14 @@ function traceThin(g: Group, layers: Layers, id: number, obj: InstanceObject): v
 // A bond or dot as a line: a bond is its axis as a stroke of its projected diameter, with round caps; a dot is a small
 // circle. Both keep only the parts the line pass shows with their id (three.js decided the visibility).
 function dotMarkup(obj: InstanceObject, lit: string, id: number, lines: LinePass, radius: number): SVGElement | null {
-  const p = lines.project(vec3(obj.centre));
+  const p = lines.project(vec3(obj.center));
   if (!onScreen(p)) return null; // behind the camera or not finite: nothing to draw
   if (!lines.shows(id, Math.floor(p.x), Math.floor(p.y))) return null;
   return svgEl("circle", { cx: p.x / lines.scale, cy: p.y / lines.scale, r: radius, fill: lit });
 }
 
 function barMarkup(obj: InstanceObject, lit: string, id: number, lines: LinePass, radius: number): SVGElement | null {
-  const c = vec3(obj.centre);
+  const c = vec3(obj.center);
   const { axis } = instanceFrame(obj.matrix);
   const d = segmentsPath(lines.spansOf(c.clone().sub(axis), c.clone().add(axis), id));
   return d
@@ -294,7 +294,7 @@ export function radiusPx(view: View, obj: TracedObject): number | null {
   let unit: number | null = null;
   if (obj.kind === "cylinder") unit = Math.hypot(m[0], m[1], m[2]);
   else if (obj.kind === "sphere" || obj.kind === "dot") unit = m[0];
-  return unit === null ? null : unit * view.pxPerUnit(view.toCam(vec3(obj.centre)));
+  return unit === null ? null : unit * view.pxPerUnit(view.toCam(vec3(obj.center)));
 }
 
 // A scene point's screen position in CSS px (the view's space, where the curves are written).

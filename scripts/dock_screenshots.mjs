@@ -2,13 +2,14 @@
 // folder (scripts/build_site.sh, with the repo's .venv gemmy), serves it, opens the front page, opens the stishovite
 // example's card and drops its POSCAR and config.toml, so the dock has the structure sections. Then it opens the dock,
 // expands the Atoms section, one bond folder, one shape folder and the Cell section, and captures, for each theme (the
-// system's colour scheme set through CDP, as tests/browser/driver.mjs does), the dock at 2x device scale and the whole
+// system's color scheme set through CDP, as tests/browser/driver.mjs does), the dock at 2x device scale and the whole
 // viewport. Chrome is the one tests/test_browser.py uses (GEMMY_CHROME overrides it).
 //
 // Run `npm --prefix web run build` first: the site is built from src/gemmy/viewer.
 //
-// Usage: node scripts/dock_screenshots.mjs <round>
-// Writes <scratchpad>/dock-shots/round-<round>/{light,dark}.png (the dock) and {light,dark}-full.png (the viewport).
+// Usage: node scripts/dock_screenshots.mjs [outDir]
+// Writes <outDir>/{light,dark}.png (the dock) and {light,dark}-full.png (the viewport). outDir defaults to
+// <OS temp folder>/gemmy-dock-shots, and is created if missing.
 import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -16,18 +17,16 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { connect } from "../tests/browser/cdp.mjs";
+const FLAG_TABLE = JSON.parse(readFileSync(new URL("../tests/browser/chrome-flags.json", import.meta.url), "utf8"));
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const SCRATCH = "/private/tmp/claude-501/-Volumes-Matee-Users-chazeon-Projects-blender-ssp/d4f58e5d-2d38-46ac-a147-d9fc36b9e78b/scratchpad";
 const CHROME = process.env.GEMMY_CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const FLAGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
-// The window's width: 1280 by default; DOCK_WIDTH sets another (the round's shots at each width).
+const FLAGS = FLAG_TABLE.software;
+// The window's width: 1280 by default; DOCK_WIDTH sets another (one run's shots at each width).
 const VIEWPORT = { width: Number(process.env.DOCK_WIDTH ?? 1280), height: 900 };
 const THEMES = ["light", "dark"];
 
-const round = process.argv[2];
-if (round === undefined) throw new Error("usage: node scripts/dock_screenshots.mjs <round>");
-const outDir = join(SCRATCH, "dock-shots", `round-${round}`);
+const outDir = resolve(process.argv[2] ?? join(tmpdir(), "gemmy-dock-shots"));
 mkdirSync(outDir, { recursive: true });
 
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -213,7 +212,7 @@ try {
     await sleep(800);
 
     // An atom selected on the structure tab, so the Selection section shows its rows: the first press that selects one (the
-    // stage's centre, then a few points around it) ends the search.
+    // stage's center, then a few points around it) ends the search.
     const stageBox = await evaluate(`(() => { const r = document.getElementById("stage").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
     for (const [dx, dy] of [[0, 0], [40, 0], [-40, 0], [0, 40], [0, -40], [80, 0], [-80, 0], [0, 80], [0, -80]]) {
       const x = stageBox.x + dx;
@@ -225,11 +224,11 @@ try {
       const picked = await evaluate(`!(document.querySelector("#info-body")?.textContent ?? "").includes("Click an atom")`);
       if (picked) break;
     }
-    // The toggle, pressed with the mouse (CDP Input events, at its centre), not with element.click(): one press shuts the dock
+    // The toggle, pressed with the mouse (CDP Input events, at its center), not with element.click(): one press shuts the dock
     // and leaves the selection as it is; a second press opens it again. A press that reaches the canvas would deselect.
-    const toggleCentre = () => evaluate(`(() => { const r = document.querySelector('#inspector-tab').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    const toggleCenter = () => evaluate(`(() => { const r = document.querySelector('#inspector-tab').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
     const pressToggle = async () => {
-      const at = await toggleCentre();
+      const at = await toggleCenter();
       await s("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y });
       await s("Input.dispatchMouseEvent", { type: "mousePressed", x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1 });
       await s("Input.dispatchMouseEvent", { type: "mouseReleased", x: at.x, y: at.y, button: "left", buttons: 0, clickCount: 1 });
@@ -354,7 +353,7 @@ try {
       const paneEdges = pane ? { left: pane.left - (dock.left + borderLeft), right: (dock.right - borderRight) - pane.right } : null;
       const emptyNote = [...document.querySelectorAll("#inspector p")].find((e) => e.textContent.includes("No polyhedra"));
       const noteX = xOf(emptyNote);
-      // The Tweakpane pane's own values (computed), for the Selection to copy: the container, a folder title, a labelled row.
+      // The Tweakpane pane's own values (computed), for the Selection to copy: the container, a folder title, a labeled row.
       const cs = (el) => { if (!el) return null; const c = getComputedStyle(el); const r = el.getBoundingClientRect(); return { x: r.left - dock.left, right: r.right - dock.left, top: r.top, height: r.height, paddingTop: c.paddingTop, paddingRight: c.paddingRight, paddingBottom: c.paddingBottom, paddingLeft: c.paddingLeft, fontSize: c.fontSize, fontWeight: c.fontWeight, lineHeight: c.lineHeight, rowGap: c.rowGap, marginTop: c.marginTop }; };
       const tpRoot = document.querySelector("#inspector .style-pane .tp-rotv_c");
       const tpFolder = [...document.querySelectorAll("#inspector .tp-fldv_b")].find((e) => e.querySelector(".tp-fldv_t")?.textContent.trim() === "Detect from radii");
@@ -375,7 +374,7 @@ try {
       const revealFolder = [...document.querySelectorAll("#inspector .tp-fldv")].find((f) => f.querySelector(".tp-fldv_t")?.textContent.trim() === "Si");
       const scrollBody = document.querySelector('#inspector [class*="overflow-y-auto"]')?.getBoundingClientRect();
       const revealed = revealFolder && scrollBody ? { expanded: revealFolder.classList.contains("tp-fldv-expanded"), inView: revealFolder.getBoundingClientRect().top >= scrollBody.top && revealFolder.getBoundingClientRect().bottom <= scrollBody.bottom } : null;
-      // The empty Shapes note (a structure with no polyhedra): its x, size and colour, to set beside the hint's.
+      // The empty Shapes note (a structure with no polyhedra): its x, size and color, to set beside the hint's.
       const emptyShapes = (() => { const p = [...document.querySelectorAll("#inspector p")].find((e) => e.textContent.includes("No polyhedra")); if (!p) return null; const c = getComputedStyle(p); const r = document.createRange(); r.selectNodeContents(p); return { x: r.getBoundingClientRect().left - dock.left, fontSize: c.fontSize, color: c.color }; })();
       // The toggle: how many there are, and where (its box from the viewport's right edge).
       const toggles = [...document.querySelectorAll('#inspector-tab')];

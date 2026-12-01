@@ -5,8 +5,8 @@
 | ![stishovite](../../docs/images/stishovite.png) | ![stishovite down c](../../docs/images/stishovite_c.png) |
 
 The high-pressure SiO2 polymorph: tetragonal P4_2/mnm, a = 4.1801 Å, c = 2.6678 Å, O at (x, x, 0) with
-x = 0.3062, shown as a 2x2x3 periodic supercell. Si is six-coordinated (4 × 1.758 Å + 2 × 1.810 Å). The
-SiO6 octahedra share edges in chains along c, and neighbouring chains share corners.
+x = 0.3062, shown in a window of 2x2x3 cells. Si is six-coordinated (4 × 1.758 Å + 2 × 1.810 Å). The
+SiO6 octahedra share edges in chains along c, and neighboring chains share corners.
 
 Polyhedra style for oxides: no bonds, Si spheres hidden (`"visible": false`) so only the SiO6 octahedra
 show, saturated red O. `image_centers: true` also builds the octahedra around boundary copies of Si, so

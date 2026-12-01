@@ -1,0 +1,19 @@
+{
+  "frames": [
+    {
+      "number": 1,
+      "timestep": null,
+      "start": 0,
+      "end": 118,
+      "canonical": "Fe O\n1.0\n  4.0 0.0 0.0\n  0.0 4.0 0.0\n  0.0 0.0 4.0\nFe O\n1 1\nDirect configuration=     1\n0.90 0.50 0.50\n0.50 0.50 0.50\n"
+    },
+    {
+      "number": 2,
+      "timestep": null,
+      "start": 118,
+      "end": 176,
+      "canonical": "Fe O\n1.0\n  4.0 0.0 0.0\n  0.0 4.0 0.0\n  0.0 0.0 4.0\nFe O\n1 1\nDirect configuration=     2\n0.05 0.50 0.50\n0.50 0.50 0.50\n"
+    }
+  ],
+  "droppedTail": true
+}

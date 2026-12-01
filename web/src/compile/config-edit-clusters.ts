@@ -9,8 +9,9 @@ export function setClusterVisible(config: SceneConfig, index: number, visible: b
   return editRule(config, "clusters", index, { visible });
 }
 
-export function setClusterColor(config: SceneConfig, index: number, color: Color): SceneConfig {
-  return editRule(config, "clusters", index, { color: [...color] });
+// The rule's own color; null removes it, so the rule follows the scheme again.
+export function setClusterColor(config: SceneConfig, index: number, color: Color | null): SceneConfig {
+  return editRule(config, "clusters", index, { color: color === null ? null : [...color] });
 }
 
 export function setClusterWindow(config: SceneConfig, index: number, min: number, max: number): SceneConfig {
@@ -50,8 +51,9 @@ export function addClusterRule(
   atoms: string[],
   min: number,
   max: number,
+  match: ClusterRule["match"],
 ): SceneConfig {
-  return addRule(config, "clusters", { kind, atoms: [...atoms], min, max });
+  return addRule(config, "clusters", { kind, atoms: [...atoms], match, min, max });
 }
 
 export function removeClusterRule(config: SceneConfig, index: number): SceneConfig {
@@ -60,7 +62,7 @@ export function removeClusterRule(config: SceneConfig, index: number): SceneConf
 
 // ---- Automatic rings: the ring rules detection owns, one per ring pattern ----------------------------------------------
 // Detection makes one ring rule per pattern ("C6", "C4N2"), so the page keeps the patterns it owns, as the polyhedra keep
-// their centres. The key is the ring's name with its kind (a molecule has no key, so it is never owned). A user's ring of
+// their centers. The key is the ring's name with its kind (a molecule has no key, so it is never owned). A user's ring of
 // the same name is not told apart from the automatic one: a rule the user edits leaves the set (the panel does that).
 
 // The key of a cluster row: "ring C6" for a ring named C6, "" for a molecule.
@@ -104,12 +106,12 @@ function ringFileRow(rule: ClusterRule): Row {
   return {
     kind: rule.kind,
     atoms: [...rule.atoms],
+    match: rule.match,
     min: rule.min_distance,
     max: rule.max_distance,
     min_size: rule.min_size,
     max_size: rule.max_size,
     flat: rule.flat,
-    color: [...rule.color],
     name: rule.name,
   };
 }

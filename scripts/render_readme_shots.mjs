@@ -9,7 +9,7 @@
 //   phone    a real iPhone's screen, 393 x 852 (an iPhone 15 Pro), with the details card over the page. The page's viewport is the
 //            screen less the status bar and the Safari bar: 393 x 706. It is drawn in a plain CSS frame made in Chrome (a black
 //            bezel, a status bar with the Dynamic Island, a Safari-style address bar under the page) and shot at 3x.
-// Both pictures are quantised to 256 colours with ImageMagick when it is installed (as scripts/render_examples.sh does).
+// Both pictures are quantized to 256 colors with ImageMagick when it is installed (as scripts/render_examples.sh does).
 // Chrome comes from GEMMY_CHROME or the usual place. Needs Node 22 or later.
 //
 // Usage: node scripts/render_readme_shots.mjs
@@ -20,11 +20,12 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { connect } from "../tests/browser/cdp.mjs";
+const FLAG_TABLE = JSON.parse(readFileSync(new URL("../tests/browser/chrome-flags.json", import.meta.url), "utf8"));
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = join(ROOT, "docs", "images");
 const CHROME = process.env.GEMMY_CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const FLAGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
+const FLAGS = FLAG_TABLE.software;
 const EXAMPLES = ["nacl", "ice-ih", "stishovite"];
 const SHOWN_FILE = "ice-ih";
 const DESKTOP = { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false };
@@ -182,8 +183,8 @@ async function openSections(page, names) {
   await sleep(600);
 }
 
-// 256 colours, as scripts/render_examples.sh does (ImageMagick). Without ImageMagick the Chrome picture is kept as it is.
-function quantise(input, output) {
+// 256 colors, as scripts/render_examples.sh does (ImageMagick). Without ImageMagick the Chrome picture is kept as it is.
+function quantize(input, output) {
   if (spawnSync("magick", ["-version"]).status !== 0) {
     copyFileSync(input, output);
     return;
@@ -280,8 +281,8 @@ try {
   writeFileSync(PHONE_FILE, Buffer.from(framed.data, "base64"));
   await browser.send("Target.closeTarget", { targetId: frame.targetId });
 
-  quantise(DESKTOP_FILE, join(OUT, "viewer-desktop.png"));
-  quantise(PHONE_FILE, join(OUT, "viewer-phone.png"));
+  quantize(DESKTOP_FILE, join(OUT, "viewer-desktop.png"));
+  quantize(PHONE_FILE, join(OUT, "viewer-phone.png"));
   log(`wrote ${join(OUT, "viewer-desktop.png")} and ${join(OUT, "viewer-phone.png")}`);
 } finally {
   browser?.close();

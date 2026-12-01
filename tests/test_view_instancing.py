@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import subprocess
 from pathlib import Path
 
@@ -113,6 +114,41 @@ def test_instances_are_grouped_by_shape_and_material(tmp_path: Path) -> None:
     assert got["dot", "m", False]["count"] > 1
 
 
+def _centers_y(group: dict) -> list[float]:
+    """The y of each instance's center (a dash or dot of the long bond along y)."""
+    return [_apply(group["matrices"][16 * i : 16 * i + 16], (0, 0, 0))[1] for i in range(group["count"])]
+
+
+def test_a_bond_colored_by_its_atoms_is_drawn_as_two_halves_in_two_materials(tmp_path: Path) -> None:
+    """With `b_material_id` a solid bond is two cylinders meeting at the midpoint, each dash that crosses it is cut
+    there, and each dot is in the half it is in: the half at a in `material_id`, the half at b in `b_material_id`."""
+    scene = json.loads(json.dumps(SCENE))
+    for bond in scene["primitives"]["bonds"]:
+        bond["b_material_id"] = "n"
+    script = tmp_path / "halves.mjs"
+    script.write_text(
+        header()
+        + f"\nconst data = {json.dumps(scene)};\n"
+        + "console.log(JSON.stringify(instanceGroups(data).map((g) => ({...g, count: g.refs.length}))));",
+        encoding="utf-8",
+    )
+    result = subprocess.run(["node", str(script)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    got = {(g["shape"], g["material"], g["outlined"]): g for g in json.loads(result.stdout)}
+    # The solid bond a (0,0,0) -> b (0,0,1): one cylinder per half, meeting at z = 0.5.
+    first, second = got["cylinder", "m", True], got["cylinder", "n", True]
+    assert first["count"] == second["count"] == 1
+    assert _apply(first["matrices"], (0, 0.5, 0)) == pytest.approx([0, 0, 0.5])
+    assert _apply(first["matrices"], (0, -0.5, 0)) == pytest.approx([0, 0, 0])
+    assert _apply(second["matrices"], (0, 0.5, 0)) == pytest.approx([0, 0, 1.0])
+    assert _apply(second["matrices"], (0, -0.5, 0)) == pytest.approx([0, 0, 0.5])
+    # The dashes and the dots of the long bond a -> far: each piece lies in one half, and both halves have some.
+    for shape in ("cylinder", "dot"):
+        in_a, in_b = got[shape, "m", False], got[shape, "n", False]
+        assert in_a["count"] > 0 and in_b["count"] > 0
+        assert max(_centers_y(in_a)) <= 1.5 + 1e-9 and min(_centers_y(in_b)) >= 1.5 - 1e-9
+
+
 def test_polyhedron_groups_map_triangles_back_to_polyhedra(tmp_path: Path) -> None:
     out = _run("console.log(JSON.stringify(polyhedronGroups(data)));", tmp_path)
     by_material = {g["material"]: g for g in out}
@@ -123,3 +159,97 @@ def test_polyhedron_groups_map_triangles_back_to_polyhedra(tmp_path: Path) -> No
     assert len(solid["positions"]) == 12 * 9
     assert by_material["n"]["owner"] == [1] * 6 and by_material["n"]["ranges"] == [[1, 0, 6]]
     assert len(solid["edges"]) % 6 == 0 and len(solid["edges"]) > 0
+
+
+# ---- the static output, pinned ----
+# The static instance lists (instanceGroups) and polyhedron lists (polyhedronGroups) are hashed for every committed
+# fixture and for one mutated scene: dashed and dotted bonds, tip and tail anchors, arrow and line displacements. The
+# hashes were made from the code before the motion frame (commit 3b575d4^, the pre-change render/instancing.ts), by
+# the same script as _static_hashes below, so a refactor that changes what is drawn at rest fails here.
+# To regenerate deliberately (only for an intended change to the static output, and say why in the commit):
+#   GEMMY_PRINT_HASHES=1 uv run pytest -s tests/test_view_instancing.py::test_static_output_is_pinned
+# then paste the printed dict into PINNED_HASHES.
+PINNED_HASHES: dict[str, str] = {
+    "benzene": "554e95a4c9c37d079e3ed661d3730bde71c012c86f656144278faa5ef86986aa",
+    "box": "7b2df23683af61a2ad0e75a275613c5b8e3d2307b03a0b561df40c8af8803d71",
+    "chair-cyclohexane": "46031504b1407818e0fa6effaacdeba0db76f5e6f9c46f535ddbbe55ba1a0b28",
+    "corner_poly": "8836f82c60c9451790f2894c397f237b983ce50301870d28a8d7db9ea81abb54",
+    "flat_poly": "40e237315e54112134d22d090d14e53a86837d3454bec5d996887397e8b6beab",
+    "hydroxide": "4a48bd0601bd97922eb8f7caed68582f2069c9f87e2ff2f647725ded2ab46d3e",
+    "labels": "00bf6981732e40fa617d9c47d5aec6a44b9f486fe26006b3ed10ff57f71b5737",
+    "mutated-benzene": "c870211e346def771c1ad5d5b1e440c0c3c61f173c45ad68f290cf3b9a4e950b",
+    "naphthalene": "838026261e32dfaa504e9bf27685e5c9c14b4287d1ccca718c1cb196bcea564a",
+    "rocksalt": "8d7fcf97ff1b5128711a95092933e2b58733f811210ff469de5f03263267c0d9",
+    "select_shell": "9e1a4242ae46c422a8f3846c7a60c764b9696b4aaecf43b16c4084df69f2d723",
+    "wrap": "69e528fe80e83c1dda4d78e87f7bdc6d6cc2f81abb569c282eb857781b561a4f",
+}
+FIXTURES = Path(__file__).parent / "fixtures"
+
+STATIC_HASH_SCRIPT = """
+import fs from "node:fs";
+import crypto from "node:crypto";
+const scenes = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+const hashes = {};
+for (const [name, scene] of Object.entries(scenes)) {
+  const groups = instanceGroups(scene).map(({ shape, material, outlined, matrices, refs, bonds }) => ({
+    shape, material, outlined, matrices, refs, bonds,
+  }));
+  const polys = polyhedronGroups(scene).map(({ material, positions, edges, owner, ranges }) => ({
+    material, positions, edges, owner, ranges,
+  }));
+  hashes[name] = crypto.createHash("sha256").update(JSON.stringify({ groups, polys })).digest("hex");
+}
+console.log(JSON.stringify(hashes));
+"""
+
+
+def pinned_scenes() -> dict[str, dict]:
+    """Every committed fixture's compiled scene, and the mutated benzene scene the hashes also cover."""
+    scenes = {
+        path.parent.name: json.loads(path.read_text(encoding="utf-8"))
+        for path in sorted(FIXTURES.glob("*/scene.golden.json"))
+    }
+    scene = json.loads((FIXTURES / "benzene" / "scene.golden.json").read_text(encoding="utf-8"))
+    bonds = scene["primitives"]["bonds"]
+    bonds[0]["style"] = "dashed"
+    bonds[1]["style"] = "dotted"
+    atom = scene["primitives"]["atoms"][0]
+    scene["primitives"]["displacements"] = [
+        {
+            "id": f"d{i}",
+            "start_point_id": atom["point_id"],
+            "vector": vector,
+            "mode": mode,
+            "anchor": anchor,
+            "radius": 0.1,
+            "material_id": atom["material_id"],
+        }
+        for i, (vector, mode, anchor) in enumerate(
+            [
+                ([0.0, 0.8, 0.0], "arrow", "tip"),
+                ([0.0, 0.0, 0.6], "arrow", "tail"),
+                ([0.5, 0.0, 0.0], "line", "tip"),
+                ([0.0, -0.4, 0.0], "line", "tail"),
+            ]
+        )
+    ]
+    scenes["mutated-benzene"] = scene
+    return scenes
+
+
+def _static_hashes(tmp_path: Path, scenes: dict[str, dict]) -> dict[str, str]:
+    scene_path = tmp_path / "scenes.json"
+    scene_path.write_text(json.dumps(scenes), encoding="utf-8")
+    script = tmp_path / "static_hashes.mjs"
+    script.write_text(header() + STATIC_HASH_SCRIPT, encoding="utf-8")
+    run = subprocess.run(["node", str(script), str(scene_path)], capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+    return json.loads(run.stdout)
+
+
+@pytest.mark.skipif(not available(), reason="node or web/node_modules is missing (cd web && npm ci)")
+def test_static_output_is_pinned(tmp_path: Path) -> None:
+    hashes = _static_hashes(tmp_path, pinned_scenes())
+    if os.environ.get("GEMMY_PRINT_HASHES"):
+        print(json.dumps(hashes, indent=2, sort_keys=True))
+    assert hashes == PINNED_HASHES, "the static output changed; see the comment above PINNED_HASHES"

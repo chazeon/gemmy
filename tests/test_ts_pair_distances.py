@@ -25,7 +25,6 @@ ROCKSALT = FIXTURES / "rocksalt" / "POSCAR"
 LABELS = FIXTURES / "labels" / "POSCAR"
 DUMMY_LABEL = FIXTURES / "structures" / "dummy-label" / "POSCAR"
 ROCKSALT_A = 4.2
-ONE_CELL = [1, 1, 1]
 PERIODIC = [True, True, True]
 DISTANCE_ABS = 1e-9
 
@@ -58,8 +57,8 @@ def _ok(result: dict[str, Any]) -> Any:
     return result["ok"]
 
 
-def pair_distances(text: str, cutoff: float, file_name: str = "POSCAR", supercell=ONE_CELL, periodic=PERIODIC):
-    (result,) = run([{"fn": "pairDistanceRows", "args": [text, file_name, cutoff, list(supercell), list(periodic)]}])
+def pair_distances(text: str, cutoff: float, file_name: str = "POSCAR", periodic=PERIODIC):
+    (result,) = run([{"fn": "pairDistanceRows", "args": [text, file_name, cutoff, list(periodic)]}])
     return _ok(result)
 
 
@@ -113,15 +112,6 @@ def test_pairs_are_keyed_with_the_smaller_symbol_first() -> None:
     assert pair("O", "Mg") in pair_distances(rocksalt_text(), 2.5)
     assert pair("Mg", "O") not in pair_distances(rocksalt_text(), 2.5)
     assert pair("O", "Si") in pair_distances(STISHOVITE_LIKE, 2.0)
-
-
-def test_a_supercell_gives_the_same_distances_as_the_cell() -> None:
-    """Pairs across the cell boundary come from the image atoms, so a 2x2x2 supercell holds the same shells."""
-    cell = pair_distances(rocksalt_text(), 4.5)
-    supercell = pair_distances(rocksalt_text(), 4.5, supercell=[2, 2, 2])
-    assert sorted(supercell) == sorted(cell)
-    for key in cell:
-        assert_distances(supercell[key], cell[key])
 
 
 MIXED_RINGS = FIXTURES / "mixed-labels" / "rings" / "POSCAR"
@@ -234,7 +224,7 @@ def test_a_dense_cell_stops_at_the_pair_budget_and_is_partial() -> None:
         [
             {
                 "fn": "pairDistanceRead",
-                "args": [_dense_text(10_000, 1.0), "POSCAR", 4.0, [1, 1, 1], [False, False, False]],
+                "args": [_dense_text(10_000, 1.0), "POSCAR", 4.0, [False, False, False]],
             }
         ]
     )
@@ -247,7 +237,7 @@ def test_a_dense_cell_stops_at_the_pair_budget_and_is_partial() -> None:
 
 def test_a_normal_cell_is_not_partial() -> None:
     (result,) = run(
-        [{"fn": "pairDistanceRead", "args": [ROCKSALT.read_text(encoding="utf-8"), "POSCAR", 4.0, [2, 2, 2], PERIODIC]}]
+        [{"fn": "pairDistanceRead", "args": [ROCKSALT.read_text(encoding="utf-8"), "POSCAR", 4.0, PERIODIC]}]
     )
     assert "ok" in result, result.get("error")
     assert result["ok"]["partial"] is False

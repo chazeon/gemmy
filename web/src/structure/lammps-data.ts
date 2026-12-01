@@ -1,6 +1,7 @@
 // LAMMPS data text, handled before fastatoms reads it, for the rules fastatoms does not meet (the contract's R1 and
 // R13). Each function gives text or a table for the reader; none reads a file. Python's readers/lammps_data.py and
 // readers/typemap.py hold the same rules.
+import { linesOf } from "./grammar";
 import { elementOfLabel } from "./elements";
 
 // The three tilt labels of a restricted box, in the order fastatoms reads them.
@@ -29,8 +30,7 @@ function splitComment(line: string): { words: string[]; comment: string | undefi
 // R1: the tilt values of a data file's header, written in xy xz yz order with their labels, so that fastatoms (which
 // reads them by position) reads each one by its label.
 export function tiltsInLabelOrder(text: string): string {
-  return text
-    .split("\n")
+  return linesOf(text)
     .map((line) => {
       const match = TILT_LINE.exec(line.replace(/\r$/, ""));
       if (match === null) return line;
@@ -45,14 +45,14 @@ export function tiltsInLabelOrder(text: string): string {
 
 // What a data file says about its types, for the types with no label: the Masses comment of each (R13's step 2).
 export interface DataTypeNames {
-  labelled: Set<number>;
+  labeled: Set<number>;
   comments: Map<number, string>;
 }
 
 // The type names of a data file: the types with an `Atom Type Labels` entry, and each Masses comment (by type number;
 // a Masses row may name its type by label, which is resolved through the labels).
 export function dataTypeNames(text: string): DataTypeNames {
-  const lines = text.split(/\r\n|\r|\n/).slice(1);
+  const lines = linesOf(text).slice(1);
   const labelNumbers = new Map<string, number>();
   let section = "";
   const masses: { key: string; comment: string | undefined }[] = [];
@@ -73,19 +73,19 @@ export function dataTypeNames(text: string): DataTypeNames {
   }
   for (const [number, label] of labelRows) labelNumbers.set(label, number);
   const numberOf = (key: string) => (/^\d+$/.test(key) ? Number(key) : labelNumbers.get(key));
-  const labelled = new Set(labelRows.map(([number]) => number));
+  const labeled = new Set(labelRows.map(([number]) => number));
   const comments = new Map<number, string>();
   for (const row of masses) {
     const number = numberOf(row.key);
     if (number !== undefined && row.comment !== undefined) comments.set(number, row.comment);
   }
-  return { labelled, comments };
+  return { labeled, comments };
 }
 
 // R13 for a file with no map: a type with an element-naming Masses comment is that element, keyed by the comment; a type
 // with no label and no such comment is keyed by its type number (its element is the one its mass names, fastatoms').
 export function noMapIdentity(names: DataTypeNames, type: number): { element?: string; key?: string } {
-  if (names.labelled.has(type)) return {};
+  if (names.labeled.has(type)) return {};
   const comment = names.comments.get(type);
   if (comment !== undefined) {
     const element = elementOfLabel(comment);

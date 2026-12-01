@@ -1,8 +1,8 @@
-// Bonds: the neighbour graph, rule matching, bond detection, closing (the last pass over the shown set) and secondary
+// Bonds: the neighbor graph, rule matching, bond detection, closing (the last pass over the shown set) and secondary
 // completion of polyhedron ligands (compile/bonds.py). Every order here is Python's: lists keep their order.
 import type { NeighborSource } from "../structure/structure";
 import type { BondRule } from "./config";
-import { type Cell, type PointKey, type Shift, type Site, addShifts, image, nameMatches, pointKey } from "./sites";
+import { type Cell, type PointKey, type Shift, type Site, addShifts, image, pointKey, ruleNameMatches } from "./sites";
 
 export interface Neighbor {
   index: number;
@@ -21,7 +21,7 @@ function compareNeighbors(a: Neighbor, b: Neighbor): number {
   return 0;
 }
 
-// Neighbours of each supercell atom within the cutoff, each list sorted by (index, shift).
+// Neighbors of each unit-cell atom within the cutoff, each list sorted by (index, shift).
 export function buildNeighborGraph(source: NeighborSource, cutoff: number): NeighborGraph {
   const graph: NeighborGraph = new Map();
   if (cutoff <= 0) return graph;
@@ -37,7 +37,7 @@ export function buildNeighborGraph(source: NeighborSource, cutoff: number): Neig
   return graph;
 }
 
-// The site with this supercell index (the unshifted, snapped origin of every image).
+// The site with this unit-cell index (the unshifted, snapped origin of every image).
 export function siteAt(byIndex: Map<number, Site>, index: number): Site {
   const site = byIndex.get(index);
   if (site === undefined) throw new Error(`no site with index ${index}`);
@@ -52,17 +52,44 @@ export function pairKey(a: PointKey, b: PointKey): string {
 
 // Whether a bond rule names the pair, in either orientation.
 export function bondMatches(rule: BondRule, a: Site, b: Site): boolean {
-  return (nameMatches(rule.a, a) && nameMatches(rule.b, b)) || (nameMatches(rule.a, b) && nameMatches(rule.b, a));
+  const { match } = rule;
+  return (
+    (ruleNameMatches(match, rule.a, a) && ruleNameMatches(match, rule.b, b)) ||
+    (ruleNameMatches(match, rule.a, b) && ruleNameMatches(match, rule.b, a))
+  );
 }
 
-// The first visible rule that names the pair and whose distance window holds `distance`; earlier rules win.
+// Whether some label rule names the pair (a label rule is the pair's own: element rules give way to it).
+export function labelRuleNames(rules: BondRule[], a: Site, b: Site): boolean {
+  return rules.some((rule) => rule.match === "labels" && bondMatches(rule, a, b));
+}
+
+// The visible rules that apply to a pair by their names alone, whatever the distance (the motion bake reads their windows
+// itself): the label rules that name it, or, when none does, the element rules that name it. The same precedence as
+// bestBondRule.
+export function rulesNaming(rules: BondRule[], a: Site, b: Site): BondRule[] {
+  const kind = labelRuleNames(rules, a, b) ? "labels" : "elements";
+  return rules.filter((rule) => rule.match === kind && rule.visible && bondMatches(rule, a, b));
+}
+
+function drawsAt(rule: BondRule, kind: BondRule["match"], a: Site, b: Site, distance: number): boolean {
+  return (
+    rule.match === kind &&
+    rule.visible &&
+    rule.min_distance <= distance &&
+    distance <= rule.max_distance &&
+    bondMatches(rule, a, b)
+  );
+}
+
+// The rule that draws the pair: the first visible label rule that names it and whose distance window holds `distance`.
+// When a label rule names the pair at all (whatever its window or visibility), no element rule draws it; otherwise the
+// first visible element rule that names it and whose window holds `distance`.
 export function bestBondRule(rules: BondRule[], a: Site, b: Site, distance: number): BondRule | null {
-  for (const rule of rules) {
-    if (rule.visible && rule.min_distance <= distance && distance <= rule.max_distance && bondMatches(rule, a, b)) {
-      return rule;
-    }
-  }
-  return null;
+  const own = rules.find((rule) => drawsAt(rule, "labels", a, b, distance));
+  if (own !== undefined) return own;
+  if (labelRuleNames(rules, a, b)) return null;
+  return rules.find((rule) => drawsAt(rule, "elements", a, b, distance)) ?? null;
 }
 
 export interface BondSpec {
@@ -71,7 +98,7 @@ export interface BondSpec {
   rule: BondRule;
 }
 
-// Bonds from every shown site to its neighbour images; the first matching rule wins. A bond whose far atom is not in
+// Bonds from every shown site to its neighbor images; the first matching rule wins. A bond whose far atom is not in
 // `shown` (by index) is skipped. Rules with `complete: none`, and every rule under an active selection (`strict`),
 // also skip a far end outside `shown`. Each geometric bond is returned once.
 export function findBonds(
@@ -82,13 +109,11 @@ export function findBonds(
   cell: Cell,
   strict = false,
 ): BondSpec[] {
-  const shownIndices = new Set(shown.map((site) => site.index));
   const shownKeys = new Set(shown.map(pointKey));
   const seen = new Set<string>();
   const out: BondSpec[] = [];
   for (const a of shown) {
     for (const nb of graph.get(a.index) ?? []) {
-      if (!shownIndices.has(nb.index)) continue;
       const b = image(siteAt(byIndex, nb.index), addShifts(a.shift, nb.shift), cell);
       const key = pairKey(pointKey(a), pointKey(b));
       if (seen.has(key)) continue;
@@ -141,12 +166,14 @@ export function completionRules(rules: BondRule[]): BondRule[] {
   return rules.filter((rule) => rule.visible && rule.complete === "polyhedra");
 }
 
-// The nearest bonded partner per rule (one per ligand per rule), one hop only.
+// The nearest bonded partner per rule (one per ligand per rule), one hop only. `rules` are the completing rules,
+// `allRules` every rule: an element rule leaves a pair that a label rule names.
 export function completeLigand(
   ligand: Site,
   byIndex: Map<number, Site>,
   graph: NeighborGraph,
   rules: BondRule[],
+  allRules: BondRule[],
   cell: Cell,
 ): Completion[] {
   const out: Completion[] = [];
@@ -156,6 +183,7 @@ export function completeLigand(
       const base = siteAt(byIndex, nb.index);
       if (!bondMatches(rule, ligand, base)) continue;
       if (!(rule.min_distance <= nb.distance && nb.distance <= rule.max_distance)) continue;
+      if (rule.match === "elements" && labelRuleNames(allRules, ligand, base)) continue;
       if (best === null || nb.distance < best.distance) {
         best = { distance: nb.distance, partner: image(base, addShifts(ligand.shift, nb.shift), cell) };
       }

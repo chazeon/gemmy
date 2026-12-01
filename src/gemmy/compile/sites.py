@@ -9,6 +9,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 from ase import Atoms
 
+from ..config import RuleMatch
 from ..readers.record import Structure
 from ..scene import Vec3
 from . import lattice
@@ -16,7 +17,7 @@ from . import lattice
 
 @dataclass(frozen=True, slots=True)
 class Site:
-    """One atom position. `index` is the supercell atom index; images keep it and set `shift`."""
+    """One atom position. `index` is the unit-cell atom index; images keep it and set `shift`."""
 
     index: int
     element: str
@@ -61,20 +62,18 @@ def name_matches(name: str, site: Site) -> bool:
     return name == site.label
 
 
-def repeat_structure(
-    structure: Structure,
-    supercell: tuple[int, int, int],
-    periodic: tuple[bool, bool, bool],
-) -> Atoms:
-    base = Atoms(
+def rule_name_matches(match: RuleMatch, name: str, site: Site) -> bool:
+    """Whether a rule's name is this site's label (match "labels") or its element (match "elements")."""
+    return name == (site.element if match == "elements" else site.label)
+
+
+def unit_cell_atoms(structure: Structure, periodic: tuple[bool, bool, bool]) -> Atoms:
+    return Atoms(
         symbols=[atom.element for atom in structure.atoms],
         scaled_positions=[atom.fractional for atom in structure.atoms],
         cell=np.asarray(structure.lattice, dtype=float),
         pbc=periodic,
     )
-    repeated = base.repeat(supercell)
-    repeated.set_pbc(periodic)
-    return repeated
 
 
 def build_sites(structure: Structure, atoms: Atoms) -> list[Site]:
@@ -88,7 +87,7 @@ def build_sites(structure: Structure, atoms: Atoms) -> list[Site]:
             Site(
                 index=i,
                 element=element,
-                label=keys[i % len(keys)] if keys else element,
+                label=keys[i] if keys else element,
                 fractional=(float(frac[0]), float(frac[1]), float(frac[2])),
                 position=(float(pos[0]), float(pos[1]), float(pos[2])),
             )
@@ -96,11 +95,12 @@ def build_sites(structure: Structure, atoms: Atoms) -> list[Site]:
     return sites
 
 
-def snap_sites(sites: list[Site], cell: np.ndarray, eps: float) -> list[Site]:
-    """Pull coordinates within eps of an integer onto it, so a structure written either way is the same site."""
+def snap_sites(sites: list[Site], cell: np.ndarray, eps: float, periodic: tuple[bool, bool, bool]) -> list[Site]:
+    """Pull coordinates within eps of an integer onto it on periodic axes, so a structure written either way is the
+    same site."""
     out: list[Site] = []
     for site in sites:
-        snapped = lattice.snap(site.fractional, site.position, cell, eps)
+        snapped = lattice.snap(site.fractional, site.position, cell, eps, periodic)
         out.append(site if snapped is None else replace(site, fractional=snapped.fractional, position=snapped.position))
     return out
 

@@ -4,13 +4,15 @@ import { signal } from "@preact/signals-core";
 import type { SectionId } from "../inspector/contract";
 import type { StyleTarget } from "./style-target";
 
-export const styleReveal = signal<(StyleTarget & { nonce: number; focus: boolean }) | null>(null);
+export const styleReveal = signal<(Pick<StyleTarget, "section" | "key"> & { nonce: number; focus: boolean }) | null>(
+  null,
+);
 let nonce = 0;
 let taken = 0;
 
 // A pick shows the folder without taking the focus (a focus would close a popover the user has open); a saved draft
 // focuses the rule it made, where the draft was.
-export function revealStyle(target: StyleTarget, focus = false): void {
+export function revealStyle(target: Pick<StyleTarget, "section" | "key">, focus = false): void {
   nonce += 1;
   styleReveal.value = { ...target, nonce, focus };
 }

@@ -1,0 +1,8 @@
+6
+Lattice="10 0 0 0 11 0 0 0 12" Properties=species:S:1:pos:R:3
+O 1 2 3
+H 1.5 2.2 3.1
+H 2 2.5 3.5
+Na 4 5 6
+Cl 6.5 1 2
+Ar 11.5 9.5 10.5

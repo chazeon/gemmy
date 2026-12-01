@@ -130,7 +130,7 @@ def _orient(n, edges, rng):
             dst = u
         for k in path:
             flip(k)
-    # Phase 2: randomise by reversing directed loops (keeps every O at exactly 2 donated H).
+    # Phase 2: randomize by reversing directed loops (keeps every O at exactly 2 donated H).
     for _ in range(20 * len(edges)):
         nodes, links = [rng.randrange(n)], []
         while True:

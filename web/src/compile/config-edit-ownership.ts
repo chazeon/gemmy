@@ -1,6 +1,6 @@
 // Part of the config edits: the shared machinery is in config-edit-draft.ts, read it first.
 //
-// Automatic rows: the rows detection owns, each under its owned key (a bond's element pair, a polyhedron's centre element,
+// Automatic rows: the rows detection owns, each under its owned key (a bond's element pair, a polyhedron's center element,
 // a ring's pattern). The page keeps the keys it owns (ui/structure-model.ts), so a re-detection can replace those rows and
 // leave the user's rows alone. A key a user row holds is the user's: detection does not place it again. The bonds,
 // polyhedra and clusters files use these helpers with their own key functions.

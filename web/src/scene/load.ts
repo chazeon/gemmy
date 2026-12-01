@@ -1,14 +1,17 @@
 // Build (or rebuild) everything drawn from a scene document: atoms, bonds and arrows as instanced meshes, polyhedra as
-// one triangle soup per material, and the cell box. The framing numbers come from scene/bounds.ts (the Blender frame).
+// one triangle soup per material, and the two box outlines. The framing numbers come from scene/bounds.ts (the Blender frame).
 import * as THREE from "three";
 import { baseDistance } from "../camera/framing";
 import { ZOOM_MAX, ZOOM_MIN } from "../camera/view-state";
-import { instanceGroups, isGhost, polyhedronGroups } from "../render/instancing";
+import { instanceGroups } from "../render/instancing";
+import { isGhost } from "../render/materials";
+import { type PolyhedronGroup, polyhedronGroups } from "../render/polyhedra";
 import { cellEdges } from "../geom/cell";
 import {
   SHAPES,
   boxMaterial,
   controls,
+  displayBoxMaterial,
   disposeScene,
   edgeMaterial,
   instanced,
@@ -19,7 +22,7 @@ import {
 } from "../render/draw";
 import type { Cell, Scene, Vec3 } from "../types";
 import type { Bounds } from "./bounds";
-import { type LoadedScene, type PolyTarget, loaded } from "../state";
+import { type DrawnMeshes, type LoadedScene, type PolyTarget, loaded } from "../state";
 
 // The orthographic far plane, in structure sizes from the camera. Only the orthographic camera's far plane is fixed
 // here: the perspective one moves with the camera (camera/view.ts syncClip).
@@ -34,17 +37,21 @@ export function load(doc: Scene, bounds: Bounds): void {
 // The scene's objects, built into a new LoadedScene (not yet on show).
 function build(doc: Scene, bounds: Bounds): LoadedScene {
   const extent = bounds.extent;
-  const centre = bounds.centre;
-  frame(centre, extent);
+  const center = bounds.center;
+  frame(center, extent);
+  // Made once: the meshes below and the motion's polyhedra (ui/trajectory-motion.ts) read the same groups.
+  const polyGroups = polyhedronGroups(doc);
   return {
     data: doc,
     points: new Map(doc.points.map((p) => [p.id, p])),
     polyhedra: doc.primitives.polyhedra,
-    centre,
+    center,
     extent,
     // A scene without a cell keeps the lattice of the scene before it.
     lattice: doc.cell ? latticeOf(doc.cell) : loaded.peek().lattice,
-    ...addObjects(doc, root),
+    polyGroups,
+    ...addObjects(doc, root, polyGroups),
+    motion: null, // a trajectory is attached to the scene once its frames are here (ui/trajectory-motion.ts)
   };
 }
 
@@ -54,16 +61,30 @@ function build(doc: Scene, bounds: Bounds): LoadedScene {
 function addObjects(
   doc: Scene,
   parent: THREE.Object3D,
-): Pick<LoadedScene, "atomGroup" | "bondGroup" | "polyGroup" | "polyTargets" | "box"> {
-  const { atomGroup, bondGroup } = addAtomsBondsAndArrows(doc, parent);
-  const { polyGroup, polyTargets } = addPolyhedra(doc, parent);
-  const box = addCellBox(doc.cell, parent);
-  return { atomGroup, bondGroup, polyGroup, polyTargets, box };
+  polyGroups: PolyhedronGroup[],
+): Pick<
+  LoadedScene,
+  "atomGroup" | "bondGroup" | "arrowGroup" | "polyGroup" | "polyTargets" | "unitCell" | "displayBox" | "drawn"
+> {
+  const { atomGroup, bondGroup, arrowGroup, instanced } = addAtomsBondsAndArrows(doc, parent);
+  const { polyGroup, polyTargets, polyhedra } = addPolyhedra(doc, parent, polyGroups);
+  const unitCell = addBoxEdges(doc.cell, parent, boxMaterial);
+  const displayBox = addBoxEdges(doc.display_box, parent, displayBoxMaterial);
+  return {
+    atomGroup,
+    bondGroup,
+    arrowGroup,
+    polyGroup,
+    polyTargets,
+    unitCell,
+    displayBox,
+    drawn: { instanced, polyhedra },
+  };
 }
 
-// Puts the structure's centre at the origin, and sets the camera's distance limits and far plane from its size.
-function frame(centre: Vec3, extent: number): void {
-  root.position.set(-centre[0], -centre[1], -centre[2]);
+// Puts the structure's center at the origin, and sets the camera's distance limits and far plane from its size.
+function frame(center: Vec3, extent: number): void {
+  root.position.set(-center[0], -center[1], -center[2]);
   orthoCamera.far = extent * ORTHO_FAR_EXTENTS;
   controls.minDistance = baseDistance(extent) / ZOOM_MAX;
   controls.maxDistance = baseDistance(extent) / ZOOM_MIN;
@@ -83,9 +104,11 @@ type ShapeName = keyof typeof SHAPES;
 function addAtomsBondsAndArrows(
   doc: Scene,
   parent: THREE.Object3D,
-): { atomGroup: THREE.Group; bondGroup: THREE.Group } {
+): { atomGroup: THREE.Group; bondGroup: THREE.Group; arrowGroup: THREE.Group; instanced: THREE.InstancedMesh[] } {
   const atomGroup = new THREE.Group();
   const bondGroup = new THREE.Group();
+  const arrowGroup = new THREE.Group();
+  const instancedMeshes: THREE.InstancedMesh[] = [];
   const shapes = new Map<ShapeName, THREE.BufferGeometry>();
   for (const g of instanceGroups(doc)) {
     const shapeName: ShapeName = g.shape;
@@ -96,22 +119,28 @@ function addAtomsBondsAndArrows(
     }
     const mesh = instanced(shape, toon(g.material, doc.materials), g.matrices);
     const isAtom = g.shape === "sphere";
-    const owner = isAtom ? atomGroup : bondGroup;
+    const owner = isAtom ? atomGroup : g.arrow ? arrowGroup : bondGroup;
     owner.add(mesh);
+    instancedMeshes.push(mesh);
     mesh.userData = isAtom ? { atoms: g.refs } : { bonds: g.bonds };
     if (g.outlined) owner.add(outlineOf(mesh));
   }
-  parent.add(atomGroup, bondGroup);
-  return { atomGroup, bondGroup };
+  parent.add(atomGroup, bondGroup, arrowGroup);
+  return { atomGroup, bondGroup, arrowGroup, instanced: instancedMeshes };
 }
 
 // One triangle soup per material, with flat faces wound outwards, and its edges as one set of line segments. Materials
 // with alpha < 1 are see-through ghosts drawn after the opaque atoms. A click gives a triangle, and owner[] says which
 // polyhedron it is.
-function addPolyhedra(doc: Scene, parent: THREE.Object3D): { polyGroup: THREE.Group; polyTargets: PolyTarget[] } {
+function addPolyhedra(
+  doc: Scene,
+  parent: THREE.Object3D,
+  polyGroups: PolyhedronGroup[],
+): { polyGroup: THREE.Group; polyTargets: PolyTarget[]; polyhedra: DrawnMeshes["polyhedra"] } {
   const polyGroup = new THREE.Group();
   const polyTargets = new Array<PolyTarget>(doc.primitives.polyhedra.length);
-  for (const g of polyhedronGroups(doc)) {
+  const polyhedra: DrawnMeshes["polyhedra"] = [];
+  for (const g of polyGroups) {
     const ghost = isGhost(doc.materials[g.material]);
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(g.positions, 3));
@@ -124,19 +153,25 @@ function addPolyhedra(doc: Scene, parent: THREE.Object3D): { polyGroup: THREE.Gr
     }
     const edgeGeometry = new THREE.BufferGeometry();
     edgeGeometry.setAttribute("position", new THREE.Float32BufferAttribute(g.edges, 3));
-    polyGroup.add(mesh, new THREE.LineSegments(edgeGeometry, edgeMaterial));
+    const edges = new THREE.LineSegments(edgeGeometry, edgeMaterial);
+    polyGroup.add(mesh, edges);
+    polyhedra.push({ faces: mesh, edges });
     if (!ghost) polyGroup.add(outlineOf(mesh));
   }
   parent.add(polyGroup);
-  return { polyGroup, polyTargets };
+  return { polyGroup, polyTargets, polyhedra };
 }
 
-// The twelve edges of the cell's parallelepiped, drawn as line segments. Shown only when the scene has a cell.
-function addCellBox(cell: Cell | null, parent: THREE.Object3D): THREE.LineSegments | null {
-  if (!cell) return null;
+// The twelve edges of a box (the unit cell or the display box), drawn as line segments. None when the scene has no such box.
+function addBoxEdges(
+  box: Cell | null,
+  parent: THREE.Object3D,
+  material: THREE.LineBasicMaterial,
+): THREE.LineSegments | null {
+  if (!box) return null;
   const boxGeometry = new THREE.BufferGeometry();
-  boxGeometry.setAttribute("position", new THREE.Float32BufferAttribute(cellEdges(cell).flat(2), 3));
-  const cellBox = new THREE.LineSegments(boxGeometry, boxMaterial);
-  parent.add(cellBox);
-  return cellBox;
+  boxGeometry.setAttribute("position", new THREE.Float32BufferAttribute(cellEdges(box).flat(2), 3));
+  const edges = new THREE.LineSegments(boxGeometry, material);
+  parent.add(edges);
+  return edges;
 }

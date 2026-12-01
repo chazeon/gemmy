@@ -7,6 +7,7 @@ import { STEP } from "../config";
 import { fit, zoom } from "../camera/view";
 import { FLY, type Held, type Motion, flying, letGo, panMotion, press, setShiftHeld, turnMotion } from "../camera/fly";
 import { beginRotation, releasePivot } from "./pivot";
+import { playback } from "../playback/model";
 import { card } from "./home";
 import { toggleHelp } from "./help";
 import { closeTopmost, toggleDetails } from "./panels";
@@ -25,7 +26,7 @@ export const SHORTCUT = {
   moveDown: ["Shift", "↓"],
   moveLeft: ["Shift", "←"],
   moveRight: ["Shift", "→"],
-  spinAnticlockwise: ["["],
+  spinCounterclockwise: ["["],
   spinClockwise: ["]"],
   zoomIn: ["+"],
   zoomOut: ["−"],
@@ -33,6 +34,9 @@ export const SHORTCUT = {
   info: ["i"],
   theme: ["t"],
   help: ["?"],
+  play: ["Space"],
+  stepBack: [","],
+  stepForward: ["."],
 } as const;
 
 // The keys that move the view while they are held, by key: the arrows turn (with Shift they pan) and [ ] spin.
@@ -57,16 +61,43 @@ const KEY_ACTIONS: Record<string, () => void> = {
 // The held keys' presses, by key code: the key's keyup lets its press go.
 const presses = new Map<string, Held>();
 
+// The controls that keep their keys: a field, a Tweakpane row or button, a menu or a popover. Both key rules below start from it.
+const TYPED_INTO =
+  "input, textarea, .tp-lblv, .tp-btnv, [data-slot=dropdown-menu-content], [data-slot=popover-content]";
 // Keys typed into a field, a slider (a histogram handle is a role=slider), a Tweakpane row or button, or a menu or popover, or
 // that come with a browser or system modifier.
-const KEYS_OF_THEIR_OWN = [
-  "input, textarea, [role=slider], .tp-lblv, .tp-btnv",
-  "[data-slot=dropdown-menu-content], [data-slot=popover-content]",
-].join(", ");
+const KEYS_OF_THEIR_OWN = `${TYPED_INTO}, [role=slider]`;
 
 // A key that a control has already handled (preventDefault) is its own, whatever its target.
 function isForFieldOrShortcut(e: KeyboardEvent): boolean {
   return e.defaultPrevented || closestOf(e.target, KEYS_OF_THEIR_OWN) !== null || e.metaKey || e.ctrlKey || e.altKey;
+}
+
+// The controls that take Space for themselves (a press): a focused one keeps it, so Space does not also play.
+const TAKES_SPACE =
+  "button, a[href], [role=button], [role=menuitem], [role=radio], [role=checkbox], [role=switch], [role=option]";
+// Where the player's keys are typed: a field, a Tweakpane row, a menu or a popover. A slider is not one of them, so the
+// player's keys work with a slider focused (the player's own slider, or a histogram handle).
+const TYPES_HERE = `${TYPED_INTO}, select, [contenteditable]`;
+
+// With a trajectory (more than one frame), Space plays and pauses, and the comma and period keys step a frame back and
+// forward, as in video players. The arrows keep turning the view (docs/ui.md, Player bar). Returns whether the key was the
+// player's; it runs before the other keys, and leaves a key a control has handled, or a key typed into a field, alone.
+function playbackKey(e: KeyboardEvent): boolean {
+  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return false;
+  if (!playback.hasTrajectory.peek()) return false;
+  if (closestOf(e.target, TYPES_HERE) !== null) return false;
+  if (e.key === " ") {
+    if (closestOf(e.target, TAKES_SPACE) !== null) return false;
+    // Holding Space repeats the key: the repeats are consumed, so a hold does not toggle at the repeat rate.
+    if (!e.repeat) playback.toggle();
+    return true;
+  }
+  if (e.key === "," || e.key === ".") {
+    playback.step(e.key === "." ? 1 : -1);
+    return true;
+  }
+  return false;
 }
 
 // A held key starts its press on its first keydown. The OS auto-repeat after it is the same press, so it is ignored. A
@@ -118,6 +149,10 @@ export function wireKeyboard(): void {
   );
   window.addEventListener("keydown", (e) => {
     setShiftHeld(e.shiftKey);
+    if (playbackKey(e)) {
+      e.preventDefault();
+      return;
+    }
     if (isForFieldOrShortcut(e)) return;
     if (pressHeldKey(e) || runShortcut(e)) e.preventDefault();
   });

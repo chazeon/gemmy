@@ -6,7 +6,7 @@
 //
 // This file is the machinery the concept files share: the file form the edits change (Draft), the rule lists and their
 // index checks, and the helpers that write a changed draft back through the schema. The concept files are
-// config-edit-elements, -bonds, -polyhedra, -clusters and -cell (and -ownership for the automatic rows).
+// config-edit-elements, -labels, -bonds, -polyhedra, -clusters, -cell and -motion (and -ownership for the automatic rows).
 import type { SceneConfig } from "./config";
 import { parseSceneConfig } from "./config";
 import { configToData } from "./config-export";
@@ -15,18 +15,20 @@ import { ConfigError } from "./config-errors";
 // A config in its file form (configToData): plain rows under the names the file uses (min and max, cells). An edit
 // changes a copy of it, and the schema reads the copy back, so the defaults are filled and any error names its key.
 interface CellDraft {
-  supercell: number[];
-  periodic: boolean[];
+  periodic?: boolean[];
   box: Row;
   [key: string]: unknown;
 }
 
 export interface Draft {
   elements: Record<string, Row>;
+  element_styles: Record<string, Row>;
   cells: CellDraft;
   bonds: Row[];
   polyhedra: Row[];
   clusters: Row[];
+  motion: Row;
+  labels: { elements: Row; [key: string]: unknown };
   [key: string]: unknown;
 }
 
@@ -34,7 +36,8 @@ export type Row = Record<string, unknown>;
 export type RuleList = "bonds" | "polyhedra" | "clusters";
 
 export function editDraft(config: SceneConfig, change: (draft: Draft) => Draft): SceneConfig {
-  const draft = configToData(config) as Draft;
+  // The file form leaves out an empty element_styles table; the edits read it as empty.
+  const draft = { element_styles: {}, ...configToData(config) } as Draft;
   return parseSceneConfig(change(draft));
 }
 

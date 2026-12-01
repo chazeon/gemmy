@@ -2,7 +2,7 @@
 // need, and the key path of an issue as the user wrote it. config.ts reads with these; config-export.ts uses isObject.
 import type * as z from "zod/mini";
 
-// The config is wrong: the message names the key path, as pydantic's does ("bonds.0.colour: Extra inputs ...").
+// The config is wrong: the message names the key path, as pydantic's does ("bonds.0.color: Extra inputs ...").
 export class ConfigError extends Error {}
 
 // The JSON names of the fields that have an alias (pydantic's AliasChoices): the first is the name a missing field is

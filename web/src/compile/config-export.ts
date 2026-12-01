@@ -24,16 +24,32 @@ export function configToJson(config: SceneConfig): string {
   return jsonText(data);
 }
 
-// The config as the file Python reads (scene_config_from_dict validates it back to the same model).
+// The config as the file Python reads (scene_config_from_dict validates it back to the same model). Two defaults are not
+// written: `match = "labels"` on a rule, and an empty `element_styles` table (TOML would still write its header). The `scheme`
+// table is written with the keys that differ from the defaults (atoms "auto", bonds "atoms"), and not at all when none does. The
+// edits (config-edit-draft.ts) read all of these back with their defaults.
 export function configToData(config: SceneConfig): Record<string, unknown> {
-  const { cell, bonds, polyhedra, clusters, ...rest } = config;
+  const { cell, bonds, polyhedra, clusters, element_styles: elementStyles, scheme, ...rest } = config;
+  const schemeFields = Object.entries(scheme).filter(([key, value]) => value !== SCHEME_DEFAULTS[key]);
   return {
     ...(dropUnset(rest) as Record<string, unknown>),
+    ...(schemeFields.length > 0 ? { scheme: Object.fromEntries(schemeFields) } : {}),
+    ...(Object.keys(elementStyles).length > 0 ? { element_styles: dropUnset(elementStyles) } : {}),
     cells: renameKeys(dropUnset(cell) as Record<string, unknown>, { cartesian_limits: "limits" }),
-    bonds: bonds.map((rule) => renameKeys(dropUnset(rule) as Record<string, unknown>, DISTANCE_NAMES)),
-    polyhedra: polyhedra.map((rule) => renameKeys(dropUnset(rule) as Record<string, unknown>, DISTANCE_NAMES)),
-    clusters: clusters.map((rule) => renameKeys(dropUnset(rule) as Record<string, unknown>, DISTANCE_NAMES)),
+    bonds: bonds.map(ruleData),
+    polyhedra: polyhedra.map(ruleData),
+    clusters: clusters.map(ruleData),
   };
+}
+
+// The scheme table's defaults: a key at its default is not written.
+const SCHEME_DEFAULTS: Readonly<Record<string, unknown>> = { atoms: "auto", bonds: "atoms" };
+
+// A rule as the file writes it: unset keys dropped, the distance keys under their file names, and no default `match`.
+function ruleData(rule: { match: string }): Record<string, unknown> {
+  const { match, ...rest } = rule;
+  const named = renameKeys(dropUnset(rest) as Record<string, unknown>, DISTANCE_NAMES);
+  return match === "labels" ? named : { ...named, match };
 }
 
 // JSON.stringify(value, null, 2) with one difference: a non-finite number is written as Infinity, -Infinity or NaN.

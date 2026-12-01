@@ -53,24 +53,42 @@ export function isInformative(signature: TypeSignature): boolean {
   return signature.masses !== null || signature.labels !== null;
 }
 
-// The signature of a file's types: `labels` and `types` are per atom (fastatoms's labels and the "type" array), and
-// `masses` the per-atom "masses" array when the file has one. Each id is described by its first atom.
-export function typeSignatureOf(
+// What a file's types are, in one pass over its atoms: the signature, and each id's atom count in the frame read. The
+// counts are kept out of the signature, which is a saved preset's identity (ui/type-presets.ts): a count is not a fact a
+// map can be matched by.
+export interface TypeCensus {
+  signature: TypeSignature;
+  counts: Record<number, number>;
+  // Whether the file can hold several frames (a dump, extended XYZ, XDATCAR): then the counts are of the frame read.
+  framed: boolean;
+}
+
+// The census of a file's types: `labels` and `types` are per atom (fastatoms's labels and the "type" array), and
+// `masses` the per-atom "masses" array when the file has one. Each id is described by its first atom. `framed` is the
+// file's own (TypeCensus.framed).
+export function typeCensusOf(
   labels: readonly string[],
   types: ArrayLike<number>,
   masses: ArrayLike<number> | null,
-): TypeSignature {
+  framed: boolean,
+): TypeCensus {
   const firstAtom = new Map<number, number>();
+  const counts: Record<number, number> = {};
   for (let k = 0; k < types.length; k++) {
     if (!firstAtom.has(types[k])) firstAtom.set(types[k], k);
+    counts[types[k]] = (counts[types[k]] ?? 0) + 1;
   }
   const ids = [...firstAtom.keys()].sort((a, b) => a - b);
   const atomOf = (id: number) => firstAtom.get(id) ?? 0;
   const namedLabels = ids.map((id) => (labels[atomOf(id)] === String(id) ? null : labels[atomOf(id)]));
   const named = namedLabels.some((label) => label !== null);
   return {
-    types: ids,
-    masses: masses === null ? null : ids.map((id) => masses[atomOf(id)]),
-    labels: named ? namedLabels : null,
+    signature: {
+      types: ids,
+      masses: masses === null ? null : ids.map((id) => masses[atomOf(id)]),
+      labels: named ? namedLabels : null,
+    },
+    counts,
+    framed,
   };
 }

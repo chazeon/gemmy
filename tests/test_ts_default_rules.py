@@ -23,8 +23,8 @@ DEFAULTS_TEXT = (ROOT / "configs" / "default.json").read_text(encoding="utf-8")
 DEPS_AVAILABLE = all(importlib.util.find_spec(m) is not None for m in ("ase", "numpy", "scipy", "pydantic"))
 TOLERANCE = 1e-9
 BOND_MIN = 0.4  # default-rules.ts BOND_MIN_DISTANCE
-ELEMENT_STYLES = ROOT / "web" / "src" / "compile" / "element-styles.json"
-SCHEMES = ROOT / "web" / "src" / "compile" / "schemes"
+ELEMENT_STYLES = ROOT / "src" / "gemmy" / "element_radii.json"
+SCHEMES = ROOT / "src" / "gemmy" / "schemes"
 
 pytestmark = [
     pytest.mark.skipif(not available(), reason="node or web/node_modules is missing (cd web && npm ci)"),
@@ -46,7 +46,7 @@ Direct
 0.0 0.5 0.0
 """
 
-# Pure fcc copper: its nearest neighbours (2.55 A) lie inside the Cu-Cu window, but two metals get no rule.
+# Pure fcc copper: its nearest neighbors (2.55 A) lie inside the Cu-Cu window, but two metals get no rule.
 COPPER_POSCAR = """Cu, fcc conventional cell
 1.0
 3.61 0.0 0.0
@@ -67,9 +67,13 @@ def _pairs(rules: list[dict[str, Any]]) -> set[frozenset[str]]:
 
 
 def _renamed(rule: dict[str, Any]) -> dict[str, Any]:
-    """A rule with the names the config file writes its distances under (min and max, as configToData does)."""
+    """A rule as configToData writes it: its distances under min and max, no default `match` and no unset key."""
     names = {"min_distance": "min", "max_distance": "max"}
-    return {names.get(key, key): value for key, value in rule.items()}
+    return {
+        names.get(key, key): value
+        for key, value in rule.items()
+        if (key, value) != ("match", "labels") and value is not None
+    }
 
 
 def _job(name: str, text: str) -> dict[str, Any]:
@@ -91,7 +95,7 @@ def _derived(path: str) -> dict[str, Any]:
 # ---- the rules the page derives ------------------------------------------------------------------------------------
 
 
-def test_rock_salt_mgo_gets_only_mg_o_with_the_nearest_neighbour_in_its_window() -> None:
+def test_rock_salt_mgo_gets_only_mg_o_with_the_nearest_neighbor_in_its_window() -> None:
     rules = _derived(str(FIXTURES / "rocksalt" / "POSCAR"))["rules"]
     assert _pairs(rules) == {frozenset({"Mg", "O"})}  # no Mg-Mg (two metals), no O-O
     [mg_o] = rules
@@ -135,20 +139,36 @@ MIXED_RINGS = FIXTURES / "mixed-labels" / "rings" / "POSCAR"
 MIXED_SILICA = FIXTURES / "mixed-labels" / "silica" / "POSCAR"
 
 
-def test_a_label_gets_bond_rules_of_its_own_though_its_element_is_shared() -> None:
-    # C and C_dna are both carbon: one window (C-C), but the bonds are named by label, each pair once and in order.
+def test_an_element_with_two_labels_gets_one_element_rule() -> None:
+    # C and C_dna are both carbon: one window (C-C), and one element rule (match "elements") serves every label pair.
     rules = _derived(str(MIXED_RINGS))["rules"]
-    assert [(rule["a"], rule["b"]) for rule in rules] == [("C", "C"), ("C", "C_dna"), ("C_dna", "C_dna")]
+    assert [(rule["a"], rule["b"], rule["match"]) for rule in rules] == [("C", "C", "elements")]
     # The C-C window: two covalent radii of 0.76 A, plus the 15% tolerance, from the bond minimum.
     for rule in rules:
         assert rule["min_distance"] == pytest.approx(BOND_MIN)
         assert rule["max_distance"] == pytest.approx(2 * 0.76 * 1.15, abs=1e-6)
 
 
-def test_a_second_si_label_gets_its_own_bond_rule() -> None:
-    # Si and Si_b are silicon: each bonds to O, so each label has its own O-Si rule, and O-O gets none.
+def test_a_second_si_label_shares_the_si_o_element_rule() -> None:
+    # Si and Si_b are silicon, each bonded to O: one O-Si element rule serves both, and O-O gets none.
     rules = _derived(str(MIXED_SILICA))["rules"]
-    assert [(rule["a"], rule["b"]) for rule in rules] == [("O", "Si"), ("O", "Si_b")]
+    assert [(rule["a"], rule["b"], rule["match"]) for rule in rules] == [("O", "Si", "elements")]
+
+
+def test_water_with_pdb_names_gets_one_h_o_element_rule(tmp_path: Path) -> None:
+    # OW, HW1 and HW2: hydrogen has two labels, so the O-H bonds are one rule by element, not two by label.
+    water = tmp_path / "POSCAR"
+    water.write_text(
+        "water\n1.0\n10 0 0\n0 10 0\n0 0 10\nOW HW1 HW2\n1 1 1\nCartesian\n5 5 5\n5.96 5 5\n5 5.96 5\n",
+        encoding="utf-8",
+    )
+    rules = _derived(str(water))["rules"]
+    assert [(rule["a"], rule["b"], rule["match"]) for rule in rules] == [("H", "O", "elements")]
+
+
+def test_an_element_with_one_label_keeps_label_rules() -> None:
+    rules = _derived(str(EXAMPLES / "stishovite" / "POSCAR"))["rules"]
+    assert {rule["match"] for rule in rules} == {"labels"}
 
 
 def test_every_default_rule_completes_nothing() -> None:
@@ -275,10 +295,10 @@ def _default_cell(path: Path) -> dict[str, Any]:
 def test_a_poscar_alone_is_periodic_on_all_three_axes_and_shows_the_unit_cell() -> None:
     cell = _default_cell(FIXTURES / "rocksalt" / "POSCAR")
     assert cell["periodic"] == [True, True, True]
-    assert cell["supercell"] == [1, 1, 1]
+    assert "box" not in cell  # the window is the unit cell
 
 
-# A C2 pair in a 5 A box: C has its VESTA colour, and a C-C pair is a bond.
+# A C2 pair in a 5 A box: C has its VESTA color, and a C-C pair is a bond.
 CARBON_POSCAR = """C2 in a box
 1.0
 5.0 0.0 0.0
@@ -302,42 +322,39 @@ def _default_config_of(path: Path) -> dict[str, Any]:
     return _default_config(path.name, path.read_text(encoding="utf-8"))
 
 
-def _table_entry(symbol: str) -> dict[str, Any]:
-    """The default (VESTA) colour and radius of an element, from the page's files."""
-    hex_colour = json.loads((SCHEMES / "vesta.json").read_text(encoding="utf-8"))["colours"][symbol]
+def _table_entry(symbol: str, scheme: str = "vesta") -> dict[str, Any]:
+    """The color and radius a scheme gives an element, from the files the page and the compile share."""
+    hex_color = json.loads((SCHEMES / f"{scheme}.json").read_text(encoding="utf-8"))["colors"][symbol]
     radius = json.loads(ELEMENT_STYLES.read_text(encoding="utf-8"))["radii"][symbol]
-    return {"color": [int(hex_colour[i : i + 2], 16) / 255 for i in (1, 3, 5)] + [1.0], "radius": radius}
+    return {"color": [int(hex_color[i : i + 2], 16) / 255 for i in (1, 3, 5)] + [1.0], "radius": radius}
 
 
-def test_carbon_alone_gets_its_vesta_colour_and_no_polyhedra() -> None:
+def test_carbon_alone_gets_no_color_and_no_polyhedra() -> None:
     config = _default_config("POSCAR", CARBON_POSCAR)
-    assert list(config["elements"]) == ["C"]
-    assert config["elements"]["C"]["color"] == _table_entry("C")["color"]
+    assert config["elementStyles"] == {}  # the scheme gives C its color; opening writes none
     assert config["polyhedra"] == 0
 
 
-def test_stishovite_alone_gets_si_and_o_styles_si_o_bonds_and_one_si_o6_polyhedron() -> None:
+def test_stishovite_alone_gets_si_o_bonds_and_one_si_o6_polyhedron_and_writes_no_color() -> None:
     config = _default_config_of(EXAMPLES / "stishovite" / "POSCAR")
-    assert set(config["elements"]) == {"Si", "O"}
-    assert config["elements"]["Si"]["color"] == _table_entry("Si")["color"]
-    assert config["elements"]["O"]["radius"] == _table_entry("O")["radius"]
+    assert config["elementStyles"] == {}
     assert {frozenset(pair) for pair in config["bonds"]} == {frozenset({"Si", "O"})}
     assert config["polyhedra"] == 1
+    assert all("color" not in rule for rule in config["data"]["polyhedra"] + config["data"]["bonds"])
 
 
-def test_an_unknown_element_gets_the_grey_default_entry() -> None:
+def test_an_unknown_element_has_no_default_entry_and_takes_the_built_in_gray() -> None:
     config = _default_config_of(FIXTURES / "rocksalt" / "POSCAR")
-    assert set(config["elements"]) == {"Mg", "O"}  # both have table entries: no default entry
+    assert config["elementStyles"] == {} and "default" not in config["elements"]
     dummy = _default_config("POSCAR", DUMMY_POSCAR)
-    assert set(dummy["elements"]) == {"Mg", "O", "default"}  # the X atom takes the grey default
-    assert dummy["elements"]["default"]["color"] == [0.5, 0.5, 0.5, 1.0]
+    assert dummy["elementStyles"] == {} and "default" not in dummy["elements"]  # the X atom is the built-in gray
 
 
 def test_an_extxyz_with_no_pbc_is_not_periodic() -> None:
     # The apoferritin extxyz says pbc="F F F", so its cell is shown with every axis off.
     cell = _default_cell(EXAMPLES / "apoferritin" / "apoferritin.extxyz")
     assert cell["periodic"] == [False, False, False]
-    assert cell["supercell"] == [1, 1, 1]
+    assert "box" not in cell  # the window is the unit cell
 
 
 # ---- detection options (tolerance, metal pairs) ---------------------------------------------------------------------
@@ -366,7 +383,7 @@ def test_metal_metal_on_gives_mg_mg_in_rocksalt() -> None:
 
 # ---- default polyhedra (web/src/compile/default-shapes.ts) -----------------------------------------------------------
 
-# Rock salt NaCl: the conventional 8-atom cell, a = 5.64 A. Each Na has six Cl neighbours at 2.82 A. Na-Na (3.99 A) is
+# Rock salt NaCl: the conventional 8-atom cell, a = 5.64 A. Each Na has six Cl neighbors at 2.82 A. Na-Na (3.99 A) is
 # two metals, so it has no window.
 NACL_POSCAR = """NaCl, rock salt
 1.0
@@ -386,7 +403,7 @@ Direct
 0.5 0.5 0.5
 """
 
-# A water molecule in a box: O is an anion and H is never a centre, so no element centres a polyhedron.
+# A water molecule in a box: O is an anion and H is never a center, so no element centers a polyhedron.
 WATER_POSCAR = """H2O in a box
 1.0
 10.0 0.0 0.0
@@ -407,8 +424,8 @@ def _default_polyhedra(name: str, text: str) -> list[dict[str, Any]]:
 
 
 def _polyhedron_names(text: str, tmp_path: Path) -> tuple[list[str], int]:
-    """The name of each polyhedron the page's default config compiles to, and how many points of the centre element
-    the scene holds (image centres included), read back by Python."""
+    """The name of each polyhedron the page's default config compiles to, and how many points of the center element
+    the scene holds (image centers included), read back by Python."""
     from gemmy.compile.pipeline import compile_scene_from_files
     from gemmy.config import scene_to_dict
 
@@ -419,8 +436,8 @@ def _polyhedron_names(text: str, tmp_path: Path) -> tuple[list[str], int]:
     poscar.write_text(text, encoding="utf-8")
     scene = scene_to_dict(compile_scene_from_files(config_path, poscar))
     names = [primitive["name"] for primitive in scene["primitives"]["polyhedra"]]
-    centre = next(rule["center"] for rule in config["polyhedra"])
-    return names, sum(point["element"] == centre for point in scene["points"])
+    center = next(rule["center"] for rule in config["polyhedra"])
+    return names, sum(point["element"] == center for point in scene["points"])
 
 
 def test_stishovite_gets_one_si_o_polyhedron() -> None:
@@ -428,27 +445,27 @@ def test_stishovite_gets_one_si_o_polyhedron() -> None:
     assert [(rule["center"], rule["ligands"]) for rule in rules] == [("Si", ["O"])]
 
 
-def test_stishovite_has_one_si_o6_polyhedron_per_si_point_image_centres_included(tmp_path: Path) -> None:
+def test_stishovite_has_one_si_o6_polyhedron_per_si_point_image_centers_included(tmp_path: Path) -> None:
     text = (EXAMPLES / "stishovite" / "POSCAR").read_text(encoding="utf-8")
-    names, centres = _polyhedron_names(text, tmp_path)
-    assert names == ["SiO6"] * centres
-    assert centres > 2  # the two Si of the cell, and the Si images on its faces and edges
+    names, centers = _polyhedron_names(text, tmp_path)
+    assert names == ["SiO6"] * centers
+    assert centers > 2  # the two Si of the cell, and the Si images on its faces and edges
 
 
 def test_rock_salt_nacl_gets_one_na_cl_polyhedron_of_six(tmp_path: Path) -> None:
     rules = _default_polyhedra("POSCAR", NACL_POSCAR)
     assert [(rule["center"], rule["ligands"]) for rule in rules] == [("Na", ["Cl"])]
-    names, centres = _polyhedron_names(NACL_POSCAR, tmp_path)
-    assert names == ["NaCl6"] * centres
-    assert centres > 4  # the four Na of the cell, and the Na images on its faces and edges
+    names, centers = _polyhedron_names(NACL_POSCAR, tmp_path)
+    assert names == ["NaCl6"] * centers
+    assert centers > 4  # the four Na of the cell, and the Na images on its faces and edges
 
 
-def test_a_molecule_with_no_anion_centre_gets_no_polyhedra() -> None:
+def test_a_molecule_with_no_anion_center_gets_no_polyhedra() -> None:
     assert _default_polyhedra("POSCAR", WATER_POSCAR) == []
 
 
-def test_a_protein_carbon_with_few_anion_neighbours_gets_no_polyhedron() -> None:
-    # The C2 pair has no O or F neighbour, so its carbons have a median of 0 anion neighbours: below MIN_COORDINATION.
+def test_a_protein_carbon_with_few_anion_neighbors_gets_no_polyhedron() -> None:
+    # The C2 pair has no O or F neighbor, so its carbons have a median of 0 anion neighbors: below MIN_COORDINATION.
     assert _default_polyhedra("POSCAR", CARBON_POSCAR) == []
 
 
@@ -494,86 +511,82 @@ def test_a_bond_no_polyhedron_covers_stays_visible() -> None:
     assert pairs[frozenset({"Si", "O"})] is False
 
 
-# ---- automatic polyhedra take their centre's colour (default-shapes.ts centreColourOf) ------------------------------
+# ---- automatic polyhedra take their center's color (style-resolve.ts shapeColorOf) ----------------------------------
 
 
-def _redetected(path: Path, colours: dict[str, list[float]]) -> dict[str, Any]:
-    """The config of a structure opened alone, its element colours set to `colours`, with its automatic polyhedra
-    Re-detected (redetectedPolyhedraFixture): the colours before and after, and the config's file form."""
-    job = {"fn": "redetectedPolyhedraFixture", "args": [path.name, path.read_text(encoding="utf-8"), colours]}
+def _redetected(path: Path, colors: dict[str, list[float]]) -> dict[str, Any]:
+    """The config of a structure opened alone, its element colors set to `colors`, with its automatic polyhedra
+    Re-detected (redetectedPolyhedraFixture): the colors the compile draws them in before and after, the file form."""
+    job = {"fn": "redetectedPolyhedraFixture", "args": [path.name, path.read_text(encoding="utf-8"), colors]}
     return _unwrap(run([job])[0])
 
 
-def test_stishovite_si_polyhedron_takes_the_si_element_colour() -> None:
-    [rule] = _default_polyhedra("POSCAR", (EXAMPLES / "stishovite" / "POSCAR").read_text(encoding="utf-8"))
-    assert rule["color"] == _table_entry("Si")["color"]
+def test_detected_polyhedra_set_no_color_so_they_follow_their_center() -> None:
+    for text, center in (((EXAMPLES / "stishovite" / "POSCAR").read_text(encoding="utf-8"), "Si"), (NACL_POSCAR, "Na")):
+        [rule] = _default_polyhedra("POSCAR", text)
+        assert rule["center"] == center
+        assert rule["color"] is None
 
 
-def test_rock_salt_na_polyhedron_takes_the_na_element_colour() -> None:
-    [rule] = _default_polyhedra("POSCAR", NACL_POSCAR)
-    assert rule["center"] == "Na"
-    assert rule["color"] == _table_entry("Na")["color"]
-
-
-def test_redetect_gives_the_same_colour() -> None:
+def test_redetect_gives_the_same_color() -> None:
     result = _redetected(EXAMPLES / "stishovite" / "POSCAR", {})
-    assert result["before"] == [_table_entry("Si")["color"]]
-    assert result["after"] == result["before"]
+    assert result["after"] == result["before"] and list(result["before"].values())[0] == pytest.approx(
+        _table_entry("Si", "vesta")["color"]  # Auto: a crystal takes VESTA
+    )
 
 
-def test_redetect_takes_the_colour_the_config_gives_the_centre(tmp_path: Path) -> None:
+def test_a_polyhedron_follows_the_color_the_config_gives_its_center_before_and_after_redetect() -> None:
     override = [0.1, 0.9, 0.1, 1.0]
     result = _redetected(EXAMPLES / "stishovite" / "POSCAR", {"Si": override})
-    assert result["before"] == [_table_entry("Si")["color"]]  # the polyhedron keeps its colour until Re-detect
-    assert result["after"] == [override]
-    # The exported config validates in Python, and its polyhedron rule carries the colour.
+    assert list(result["before"].values()) == [override] == list(result["after"].values())
+    # The exported config validates in Python, and its polyhedron rule carries no color.
     from gemmy.config import scene_config_from_dict
 
     config = scene_config_from_dict(result["data"])
-    assert [list(rule.color) for rule in config.polyhedra] == [override]
+    assert [rule.color for rule in config.polyhedra] == [None]
 
 
-# ---- automatic polyhedra hide their centre atoms (config-edit-polyhedra.ts) --------------------------------------
+# ---- automatic polyhedra hide their center atoms (config-edit-polyhedra.ts) --------------------------------------
 
 
-def _automatic_centres(path: Path, action: str) -> dict[str, Any]:
-    """The automatic centres of a structure opened alone, after `action` ("clear" or "redetect"): the visibility of each
-    element, the file form, and the file form after a second edit (automaticCentresFixture)."""
-    job = {"fn": "automaticCentresFixture", "args": [path.name, path.read_text(encoding="utf-8"), action]}
+def _automatic_centers(path: Path, action: str) -> dict[str, Any]:
+    """The automatic centers of a structure opened alone, after `action` ("clear" or "redetect"): the visibility of each
+    element, the file form, and the file form after a second edit (automaticCentersFixture)."""
+    job = {"fn": "automaticCentersFixture", "args": [path.name, path.read_text(encoding="utf-8"), action]}
     return _unwrap(run([job])[0])
 
 
 def test_stishovite_default_config_hides_si_and_shows_o() -> None:
     elements = _default_config_of(EXAMPLES / "stishovite" / "POSCAR")["elements"]
     assert elements["Si"]["visible"] is False
-    assert elements["O"]["visible"] is True
+    assert "O" not in elements  # no entry of its own: drawn
 
 
-def test_clear_automatic_shows_the_si_centre_again() -> None:
-    assert _automatic_centres(EXAMPLES / "stishovite" / "POSCAR", "clear")["visible"]["Si"] is True
+def test_clear_automatic_shows_the_si_center_again() -> None:
+    assert _automatic_centers(EXAMPLES / "stishovite" / "POSCAR", "clear")["visible"]["Si"] is True
 
 
 def test_redetect_is_idempotent_and_keeps_si_hidden() -> None:
-    result = _automatic_centres(EXAMPLES / "stishovite" / "POSCAR", "redetect")
+    result = _automatic_centers(EXAMPLES / "stishovite" / "POSCAR", "redetect")
     assert result["visible"]["Si"] is False
     assert result["again"] == result["data"]
 
 
-# ---- automatic polyhedra build on image centres (default-shapes.ts, config-edit-polyhedra.ts) --------------------
+# ---- automatic polyhedra build on image centers (default-shapes.ts, config-edit-polyhedra.ts) --------------------
 
 
-def test_stishovite_automatic_polyhedron_builds_on_image_centres() -> None:
+def test_stishovite_automatic_polyhedron_builds_on_image_centers() -> None:
     [rule] = _default_polyhedra("POSCAR", (EXAMPLES / "stishovite" / "POSCAR").read_text(encoding="utf-8"))
     assert rule["image_centers"] is True
 
 
-def test_uio_66_automatic_polyhedra_build_on_image_centres() -> None:
+def test_uio_66_automatic_polyhedra_build_on_image_centers() -> None:
     rules = _default_polyhedra("POSCAR", (EXAMPLES / "uio-66" / "POSCAR").read_text(encoding="utf-8"))
     assert [rule["center"] for rule in rules] == ["Zr"]
     assert all(rule["image_centers"] is True for rule in rules)
 
 
-def test_collinear_centre_with_no_polyhedron_keeps_its_atoms_and_bonds_visible() -> None:
+def test_collinear_center_with_no_polyhedron_keeps_its_atoms_and_bonds_visible() -> None:
     """Mg with four collinear O: detection counts four ligands and makes a polyhedron rule, but the compile skips it
     (its ligands have no hull, polyhedra.ts), so nothing is drawn. The Mg atoms and the Mg-O bonds stay visible."""
     text = poscar(
@@ -588,21 +601,21 @@ def test_collinear_centre_with_no_polyhedron_keeps_its_atoms_and_bonds_visible()
     )
     data = _default_config("POSCAR", text)["data"]
     assert [rule["center"] for rule in data["polyhedra"]] == ["Mg"]
-    assert data["elements"]["Mg"]["visible"] is True
+    assert data["elements"].get("Mg", {}).get("visible") is not False
     mg_o = [rule for rule in data["bonds"] if {rule["a"], rule["b"]} == {"Mg", "O"}]
     assert mg_o and all(rule.get("visible", True) for rule in mg_o)
 
 
-def test_redetect_keeps_image_centres_on() -> None:
+def test_redetect_keeps_image_centers_on() -> None:
     result = _redetected(EXAMPLES / "uio-66" / "POSCAR", {})
     assert result["data"]["polyhedra"]
     assert all(rule["image_centers"] is True for rule in result["data"]["polyhedra"])
 
 
-def test_uio_66_at_2x2x2_gets_one_polyhedron_per_zr_point() -> None:
-    # Every Zr point of the supercell is a centre, its periodic images included, and each draws its polyhedron.
+def test_uio_66_in_a_window_of_2x2x2_gets_one_polyhedron_per_zr_point() -> None:
+    # Every Zr point of the window is a center, its periodic images included, and each draws its polyhedron.
     data = _default_config_of(EXAMPLES / "uio-66" / "POSCAR")["data"]
-    data["cells"]["supercell"] = [2, 2, 2]
+    data["cells"]["box"] = {"a": [0, 2], "b": [0, 2], "c": [0, 2]}
     text = (EXAMPLES / "uio-66" / "POSCAR").read_text(encoding="utf-8")
     (result,) = run([{"fn": "compileFixture", "args": ["POSCAR", text, "config.json", json.dumps(data), {}]}])
     scene = _unwrap(result)["scene"]
@@ -686,11 +699,12 @@ def test_a_puckered_cyclohexane_gets_no_ring() -> None:
     assert _default_rings("POSCAR", CHAIR_POSCAR) == []
 
 
-def test_a_ring_of_c_dna_is_named_and_grouped_by_its_label() -> None:
-    # Two flat benzene-like rings, one of C and one of C_dna (a label of carbon): each gets a rule of its own, by label.
+def test_rings_of_two_labels_of_carbon_are_one_element_rule() -> None:
+    # Two flat benzene-like rings, one of C and one of C_dna (a label of carbon): carbon has two labels, so one rule
+    # names the element and draws both.
     text = MIXED_RINGS.read_text(encoding="utf-8")
     rules = _default_rings("POSCAR", text)
-    assert [(rule["atoms"], rule["name"]) for rule in rules] == [(["C"], "C 6-ring"), (["C_dna"], "C_dna 6-ring")]
+    assert [(rule["atoms"], rule["match"], rule["name"]) for rule in rules] == [(["C"], "elements", "C 6-ring")]
 
 
 def test_stishovite_gets_no_ring() -> None:
@@ -900,7 +914,7 @@ def test_a_160k_atom_rock_salt_runs_the_default_detection_without_a_range_error(
     detected = result["ok"]
     print(f"\n160k rock salt detection (ms): {detected['ms']}")
     assert detected["bonds"] == 1  # Na-Cl only: metal pairs and Cl-Cl get no default bond
-    assert detected["centres"] == ["Na"]
+    assert detected["centers"] == ["Na"]
     assert detected["rings"] == 0
 
 
@@ -963,14 +977,16 @@ def test_a_periodic_crystal_gets_polyhedra_and_no_rings(path: Path) -> None:
     assert data["clusters"] == []
 
 
-def test_a_centre_label_gets_a_polyhedron_of_its_own_with_its_label_ligands() -> None:
-    # Si and Si_b are both silicon: each is a centre of its own, coordinated by the O label.
+def test_two_center_labels_of_one_element_get_one_element_polyhedron() -> None:
+    # Si and Si_b are both silicon, coordinated by O: one element rule names the center element and the ligand element.
     data = _data_of(MIXED_SILICA)
-    assert [(rule["center"], rule["ligands"]) for rule in data["polyhedra"]] == [("Si", ["O"]), ("Si_b", ["O"])]
+    assert [(rule["center"], rule["ligands"], rule["match"]) for rule in data["polyhedra"]] == [
+        ("Si", ["O"], "elements")
+    ]
 
 
-def test_each_centre_label_draws_its_polyhedron_and_hides_its_own_atoms(tmp_path: Path) -> None:
-    # The centres of Si and Si_b each draw a polyhedron, and the atoms of both labels are hidden (no Si atom is shown).
+def test_each_center_label_draws_its_polyhedron_and_hides_its_own_atoms(tmp_path: Path) -> None:
+    # The one element rule draws a polyhedron for the centers of Si and Si_b, and the element's atoms are hidden.
     from gemmy.compile.pipeline import compile_scene_from_files
     from gemmy.config import scene_to_dict
 
@@ -982,8 +998,8 @@ def test_each_centre_label_draws_its_polyhedron_and_hides_its_own_atoms(tmp_path
     poscar.write_text(text, encoding="utf-8")
     scene = scene_to_dict(compile_scene_from_files(config_path, poscar))
     labels = {point["id"]: point["label"] for point in scene["points"]}
-    centres = [labels[polyhedron["center_point_id"]] for polyhedron in scene["primitives"]["polyhedra"]]
-    assert set(centres) == {"Si", "Si_b"}  # one per centre point, image centres included
+    centers = [labels[polyhedron["center_point_id"]] for polyhedron in scene["primitives"]["polyhedra"]]
+    assert set(centers) == {"Si", "Si_b"}  # one per center point, image centers included
     shown = [atom["label"] for atom in scene["primitives"]["atoms"]]
     assert not {"Si", "Si_b"} & set(shown)
 
@@ -1010,7 +1026,7 @@ def test_dna_is_a_molecule_with_rings_and_no_phosphate_polyhedra() -> None:
 
 def test_redetect_on_a_crystal_adds_polyhedra_and_no_rings() -> None:
     result = _redetected_shapes("POSCAR", STISHOVITE_PATH.read_text(encoding="utf-8"))
-    assert result["centres"] == ["Si"]
+    assert result["centers"] == ["Si"]
     assert result["patterns"] == []
     assert result["data"]["clusters"] == []
 
@@ -1018,18 +1034,18 @@ def test_redetect_on_a_crystal_adds_polyhedra_and_no_rings() -> None:
 def test_redetect_on_a_molecule_adds_rings_and_no_polyhedra() -> None:
     text = molecule_extxyz((FIXTURES / "benzene" / "POSCAR").read_text(encoding="utf-8"))
     result = _redetected_shapes(MOLECULE_NAME, text)
-    assert result["centres"] == []
+    assert result["centers"] == []
     assert [rule["name"] for rule in result["data"]["clusters"]] == ["C 6-ring"]
     assert result["data"]["polyhedra"] == []
 
 
 def test_redetect_on_dna_draws_no_phosphate_polyhedra() -> None:
     result = _redetected_shapes(DNA_PATH.name, DNA_PATH.read_text(encoding="utf-8"))
-    assert result["centres"] == []
+    assert result["centers"] == []
     assert result["data"]["polyhedra"] == []
 
 
-def test_redetect_keeps_a_collinear_centre_visible() -> None:
+def test_redetect_keeps_a_collinear_center_visible() -> None:
     """Mg with four collinear O (periodic, so a crystal): detection makes its rule, but the compile draws no polyhedron,
     so Re-detect hides nothing: the Mg atoms and the Mg-O bonds stay visible."""
     text = poscar(
@@ -1043,7 +1059,7 @@ def test_redetect_keeps_a_collinear_centre_visible() -> None:
         ],
     )
     data = _redetected_shapes("POSCAR", text)["data"]
-    assert data["elements"]["Mg"]["visible"] is True
+    assert data["elements"].get("Mg", {}).get("visible") is not False
     mg_o = [rule for rule in data["bonds"] if {rule["a"], rule["b"]} == {"Mg", "O"}]
     assert mg_o and all(rule.get("visible", True) for rule in mg_o)
 
@@ -1079,7 +1095,32 @@ def _unique_label_rocksalt(cells: int) -> str:
 
 
 def test_a_label_per_atom_detects_polyhedra_in_linear_time() -> None:
-    # Each centre used to scan every atom for its own label: quadratic, about 1.1 s here, against about 70 ms now.
-    detected = _unwrap(run([{"fn": "detectDefaultsTimed", "args": ["unique.poscar", _unique_label_rocksalt(14)]}])[0])
-    assert len(detected["centres"]) == 4 * 14**3  # every Mg atom is its own centre, with its own polyhedron
-    assert detected["ms"]["polyhedra"] < 500
+    # Each center used to scan every atom for its own label: quadratic. The check is the scaling, not a wall-clock
+    # bound, since the machine's load moves the times. The atoms grow by (22 / 14)^3, about 3.9. The best of three runs
+    # at each size takes about 3.9 times as long when the detection is linear, about 15 times when it is quadratic.
+    sizes = (14, 22)
+    jobs = []
+    for n in sizes:
+        for _ in range(3):
+            jobs.append({"fn": "detectDefaultsTimed", "args": ["unique.poscar", _unique_label_rocksalt(n)]})
+    results = [_unwrap(result) for result in run(jobs)]
+    best: dict[int, float] = {}
+    for n, detected in zip([n for n in sizes for _ in range(3)], results, strict=True):
+        # every Mg atom has a label of its own, so Mg is one element rule, and every Mg atom is its center
+        assert detected["centers"] == ["Mg"]
+        best[n] = min(best.get(n, float("inf")), detected["ms"]["polyhedra"])
+    assert best[22] / best[14] < 8
+
+
+def test_detection_reads_the_elements_the_label_map_gives() -> None:
+    """A label given another element is detected as that element: Mg given as Na has Na's covalent radius, so its bond
+    to O has another window, and the rule is still named by the labels."""
+    text = (ROOT / "tests" / "fixtures" / "rocksalt" / "POSCAR").read_text(encoding="utf-8")
+    [plain, mapped] = run(
+        [
+            {"fn": "detectedWithLabelElements", "args": ["POSCAR", text, {}]},
+            {"fn": "detectedWithLabelElements", "args": ["POSCAR", text, {"Mg": "Na"}]},
+        ]
+    )
+    assert [(rule["a"], rule["b"]) for rule in plain["ok"]] == [(rule["a"], rule["b"]) for rule in mapped["ok"]]
+    assert plain["ok"] and plain["ok"][0]["max"] != mapped["ok"][0]["max"]

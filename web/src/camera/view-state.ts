@@ -6,7 +6,7 @@ import {
   type Quat,
   applyQuaternion,
   baseDistance,
-  depthOfCentre,
+  depthOfCenter,
   fitZoom,
   fitZoomPersp,
   flyShift,
@@ -22,7 +22,7 @@ import { EPS } from "../config";
 import { type Vec, lerp, span, vadd, vdot, vscale, vsub } from "../geom/vector";
 
 export interface ViewState {
-  target: Vec; // the orbit point (the structure's centre is the origin)
+  target: Vec; // the orbit point (the structure's center is the origin)
   orientation: Quat; // camera space +z points at the viewer
   zoom: number; // perspective: base distance over the distance to the target; orthographic: camera.zoom
   projection: Projection;
@@ -47,7 +47,7 @@ export const upAxis = (orientation: Quat): number[] => applyQuaternion(orientati
 export const cameraPosition = (view: ViewState, extent: number): number[] =>
   vadd(view.target, vscale(backAxis(view.orientation), orbitDistance(view, extent)));
 
-// The readout's zoom: base distance over the camera's distance from the structure's centre. Derived, not stored: a
+// The readout's zoom: base distance over the camera's distance from the structure's center. Derived, not stored: a
 // pivot moves only the target, so the readout holds through it; a pan or a fly moves the camera, so it changes.
 export function shownZoom(view: ViewState, extent: number): number {
   if (view.projection !== "persp") return view.zoom;
@@ -146,13 +146,13 @@ export const flown = (view: ViewState, distance: number): ViewState => ({
   target: vadd(view.target, flyShift(view.orientation, distance)),
 });
 
-// Frames an object of `size` centred on `centre`.
-export function framed(view: ViewState, centre: Vec, size: number, extent: number, frame: Frame): ViewState {
+// Frames an object of `size` centered on `center`.
+export function framed(view: ViewState, center: Vec, size: number, extent: number, frame: Frame): ViewState {
   const zoom = frameZoom(view.projection, view.lens, size, extent, frame);
-  return { ...view, target: [...centre], zoom };
+  return { ...view, target: [...center], zoom };
 }
 
-// Looks at the centre from `direction`, with `up` on screen. Perspective goes back to the base distance (zoom 1).
+// Looks at the center from `direction`, with `up` on screen. Perspective goes back to the base distance (zoom 1).
 export function viewedFrom(view: ViewState, direction: Vec, up: Vec): ViewState {
   return {
     ...view,
@@ -162,7 +162,7 @@ export function viewedFrom(view: ViewState, direction: Vec, up: Vec): ViewState 
   };
 }
 
-// The pivot: the target moves onto the point the screen centre hits, the camera stays put. A hit nearer than
+// The pivot: the target moves onto the point the screen center hits, the camera stays put. A hit nearer than
 // minDistance pivots at minDistance (the trackball would push the camera back). Null when the hit is not nearer than
 // the target.
 export function pivoted(view: ViewState, hitDistance: number, minDistance: number, extent: number): ViewState | null {
@@ -176,10 +176,10 @@ export function pivoted(view: ViewState, hitDistance: number, minDistance: numbe
   };
 }
 
-// Lets the pivot go: the target slides along the view line to the depth of the centre, within the trackball's limits.
+// Lets the pivot go: the target slides along the view line to the depth of the center, within the trackball's limits.
 export function released(view: ViewState, extent: number, minDistance: number, maxDistance: number): ViewState {
   const position = cameraPosition(view, extent);
-  const along = MathUtils.clamp(depthOfCentre(position, view.orientation), minDistance, maxDistance);
+  const along = MathUtils.clamp(depthOfCenter(position, view.orientation), minDistance, maxDistance);
   return {
     ...view,
     target: vadd(position, vscale(viewForward(view.orientation), along)),

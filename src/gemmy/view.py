@@ -23,6 +23,9 @@ from .scene import SCENE_SCHEMA_VERSION, SceneDocument, check_references, check_
 from .settings import Axes
 
 VIEWER = Path(__file__).with_name("viewer")
+# The binary trajectory reader (chemfiles.js's browser module). A worker imports it from beside its own script, so a
+# hosted site and the live server serve it under this name next to the scripts.
+CHEMFILES_FILE = "chemfiles.mjs"
 # The placeholders of page.html and viewer.js (`__NAME__`), filled by render_page and shared_script. The constants are
 # the ones both fill, so they are listed once and both patterns are built from that list.
 _CONSTANT_PLACEHOLDERS = ("CONSTANTS_JSON", "AXIS_FONTS_JSON")
@@ -34,6 +37,7 @@ _PAGE_PLACEHOLDERS = (
     "SCENE_FILE",
     "MODE",
     "COMPILER",
+    "MOTION",
     "OPEN",
     "TABS",
 )
@@ -128,6 +132,11 @@ def _template(assets: tuple[str, str] | None) -> str:
     )
 
 
+def _script_meta(name: str, href: str | None) -> str:
+    """The meta that tells the viewer where a script of the page is, or nothing when the page has no such script."""
+    return "" if href is None else f'<meta name="{name}" content="{html.escape(href)}">'
+
+
 def render_page(
     scene_text: str,
     title: str,
@@ -138,17 +147,20 @@ def render_page(
     mode: str = "scene",
     assets: tuple[str, str] | None = None,
     compiler: str | None = None,
+    motion: str | None = None,
     open_files: bool = False,
     head: str | None = None,
 ) -> str:
     """The page with its placeholders filled. `mode` tells the viewer what to do when no scene is embedded: "live"
     (follow gemmy serve) or "load" (the loader). An embedded scene is always shown. `assets` (the hrefs of the
     shared style and viewer) makes the page use the site's shared files instead of carrying its own (see _template).
-    `compiler` is the href of compile.js, when the page can compile structures (its meta; none otherwise). `open_files`
-    turns on the viewer's open-other-files behaviour by default (web/src/ui/open-files.ts): the hosted site's pages
-    do. `head` is the page's head metadata (its <title>, description and social tags, see gemmy.site);
-    without it the title is "gemmy preview (title)"."""
-    compiler_meta = "" if compiler is None else f'<meta name="gemmy-compiler" content="{html.escape(compiler)}">'
+    `compiler` is the href of compile.js, when the page can compile structures (its meta; none otherwise), and `motion`
+    the href of motion.js, the trajectory worker, under the same rule. `open_files` turns on the viewer's
+    open-other-files behavior by default (web/src/ui/open-files.ts): the hosted site's pages do. `head` is the page's
+    head metadata (its <title>, description and social tags, see gemmy.site); without it the title is
+    "gemmy preview (title)"."""
+    compiler_meta = _script_meta("gemmy-compiler", compiler)
+    motion_meta = _script_meta("gemmy-motion", motion)
     open_meta = '<meta name="gemmy-open" content="1">' if open_files else ""
     values = {
         **_constant_values(),
@@ -159,6 +171,7 @@ def render_page(
         "SCENE_FILE": html.escape(scene_file),
         "MODE": mode,
         "COMPILER": compiler_meta,
+        "MOTION": motion_meta,
         "OPEN": open_meta,
         "TABS": _tabs(tabs, tab),
     }
@@ -194,22 +207,25 @@ def render_live_page(
     tabs: Sequence[tuple[str, str]] = (),
     tab: int = 0,
     compiler: str | None = None,
+    motion: str | None = None,
 ) -> str:
     """A page with no scene embedded: it fetches scene.json and follows events, relative to its own URL (see
-    `gemmy.serve`). With several `tabs` it links to the others. `compiler` is compile.js's href, if served."""
-    return render_page("", title, subtitle, scene_file, tabs, tab, "live", compiler=compiler)
+    `gemmy.serve`). With several `tabs` it links to the others. `compiler` is compile.js's href and `motion` is
+    motion.js's, if served."""
+    return render_page("", title, subtitle, scene_file, tabs, tab, "live", compiler=compiler, motion=motion)
 
 
 def render_loader_page(
     title: str = "Scene viewer",
     assets: tuple[str, str] | None = None,
     compiler: str | None = None,
+    motion: str | None = None,
     open_files: bool = False,
     head: str | None = None,
 ) -> str:
     """A page with no scene: it opens one from the address (?scene=, ?gist=), a URL typed in, or a dropped file (see
     web/src/ui/loader.ts). With no `assets` it needs no server and no other file than the viewer's own. With `compiler`
-    (compile.js's href) it also opens a dropped structure file."""
+    (compile.js's href) it also opens a dropped structure file, and with `motion` (motion.js's href) a trajectory."""
     return render_page(
         "",
         title,
@@ -217,6 +233,7 @@ def render_loader_page(
         mode="load",
         assets=assets,
         compiler=compiler,
+        motion=motion,
         open_files=open_files,
         head=head,
     )
@@ -290,3 +307,9 @@ def shared_compiler() -> str:
     """compile.js: the structure compiler, a script of its own (no placeholders). Only pages with a compiler meta load
     it."""
     return (VIEWER / "compile.js").read_text(encoding="utf-8")
+
+
+def shared_motion() -> str:
+    """motion.js: the trajectory worker, a script of its own (no placeholders). Only pages with a motion meta load
+    it."""
+    return (VIEWER / "motion.js").read_text(encoding="utf-8")

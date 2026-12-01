@@ -13,7 +13,7 @@ export const darkKey = (id: number): number => 2 * id + 1;
 export const idOf = (key: number): number => key >> 1;
 
 // The per-pixel results of the passes, top row first. Off the image every accessor reads as nothing (background, no
-// shell, no line), so a neighbour test needs no bounds check of its own.
+// shell, no line), so a neighbor test needs no bounds check of its own.
 export class Passes {
   constructor(
     readonly width: number,
@@ -83,8 +83,8 @@ export function boxOf(boxes: Int32Array, id: number): Box {
   return { x0: boxes[4 * id], y0: boxes[4 * id + 1], x1: boxes[4 * id + 2], y1: boxes[4 * id + 3] };
 }
 
-// The object at the render pixel under a projected point (0 when off the image). The centre pixel tells whether an
-// object is the visible surface at its centre, i.e. whole rather than a fragment.
-export function keyAtCentre(passes: Passes, p: { x: number; y: number }): number {
+// The object at the render pixel under a projected point (0 when off the image). The center pixel tells whether an
+// object is the visible surface at its center, i.e. whole rather than a fragment.
+export function keyAtCenter(passes: Passes, p: { x: number; y: number }): number {
   return idOf(passes.keyAt(Math.floor(p.x), Math.floor(p.y)));
 }

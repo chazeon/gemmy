@@ -1,0 +1,6 @@
+{
+  "error": {
+    "frame": 1,
+    "text": "frame 1 has a BOX BOUNDS block with 2 lines, but it needs 3"
+  }
+}

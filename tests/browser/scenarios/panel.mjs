@@ -4,15 +4,13 @@
 // counts are the instances the frame drew (window.__gl.instances): the atoms and the bonds are instanced, so the frame's
 // count follows them, and a bond window's change is the change in the bond count (the atoms do not move).
 //
-// The steps: the polyhedron's colour is set to green; a bond rule is added and its window narrowed and widened; the
-// supercell goes to 2 x 2 x 2 and then 1 x 1 x 1; a supercell over the atom budget is refused with a note and the
-// previous value stays; a section folds and unfolds with the dock's rectangle unchanged; and the config is exported as
+// The steps: the polyhedron's color is set to green; a bond rule is added and its window narrowed and widened; the
+// window goes to two cells on each axis and then to one; a section folds and unfolds with the dock's rectangle unchanged; and the config is exported as
 // TOML and as JSON, the downloads read back as text; a step lowers the polyhedron's alpha to 0.5 in the picker.
 // The key a field commits on (Tweakpane's text fields commit on Enter).
 const ENTER = { key: "Enter", code: "Enter", keyCode: 13, text: "\r" };
 const INSTANCES = "window.__gl.instances";
 const TOAST_TEXT = `(document.getElementById("message")?.textContent ?? "")`;
-const BUDGET_NOTE = "the page compiles at most";
 const SECTION_TRIGGER = (title) =>
   `[...document.querySelectorAll('#inspector [data-slot="collapsible-trigger"]')].find((b) => b.querySelector("span.truncate")?.textContent.trim() === ${JSON.stringify(title)})`;
 const POLYHEDRON = "Si (O)";
@@ -20,9 +18,9 @@ const POLYHEDRON = "Si (O)";
 const STILL_TICKS = 3;
 const SETTLE_TICK_MS = 60;
 const BOND = "O–Si";
-// The Cell section's supercell: a row of three counts (a, b, c in order), found by its label in the dock.
-const SUPERCELL_ROW = "Supercell";
-const SUPERCELL_INDEX = { a: 0, b: 1, c: 2 };
+// The Cell section's window: the display box folder's To row holds the upper corner (a, b, c in order).
+const WINDOW_FOLDER = "Display box";
+const WINDOW_INDEX = { a: 0, b: 1, c: 2 };
 // The stage points a phone tap tries, as fractions of the stage: the middle first, then outwards.
 const TAP_POINTS = [
   [0.5, 0.5], [0.4, 0.45], [0.6, 0.55], [0.3, 0.4], [0.7, 0.6], [0.5, 0.3], [0.5, 0.7], [0.3, 0.6], [0.7, 0.4],
@@ -37,16 +35,16 @@ const folder = (title) =>
   `[...document.querySelectorAll("#inspector .tp-fldv")].find((f) => f.querySelector(":scope > .tp-fldv_b")?.title === ${JSON.stringify(title)})`;
 const row = (folderTitle, label) =>
   `[...(${folder(folderTitle)}).querySelectorAll(".tp-lblv")].find((r) => r.querySelector(".tp-lblv_l")?.textContent.trim() === ${JSON.stringify(label)})`;
-// A row of the dock by its label, in any section (a row that is not in a folder: Supercell, Outlines).
+// A row of the dock by its label, in any section (a row that is not in a folder: Periodic, Outlines).
 const rowIn = (label) =>
   `[...document.querySelectorAll("#inspector .tp-lblv")].find((r) => r.querySelector(".tp-lblv_l")?.textContent.trim() === ${JSON.stringify(label)})`;
-// A row's number fields, by what they hold: a colour's components, an interval's ends, a number. The colour's text view
+// A row's number fields, by what they hold: a color's components, an interval's ends, a number. The color's text view
 // (which holds the object) and the selects are left out, and so is any control that is not a number's text.
 const field = (folderTitle, label, index = 0) =>
   `[...(${row(folderTitle, label)}).querySelectorAll("input")].filter((i) => /^-?[0-9.]+$/.test(i.value))[${index}]`;
 const fieldValue = (folderTitle, label, index = 0) => `(${field(folderTitle, label, index)}).value`;
 
-// A press and a release at the centre of an element, as a mouse makes them (a button, a field, a folder's fold). The
+// A press and a release at the center of an element, as a mouse makes them (a button, a field, a folder's fold). The
 // element is pressed once its box has stopped moving: Tweakpane and the dock animate their folds and sections, so a press
 // on a box still in motion would land on whatever is under it then.
 async function pressElement({ s, evaluate }, expression) {
@@ -110,9 +108,9 @@ async function openFolder(context, title) {
   }
 }
 
-// A colour's picker, opened by a press on its swatch (a click from script does not open it): its number fields (the rgb
+// A color's picker, opened by a press on its swatch (a click from script does not open it): its number fields (the rgb
 // components, 0 to 255) are in the picker's popover, which is drawn while it is open (the popover's class says so).
-async function openColourPicker(context, folderTitle, label) {
+async function openColorPicker(context, folderTitle, label) {
   const shut = await context.evaluate(
     `!(${row(folderTitle, label)}).querySelector(".tp-popv").classList.contains("tp-popv-v")`,
   );
@@ -138,14 +136,6 @@ async function commitField(context, expression, text) {
   await context.pressKey(ENTER);
   await context.waitFor(`window.__gl.draw > ${before}`, `the scene after ${text}`);
   await waitCompiled(context);
-}
-
-// A refused edit: the note says why and the field shows its previous value again. The scene is checked by the caller.
-async function refuseField(context, expression, text, previous) {
-  await enterText(context, expression, text);
-  await context.pressKey(ENTER);
-  await context.waitFor(`${TOAST_TEXT}.includes(${JSON.stringify(BUDGET_NOTE)})`, "the budget note");
-  await context.waitFor(`(${expression}).value === ${JSON.stringify(previous)}`, "the field's previous value");
 }
 
 // Drops files fetched from the drop folder (driver.mjs's drop/): each is [path under drop/, the name it is dropped as].
@@ -183,18 +173,18 @@ async function instances({ evaluate }) {
   return evaluate(INSTANCES);
 }
 
-// The supercell's field on one axis, and the three counts read back.
-const supercellField = (axis) =>
-  `[...(${rowIn(SUPERCELL_ROW)}).querySelectorAll("input")].filter((i) => /^-?[0-9.]+$/.test(i.value))[${SUPERCELL_INDEX[axis]}]`;
-const supercellValues = (context) =>
-  context.evaluate(`[${Object.keys(SUPERCELL_INDEX).map((axis) => `(${supercellField(axis)}).value`).join(", ")}]`);
+// The window's upper corner on one axis, and the three values read back.
+const windowField = (axis) => field(WINDOW_FOLDER, "To", WINDOW_INDEX[axis]);
+const windowValues = (context) =>
+  context.evaluate(`[${Object.keys(WINDOW_INDEX).map((axis) => `(${windowField(axis)}).value`).join(", ")}]`);
 
-// Sets each lattice vector's supercell count to a target (an axis that is already there is not typed).
-async function setSupercell(context, targets) {
+// Sets the window's upper corner on each axis to a target (an axis that is already there is not typed).
+async function setWindow(context, targets) {
+  await openFolder(context, WINDOW_FOLDER);
   for (const [axis, count] of targets) {
-    const current = await context.evaluate(`(${supercellField(axis)}).value`);
+    const current = await context.evaluate(`(${windowField(axis)}).value`);
     if (Number(current) === count) continue;
-    await commitField(context, supercellField(axis), String(count));
+    await commitField(context, windowField(axis), String(count));
   }
 }
 
@@ -226,32 +216,32 @@ export async function run(context) {
     }),
   );
 
-  // The polyhedron's colour, typed into its red, green, blue and alpha fields (r, g, b are set; a stays at 1).
+  // The polyhedron's color, typed into its red, green, blue and alpha fields (r, g, b are set; a stays at 1).
   // The selection's readout before the first style edit and after it (docs/ui.md, rule 3): a style edit rebuilds the scene, and the
   // selected object is found again by its identity, so its readout stays (a probe, after the steps).
   const READOUT = `document.getElementById("info-body")?.textContent ?? null`;
   const readoutBeforeEdit = await evaluate(READOUT);
   await record(
-    "polyhedron-colour",
+    "polyhedron-color",
     async () => {
       await openFolder(context, POLYHEDRON);
-      await openColourPicker(context, POLYHEDRON, "Colour");
-      await context.evaluate(`(${field(POLYHEDRON, "Colour", 0)}).focus()`);
-      await commitField2(context, field(POLYHEDRON, "Colour", 0), "0");
+      await openColorPicker(context, POLYHEDRON, "Color");
+      await context.evaluate(`(${field(POLYHEDRON, "Color", 0)}).focus()`);
+      await commitField2(context, field(POLYHEDRON, "Color", 0), "0");
       for (const [index, text] of [
         [1, "255"],
         [2, "0"],
       ]) {
-        await context.evaluate(`(${field(POLYHEDRON, "Colour", index)}).focus()`);
-        await commitField2(context, field(POLYHEDRON, "Colour", index), text);
+        await context.evaluate(`(${field(POLYHEDRON, "Color", index)}).focus()`);
+        await commitField2(context, field(POLYHEDRON, "Color", index), text);
       }
     },
     async () => ({
-      colour: await evaluate(`(${row(POLYHEDRON, "Colour")}).querySelector("input.tp-txtv_i").value`),
+      color: await evaluate(`(${row(POLYHEDRON, "Color")}).querySelector("input.tp-txtv_i").value`),
       instances: await instances(context),
     }),
   );
-  context.probes["colour-edit-readout"] = { before: readoutBeforeEdit, after: await evaluate(READOUT) };
+  context.probes["color-edit-readout"] = { before: readoutBeforeEdit, after: await evaluate(READOUT) };
 
   // A bond rule is added from the Bonds section's + button: the New bond folder, then its Add bond button. The Bonds section
   // is folded first, so the + covers a folded section too: it opens the section and shows the row.
@@ -316,56 +306,40 @@ export async function run(context) {
     }),
   );
 
-  // The cell: the stishovite config is 2 x 2 x 3, so c goes to 2 (2 x 2 x 2), then all three go to 1 (1 x 1 x 1).
+  // The cell: the stishovite window is 2 x 2 x 3 cells, so c goes to 2 (2 x 2 x 2), then all three go to 1 (one cell).
   await record(
-    "supercell-two",
+    "window-two",
     async () => {
-      await setSupercell(context, [
+      await setWindow(context, [
         ["a", 2],
         ["b", 2],
         ["c", 2],
       ]);
     },
     async () => ({
-      supercell: await supercellValues(context),
+      window: await windowValues(context),
       instances: await instances(context),
     }),
   );
   const twoByTwoByTwo = await instances(context);
 
   await record(
-    "supercell-one",
+    "window-one",
     async () => {
-      await setSupercell(context, [
+      await setWindow(context, [
         ["a", 1],
         ["b", 1],
         ["c", 1],
       ]);
     },
     async () => ({
-      supercell: await supercellValues(context),
+      window: await windowValues(context),
       instances: await instances(context),
     }),
   );
   const oneByOneByOne = await instances(context);
   if (!(oneByOneByOne < twoByTwoByTwo))
     throw new Error("the one-cell scene has as many instances as the 2 x 2 x 2 one");
-
-  await record(
-    "supercell-back",
-    async () => {
-      await setSupercell(context, [
-        ["a", 1],
-        ["b", 1],
-      ]);
-    },
-    async () => ({
-      supercell: await supercellValues(context),
-      instances: await instances(context),
-    }),
-  );
-  if ((await instances(context)) !== oneByOneByOne)
-    throw new Error("the back-to-one-cell scene differs from the first one");
 
   // A section folds and unfolds: the dock's rectangle is the same afterwards (the column holds its height).
   const dockRect = () =>
@@ -405,7 +379,7 @@ export async function run(context) {
       await waitFor(`window.__blobs.length > ${before}`, "the TOML export");
     },
     async () => ({
-      status: await evaluate(`document.getElementById("message").textContent`),
+      status: await evaluate(`document.querySelector('#message [data-part="title"]').textContent`),
       text: await evaluate(`window.__blobs[window.__blobs.length - 1].text()`),
     }),
   );
@@ -421,24 +395,24 @@ export async function run(context) {
     async () => ({ text: await evaluate(`window.__blobs[window.__blobs.length - 1].text()`) }),
   );
 
-  // The same colour's text field takes a hex: typed and committed with Enter, then the picker's hue bar is dragged. Each
+  // The same color's text field takes a hex: typed and committed with Enter, then the picker's hue bar is dragged. Each
   // accepted change is drawn and compiled; the text is read back after it, so a refresh that shows a new value is seen.
   await record(
-    "polyhedron-colour-hex",
+    "polyhedron-color-hex",
     async () => {
-      await commitField(context, `(${row(POLYHEDRON, "Colour")}).querySelector("input.tp-txtv_i")`, "#0000ff");
+      await commitField(context, `(${row(POLYHEDRON, "Color")}).querySelector("input.tp-txtv_i")`, "#0000ff");
     },
     async () => ({
-      colour: await evaluate(`(${row(POLYHEDRON, "Colour")}).querySelector("input.tp-txtv_i").value`),
+      color: await evaluate(`(${row(POLYHEDRON, "Color")}).querySelector("input.tp-txtv_i").value`),
       instances: await instances(context),
     }),
   );
   await record(
-    "polyhedron-colour-drag",
+    "polyhedron-color-drag",
     async () => {
       // A press on the hue bar, a drag along it and a release: the change is committed once, on the release.
-      await openColourPicker(context, POLYHEDRON, "Colour");
-      const bar = `(${row(POLYHEDRON, "Colour")}).querySelector(".tp-colpv_h")`;
+      await openColorPicker(context, POLYHEDRON, "Color");
+      const bar = `(${row(POLYHEDRON, "Color")}).querySelector(".tp-colpv_h")`;
       // The hue bar is found in the dock's scroll box: a press below the window's edge would land on nothing.
       await evaluate(`(${bar}).scrollIntoView({ block: "nearest" })`);
       await context.settle();
@@ -453,21 +427,21 @@ export async function run(context) {
       await waitCompiled(context);
     },
     async () => ({
-      colour: await evaluate(`(${row(POLYHEDRON, "Colour")}).querySelector("input.tp-txtv_i").value`),
+      color: await evaluate(`(${row(POLYHEDRON, "Color")}).querySelector("input.tp-txtv_i").value`),
       instances: await instances(context),
     }),
   );
 
-  // The polyhedron's alpha, typed into the picker's fourth field: a solid colour takes transparency, so the field is there
-  // (its row offers alpha while the colour is solid). The polyhedron is shown first (the bond step hid it: a hidden one is
-  // not drawn). The hex takes eight digits, the TOML export's polyhedron colour holds the alpha, and the polyhedron is drawn
+  // The polyhedron's alpha, typed into the picker's fourth field: a solid color takes transparency, so the field is there
+  // (its row offers alpha while the color is solid). The polyhedron is shown first (the bond step hid it: a hidden one is
+  // not drawn). The hex takes eight digits, the TOML export's polyhedron color holds the alpha, and the polyhedron is drawn
   // see-through at that alpha (driver.mjs's window.__gl.opacities, listed by draw.ts for each see-through material). It
   // runs on the stishovite tab, before the c60 drop changes the tab's scene. The picker rounds the alpha to a byte, so the
   // checks allow one byte of difference from 0.5.
   await record(
     "polyhedron-alpha",
     async () => {
-      // The dock is opened if it is shut, as the budget step opens it.
+      // The dock is opened if it is shut, as the c60 step opens it.
       if (!(await context.dockIsOpen())) {
         await pressElement(context, `document.querySelector('#inspector-tab')`);
       }
@@ -482,28 +456,28 @@ export async function run(context) {
         await waitFor(`!(${folder(POLYHEDRON)}).querySelector(".tp-fldv_b").hasAttribute("data-hidden")`, "the polyhedron to show");
         await waitCompiled(context);
       }
-      await openColourPicker(context, POLYHEDRON, "Colour");
-      await commitField2(context, field(POLYHEDRON, "Colour", 3), "0.5");
+      await openColorPicker(context, POLYHEDRON, "Color");
+      await commitField2(context, field(POLYHEDRON, "Color", 3), "0.5");
       await openExportMenu();
       const before = await blobCount();
       await pickExportItem("Export config (TOML)");
       await waitFor(`window.__blobs.length > ${before}`, "the TOML export");
     },
     async () => {
-      const colour = await evaluate(`(${row(POLYHEDRON, "Colour")}).querySelector("input.tp-txtv_i").value`);
+      const color = await evaluate(`(${row(POLYHEDRON, "Color")}).querySelector("input.tp-txtv_i").value`);
       const toml = await evaluate(`window.__blobs[window.__blobs.length - 1].text()`);
-      // The first colour after the polyhedra table's header is the polyhedron rule's (the TOML writes arrays with spaces).
+      // The first color after the polyhedra table's header is the polyhedron rule's (the TOML writes arrays with spaces).
       const polyhedra = toml.slice(toml.indexOf("[[polyhedra]]"));
       const configRgba = polyhedra.match(/color\s*=\s*\[([^\]]*)\]/)?.[1].split(",").map(Number) ?? [];
       const configAlpha = configRgba[3];
       const opacity = await evaluate(`window.__gl.opacities?.at(-1) ?? null`);
       const byte = Math.abs(configAlpha - 0.5) <= 1 / 255 + 1e-9;
-      if (!/^#[0-9a-f]{6}[0-9a-f]{2}$/.test(colour) || colour.length !== 9) {
-        throw new Error(`the colour's hex is ${colour}, not eight digits`);
+      if (!/^#[0-9a-f]{6}[0-9a-f]{2}$/.test(color) || color.length !== 9) {
+        throw new Error(`the color's hex is ${color}, not eight digits`);
       }
       if (!byte) throw new Error(`the config's polyhedron alpha is ${configAlpha}, not 0.5 to one byte`);
       if (opacity !== configAlpha) throw new Error(`the polyhedron is drawn at opacity ${opacity}, not its alpha ${configAlpha}`);
-      return { colour, configRgba, opacity, instances: await instances(context) };
+      return { color, configRgba, opacity, instances: await instances(context) };
     },
   );
 
@@ -538,14 +512,15 @@ export async function run(context) {
   await context.settle();
   radiusProbe.restored = await evaluate(fieldValue("O", "Radius"));
   radiusProbe.dotAfter = await evaluate(dotShown);
-  // The Periodic boxes sit over the Supercell boxes: each checkbox's right edge is the right edge of the box below it, in
+  // The Periodic boxes sit over the display box's From boxes: each checkbox's right edge is the right edge of the box below it, in
   // light and in dark (the probe measures the rectangles, so a change of the grid shows here).
   await openSection("Cell");
+  await openFolder(context, WINDOW_FOLDER);
   const measureAlign = () =>
     evaluate(`(() => {
       const row = (label) => [...document.querySelectorAll("#inspector .tp-lblv")].find((r) => r.querySelector(".tp-lblv_l")?.textContent.trim() === label);
       const checks = [...row("Periodic").querySelectorAll(".gemmy-check .tp-ckbv_w")].map((el) => Math.round(el.getBoundingClientRect().right * 10) / 10);
-      const boxes = [...row("Supercell").querySelectorAll("input")].filter((i) => /^-?[0-9.]+$/.test(i.value)).map((el) => Math.round(el.getBoundingClientRect().right * 10) / 10);
+      const boxes = [...row("From").querySelectorAll("input")].filter((i) => /^-?[0-9.]+$/.test(i.value)).map((el) => Math.round(el.getBoundingClientRect().right * 10) / 10);
       return { checks, boxes };
     })()`);
   const alignLight = await measureAlign();
@@ -618,12 +593,9 @@ export async function run(context) {
       draftOpen: !!${folder("New bond")},
     };
   })()`);
-  // Over the budget, on the c60 cage (240 atoms a cell, 1 920 at 2 x 2 x 2; the page compiles at most 200 000): a and b go
-  // to 10 (48 000 atoms, within the budget), then c to 9 (216 000) is refused. The Cell's supercell stops at 10 a side,
-  // so the stishovite cell (6 atoms) cannot reach the budget. c stays at 2, the note says why, and the scene keeps its
-  // count.
+  // The c60 cage, dropped with its config (its window is two cells on each axis): the Cell section is opened on its tab.
   await record(
-    "budget-drop-c60",
+    "drop-c60",
     async () => {
       await dropNamed(context, [
         ["c60/POSCAR", "POSCAR"],
@@ -641,28 +613,9 @@ export async function run(context) {
       await waitCompiled(context);
     },
     async () => ({
-      supercell: await supercellValues(context),
       instances: await instances(context),
     }),
   );
-  await record(
-    "supercell-over-budget",
-    async () => {
-      await setSupercell(context, [
-        ["a", 10],
-        ["b", 10],
-      ]);
-      const scene = await instances(context);
-      await refuseField(context, supercellField("c"), "9", "2");
-      if ((await instances(context)) !== scene) throw new Error("a refused supercell changed the scene");
-    },
-    async () => ({
-      note: await evaluate(TOAST_TEXT),
-      supercell: await supercellValues(context),
-      instances: await instances(context),
-    }),
-  );
-
   // A phone: the details card is the phone's panel (react/selection-card.tsx), a sheet above the bottom row. At 393 px the card
   // is closed, an atom is tapped on the stage, and the card opens with the pick (the dock, if it was open, shuts: one sheet
   // at a time). The desktop viewport is restored after the step.
@@ -741,19 +694,33 @@ export async function run(context) {
   }
   await waitFor(`!!document.querySelector("#inspector .style-pane")`, "the phone sheet");
   await settle();
-  const BOX_ROW = `[...document.querySelectorAll("#inspector .tp-lblv")].find((r) => r.querySelector(".tp-lblv_l")?.textContent.trim() === "Cell box")`;
+  // The Unit cell tick is a row of the Visible boxes folder, which is opened so the tick can be touched.
+  const BOXES_FOLDER = `[...document.querySelectorAll("#inspector .tp-fldv")].find((folder) => folder.querySelector(":scope > .tp-fldv_b > .tp-fldv_t")?.textContent.trim() === "Visible boxes")`;
+  if (!(await evaluate(`${BOXES_FOLDER}.classList.contains("tp-fldv-expanded")`))) {
+    await evaluate(`${BOXES_FOLDER}.querySelector(":scope > .tp-fldv_b").click()`);
+  }
+  await waitFor(`${BOXES_FOLDER}.classList.contains("tp-fldv-expanded")`, "the Visible boxes folder to open on the phone");
+  const BOX_ROW = `[...(${BOXES_FOLDER}).querySelectorAll(".tp-lblv")].find((r) => r.querySelector(".tp-lblv_l")?.textContent.trim() === "Unit cell")`;
   const BOX = `(${BOX_ROW}).querySelector('input[type="checkbox"]')`;
   const boxChecked = () => evaluate(`(${BOX}).checked`);
   await evaluate(`(${BOX_ROW}).scrollIntoView({ block: "nearest" })`);
+  // The folder's fold animates: the tick is touched once its row has held still (as pressElement waits for a box), not
+  // where the row is while the fold is still opening.
+  await evaluate(`(async () => { let previous = ""; let still = 0;
+    for (let tick = 0; tick < 100 && still < ${STILL_TICKS}; tick++) {
+      const r = (${BOX_ROW}).getBoundingClientRect(); const box = [r.left, r.top, r.width, r.height].join(",");
+      still = box === previous && r.height > 0 ? still + 1 : 0; previous = box;
+      await new Promise((ok) => setTimeout(ok, ${SETTLE_TICK_MS}));
+    } })()`);
   const spot = await evaluate(`(() => { const r = (${BOX_ROW}).querySelector(".tp-ckbv_w, .tp-ckbv").getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
   const before = await boxChecked();
   await touch("touchStart", spot.x, spot.y);
   await touch("touchEnd", spot.x, spot.y);
-  await waitFor(`(${BOX}).checked === ${!before}`, "a tap on the phone sheet to toggle the Cell box");
+  await waitFor(`(${BOX}).checked === ${!before}`, "a tap on the phone sheet to toggle the Unit cell");
   await touch("touchStart", spot.x, spot.y);
   await touch("touchEnd", spot.x, spot.y);
-  await waitFor(`(${BOX}).checked === ${before}`, "a second tap to toggle the Cell box back");
+  await waitFor(`(${BOX}).checked === ${before}`, "a second tap to toggle the Unit cell back");
   const sheet = await evaluate(`(() => { const r = document.getElementById("inspector").getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + 40, bottom: r.bottom }; })()`);
   const pose = () => evaluate(`location.hash`);

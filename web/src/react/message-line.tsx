@@ -1,9 +1,11 @@
-// The message line: one line of text under the toolbar island, attached to it (style.css, .tools-stack). It shows the
-// most important message (ui/message.ts `line`): its sign first (Info, a warning, or an error), the text on one line with an
-// ellipsis (the whole text in its title), and the note's action (Undo, say) at the end. The island layer (#ui) lets no
-// pointer through, so the line takes the pointer itself. Only the timed note fades (ui/message.ts `fadingNote`).
+// The message line under the toolbar island, attached to it (style.css, .tools-stack). It shows the most important message
+// (ui/message.ts `line`): its sign first (Info, a warning, or an error), the title on one line with an ellipsis, the detail
+// under it, muted and smaller, at most two lines (a longer one has "More", which opens the rest in place), and the note's
+// action (Undo, say) at the end. Both parts are plain text, marked data-part="title" and data-part="detail". The island
+// layer (#ui) lets no pointer through, so the line takes the pointer itself. Only the timed note fades (ui/message.ts
+// `fadingNote`).
 import { CircleAlert, Info, type LucideIcon, TriangleAlert } from "lucide-react";
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { fadingNote, type Kind, line, type NoteAction, runNoteAction } from "../ui/message";
@@ -37,6 +39,36 @@ function NoteButton({ action }: { action: NoteAction }) {
   );
 }
 
+// The detail: two lines at most; when the text is longer, "More" opens the rest. The text is cut by the CSS clamp, so
+// whether it is cut is read from the element after it is drawn (a new text mounts a new Detail: MessageLine keys it), and
+// again whenever its width changes, because a narrower line wraps the same text onto more lines.
+function Detail({ text }: { text: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [cut, setCut] = useState(false);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (element === null || open) return;
+    const measure = () => setCut(element.scrollHeight > element.clientHeight + 1);
+    measure();
+    const widths = new ResizeObserver(measure);
+    widths.observe(element);
+    return () => widths.disconnect();
+  }, [open]);
+  return (
+    <>
+      <div ref={ref} data-part="detail" data-open={open} className="message-detail">
+        {text}
+      </div>
+      {cut && !open && (
+        <Button type="button" variant="ghost" size="sm" className="message-more" onClick={() => setOpen(true)}>
+          More
+        </Button>
+      )}
+    </>
+  );
+}
+
 export function MessageLine() {
   const message = useSignal(line);
   const fading = useSignal(fadingNote);
@@ -50,11 +82,16 @@ export function MessageLine() {
       id="message"
       role={message.kind === "error" ? "alert" : "status"}
       data-kind={message.kind}
-      title={message.text}
+      title={message.title}
       className={cn("message-line hit", isFading && "fade")}
     >
       <Sign className="message-sign" aria-hidden="true" />
-      <span className="message-text">{message.text}</span>
+      <div className="message-body">
+        <span data-part="title" className="message-text">
+          {message.title}
+        </span>
+        {message.detail !== null && <Detail key={message.detail} text={message.detail} />}
+      </div>
       {message.action && <NoteButton action={message.action} />}
     </div>
   );

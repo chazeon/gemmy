@@ -1,100 +1,91 @@
-// The Cell section: the periodic switches and the supercell are rows (a single setting is a row), the display box is a folder.
+// The Cell section as plain data (docs/ui.md, "Style panel: the window model"): the periodic axes, the made-up-box line, the
+// Display box folder (From, To and Reset box) and Whole molecules (cells.whole_molecules, "Keep molecules whole").
 import type { SceneConfig } from "../../compile/config";
-import { setBox, setBoxEnds, setPeriodic, setSupercell } from "../../compile/config-edit-cell";
-import { type Apply, MAX_SUPERCELL, boxOf } from "../../ui/style-panel-model";
+import { setBox, setBoxEnds, setPeriodic, setWholeMolecules } from "../../compile/config-edit-cell";
+import { type Apply, boxOf } from "../../ui/style-panel-model";
 import type { PaneNode } from "./pane-model";
 
 const CELL_AXES = ["a", "b", "c"] as const;
-const CELL_KEYS = ["x", "y", "z"] as const;
-const SUPERCELL_MIN = 1;
-const SUPERCELL_STEP = 1;
 const BOX_STEP = 0.05;
+const MADE_UP_NOTE = "No cell in the file: the box is made up around the atoms.";
 
 // The two corners of the display box: From is its lower end on each axis, To its upper end.
 type BoxEnd = "from" | "to";
 type Triple = [number, number, number];
+type Flags = [boolean, boolean, boolean];
 
-export function cellNodes(config: SceneConfig, apply: Apply): PaneNode[] {
-  return [periodicNode(config, apply), supercellNode(config, apply), displayBoxNode(config, apply)];
-}
-
-function supercellNode(config: SceneConfig, apply: Apply): PaneNode {
-  return {
-    kind: "point3d",
-    label: "Supercell",
-    value: [...config.cell.supercell],
-    min: SUPERCELL_MIN,
-    max: MAX_SUPERCELL,
-    step: SUPERCELL_STEP,
-    // A supercell repeats only along a periodic axis: the boxes of the other axes are disabled (Periodic unticks them).
-    disabled: config.cell.periodic.map((on) => !on) as [boolean, boolean, boolean],
-    commit: (next) => apply(() => setSupercell(config, next)),
-  };
+// `periodic` is the flags the cell has (resolvedPeriodic): the config's, or the file's pbc when the config leaves them out.
+// `madeUp` is whether the structure's cell was made up around its atoms.
+export function cellNodes(config: SceneConfig, periodic: Flags, madeUp: boolean, apply: Apply): PaneNode[] {
+  return [
+    periodicNode(config, periodic, apply),
+    ...(madeUp ? [{ kind: "note", text: MADE_UP_NOTE } as const] : []),
+    {
+      kind: "folder",
+      title: "Display box",
+      expanded: true,
+      children: [
+        boxCornerNode(config, periodic, "from", apply),
+        boxCornerNode(config, periodic, "to", apply),
+        resetNode(config, apply),
+      ],
+    },
+    {
+      kind: "checkbox",
+      label: "Whole molecules",
+      roomy: true,
+      value: config.cell.whole_molecules,
+      commit: (whole) => apply(() => setWholeMolecules(config, whole)),
+    },
+  ];
 }
 
 // One row with an a, b, c tick box per axis; each axis keeps its own commit.
-function periodicNode(config: SceneConfig, apply: Apply): PaneNode {
+function periodicNode(config: SceneConfig, periodic: Flags, apply: Apply): PaneNode {
   return {
     kind: "checks",
     label: "Periodic",
-    items: CELL_KEYS.map((axis, index) => ({
+    items: CELL_AXES.map((axis, index) => ({
       label: CELL_AXES[index],
-      value: config.cell.periodic[index],
-      commit: (flag: boolean) => apply(() => setPeriodic(config, axis, flag)),
+      value: periodic[index],
+      commit: (flag: boolean) => apply(() => setPeriodic(config, axis, flag, periodic)),
     })),
   };
 }
 
-function displayBoxNode(config: SceneConfig, apply: Apply): PaneNode {
+// One corner of the display box, in fractions of the cell. On an axis that is not periodic the box cuts, and its number says so.
+function boxCornerNode(config: SceneConfig, periodic: Flags, which: BoxEnd, apply: Apply): PaneNode {
+  const other: BoxEnd = which === "from" ? "to" : "from";
+  const corner = (next: Triple) =>
+    which === "from" ? { from: next, to: boxEnds(config, other) } : { from: boxEnds(config, other), to: next };
   return {
-    kind: "folder",
-    title: "Display box",
-    summary: boxSummary(config),
-    expanded: false,
-    children: [
-      {
-        kind: "point3d",
-        label: "From",
-        value: boxEnds(config, "from"),
-        step: BOX_STEP,
-        commit: (next) => apply(() => setBoxEnds(config, { from: next, to: boxEnds(config, "to") })),
-      },
-      {
-        kind: "point3d",
-        label: "To",
-        value: boxEnds(config, "to"),
-        step: BOX_STEP,
-        commit: (next) => apply(() => setBoxEnds(config, { from: boxEnds(config, "from"), to: next })),
-      },
-      {
-        kind: "button",
-        title: "Reset box",
-        commit: () => {
-          if (isBoxed(config)) apply(() => CELL_KEYS.reduce((edit, axis) => setBox(edit, axis, null), config));
-        },
-      },
-    ],
+    kind: "point3d",
+    label: which === "from" ? "From" : "To",
+    value: boxEnds(config, which),
+    step: BOX_STEP,
+    titles: periodic.map((flag, index) =>
+      flag ? null : `${CELL_AXES[index]} is not periodic: the display box cuts`,
+    ) as [string | null, string | null, string | null],
+    commit: (next) => apply(() => setBoxEnds(config, corner(next))),
+  };
+}
+
+function resetNode(config: SceneConfig, apply: Apply): PaneNode {
+  return {
+    kind: "button",
+    title: "Reset box",
+    commit: () => {
+      if (isBoxed(config)) apply(() => CELL_AXES.reduce((edit, axis) => setBox(edit, axis, null), config));
+    },
   };
 }
 
 // The display box's corner on each axis, in a, b, c order.
 function boxEnds(config: SceneConfig, which: BoxEnd): Triple {
   const end = which === "from" ? 0 : 1;
-  return CELL_KEYS.map((axis) => boxOf(config, axis)[end]) as Triple;
+  return CELL_AXES.map((axis) => boxOf(config, axis)[end]) as Triple;
 }
 
 function isBoxed(config: SceneConfig): boolean {
-  return CELL_KEYS.some((axis) => config.cell.box[axis] !== undefined);
-}
-
-function boxSummary(config: SceneConfig): string {
-  if (!isBoxed(config)) return "full cell";
-  return CELL_KEYS.map((axis, index) => {
-    const [from, to] = boxOf(config, axis);
-    return `${CELL_AXES[index]} ${trimmed(from)}–${trimmed(to)}`;
-  }).join(" · ");
-}
-
-function trimmed(value: number): string {
-  return String(Number(value.toFixed(3)));
+  return CELL_AXES.some((axis) => config.cell.box[axis] !== undefined);
 }

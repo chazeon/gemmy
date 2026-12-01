@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import dataclasses
+from dataclasses import dataclass
+
+from ..color_schemes import ElementEntry
 from ..config import ElementStyle, SceneConfig
 from ..scene import Color, MaterialStyle
 from .sites import Site
@@ -10,15 +14,56 @@ from .sites import Site
 ALPHA_MATCH_TOLERANCE = 1e-8
 
 
-def style_for(config: SceneConfig, site: Site) -> ElementStyle:
-    """The element style of the site's species label, else the "default" style, else the built-in one."""
-    for key in (site.label, "default"):
-        if key in config.elements:
-            return config.elements[key]
-    return ElementStyle()
+@dataclass(frozen=True)
+class ResolvedStyle:
+    """The style an atom is drawn with: every field has a value."""
+
+    visible: bool = True
+    representation: str = "sphere"
+    radius: float = 0.35
+    color: Color = (0.8, 0.8, 0.8, 1.0)
+    material: str = "matte"
 
 
-def is_hidden(style: ElementStyle) -> bool:
+_FIELDS = tuple(field.name for field in dataclasses.fields(ResolvedStyle))
+
+
+def resolve_style(config: SceneConfig, label: str, element: str, table: dict[str, ElementEntry]) -> ResolvedStyle:
+    """The style of an atom with this label and element, field by field: the label's own entry (`elements`), else the
+    element's (`element_styles`), else the scheme's table (color and radius), else the "default" entry, else the
+    built-in style. `table` is the element table of the scheme the structure takes (color_schemes.element_table).
+    web/src/compile/materials.ts styleOf is the same rule."""
+    scheme = table.get(element)
+    layers = [
+        config.elements.get(label),
+        config.element_styles.get(element),
+        None if scheme is None else ElementStyle(color=scheme.color, radius=scheme.radius),
+        config.elements.get("default"),
+    ]
+    chosen = {}
+    for name in _FIELDS:
+        for layer in layers:
+            if layer is not None and getattr(layer, name) is not None:
+                chosen[name] = getattr(layer, name)
+                break
+    return ResolvedStyle(**chosen)
+
+
+def style_for(config: SceneConfig, site: Site, table: dict[str, ElementEntry]) -> ResolvedStyle:
+    return resolve_style(config, site.label, site.element, table)
+
+
+def shape_color(
+    config: SceneConfig, table: dict[str, ElementEntry], name: str, match: str, element_of: dict[str, str]
+) -> Color:
+    """The color of a polyhedron or cluster rule that sets none: the resolved color of its center label (a cluster:
+    its first atom). `name` is a label, or an element symbol with match "elements"; `element_of` gives each label of the
+    structure its element."""
+    element = name if match == "elements" else element_of.get(name, name)
+    return resolve_style(config, name, element, table).color
+
+
+def is_hidden(style: ResolvedStyle) -> bool:
     return not style.visible or style.representation == "hidden"
 
 
@@ -40,7 +85,7 @@ def ghost_color(color: Color, opacity: float, saturation: float, value: float) -
 
 
 class MaterialTable:
-    """Config materials plus colour variants created on demand."""
+    """Config materials plus color variants created on demand."""
 
     def __init__(self, base: dict[str, MaterialStyle]) -> None:
         self.materials: dict[str, MaterialStyle] = dict(base)
@@ -73,7 +118,12 @@ class MaterialTable:
         self._variants[key] = material_id
         return material_id
 
+    def base(self, base_material: str) -> str:
+        """A material drawn as it is (a bond in the material's own gray): its id, made if the config has none."""
+        self.materials.setdefault(base_material, MaterialStyle())
+        return base_material
 
-def visible_sites(config: SceneConfig, sites: list[Site]) -> list[Site]:
+
+def visible_sites(config: SceneConfig, sites: list[Site], table: dict[str, ElementEntry]) -> list[Site]:
     """Sites that may get a sphere or arrow (hidden elements/labels are dropped)."""
-    return [site for site in sites if not is_hidden(style_for(config, site))]
+    return [site for site in sites if not is_hidden(style_for(config, site, table))]

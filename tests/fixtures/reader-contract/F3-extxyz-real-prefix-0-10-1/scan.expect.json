@@ -1,0 +1,12 @@
+{
+  "frames": [
+    {
+      "number": 1,
+      "timestep": null,
+      "start": 0,
+      "end": 8,
+      "canonical": "0\n0.10.1\n"
+    }
+  ],
+  "droppedTail": false
+}

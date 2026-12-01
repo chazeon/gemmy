@@ -9,6 +9,7 @@ import { ARROW, LOOK, axisFontFace } from "../config";
 import { linearHex, srgbHex } from "../export/markup";
 import { svgEl } from "../export/svg-dom";
 import { type SvgOptions, type View, makeView, vec3 } from "../export/view";
+import { drawnPosition } from "../scene/drawn";
 import type { Topology, Vec3 } from "../types";
 import { type Pt, segmentsPath } from "./curves";
 import { type Curve, cylinderSectionCurve, edgeCurves, sectionCurve } from "./candidates";
@@ -16,7 +17,7 @@ import { type Passes, objectBoxes } from "./buffers";
 import { nearestFace } from "./measure";
 import { LinePass } from "./edges";
 import { cellEdges } from "../geom/cell";
-import { hardEdges } from "../render/instancing";
+import { hardEdges } from "../render/hard-edges";
 import {
   type CurveLookup,
   type Group,
@@ -47,6 +48,8 @@ const TRACE_SCALE = 2;
 // Polyhedron edge and cell box line widths, in CSS px.
 const EDGE_WIDTH = 1;
 const BOX_LINE_WIDTH = 1;
+// The display box's line is solid and lighter (half opacity), as on the page.
+const DISPLAY_BOX_OPACITY = 0.55;
 // A bond, dash or dot whose projected diameter is under this many output px is drawn as a stroked line (or a small
 // circle), not traced as a region: a region that thin breaks into blobs and its outline doubles it.
 const THIN_AS_LINE_PX = 3;
@@ -55,6 +58,7 @@ interface TracedResult {
   text: string; // the SVG document
   paths: number; // the path elements in it
   ms: number; // the time the export took
+  objects: TracedObject[]; // the objects the ids of the document index (objects.ts), the pieces of each bond among them
 }
 
 // The scene as the export reads it: the meshes that carry the ids, the object table, the polyhedron edge spans and the
@@ -67,6 +71,8 @@ interface Prepared {
   edgeSpans: EdgeSpan[];
   boxEdges: [THREE.Vector3, THREE.Vector3][];
   boxId: number;
+  displayBoxEdges: [THREE.Vector3, THREE.Vector3][];
+  displayBoxId: number;
   lines: THREE.LineSegments[];
 }
 
@@ -82,12 +88,18 @@ export function buildTracedSvg(options: SvgOptions): TracedResult {
   const view = makeView(options);
   const prepared = prepareScene(options, view);
   try {
-    // Hidden atoms are not drawn.
-    const shown = (mesh: THREE.Mesh) => options.show.atoms || roleOf(mesh).shape !== "sphere";
+    // What the page hides is not drawn: the atoms and the shapes (polyhedra) by their mesh's shape; the bonds are left out
+    // of the objects themselves (buildIdMeshes' hidden).
+    const shown = (mesh: THREE.Mesh) => {
+      const { shape } = roleOf(mesh);
+      if (shape === "sphere") return options.show.atoms;
+      if (shape === "polyhedron") return options.show.shapes;
+      return true;
+    };
     const { built, lines } = prepared;
     const pass: PassView = { camera: camera.value, origin: root.position };
     const passes = renderPasses(
-      { meshes: built.meshes.filter(shown), shells: built.shells.filter(shown), thin: built.thin, lines },
+      { meshes: built.meshes.filter(shown), shells: built.shells.filter(shown), thin: built.thin.filter(shown), lines },
       {
         cssWidth: options.width,
         cssHeight: options.height,
@@ -99,9 +111,15 @@ export function buildTracedSvg(options: SvgOptions): TracedResult {
     const group = makeGroup(options, view, prepared, passes, pass);
     const layers = traceRegions(group);
     const box = cellBoxMarkup(options, prepared, group.linePass, layers);
+    const displayBox = displayBoxMarkup(options, prepared, group.linePass, layers);
     const triad = options.show.axes ? traceTriad(options, view, TRACE_SCALE) : null;
-    const text = documentText(options, layers, box, triad?.node ?? null);
-    return { text, paths: layers.paths + (triad?.paths ?? 0), ms: performance.now() - started };
+    const text = documentText(options, layers, [box, displayBox], triad?.node ?? null);
+    return {
+      text,
+      paths: layers.paths + (triad?.paths ?? 0),
+      ms: performance.now() - started,
+      objects: prepared.built.objects,
+    };
   } finally {
     disposeMeshes([...prepared.built.meshes, ...prepared.built.shells, ...prepared.built.thin, ...prepared.lines]);
   }
@@ -109,8 +127,19 @@ export function buildTracedSvg(options: SvgOptions): TracedResult {
 
 // The scene the passes and the steps after them read. Nothing is drawn yet, so this allocates no GPU buffers.
 function prepareScene(options: SvgOptions, view: View): Prepared {
-  const built = buildIdMeshes(options.data, passMaterial("id", false), (obj) => !isThin(view, obj));
-  const points = new Map(options.data.points.map((p) => [p.id, p.position] as const));
+  // The Bonds toggle hides the bonds (their pieces too), not the displacement arrows, which have no bond.
+  const hidden = (obj: TracedObject) =>
+    !options.show.bonds && obj.kind !== "polyhedron" && obj.kind !== "sphere" && obj.bond !== undefined;
+  const built = buildIdMeshes(
+    options.data,
+    passMaterial("id", false),
+    (obj) => !isThin(view, obj),
+    options.drawn,
+    hidden,
+  );
+  const points = new Map(
+    options.data.points.map((p, index) => [p.id, drawnPosition(options.data, options.drawn, index)]),
+  );
   const topologies = new Map(options.data.topologies.map((t) => [t.id, t] as const));
   const edgeSpans: EdgeSpan[] = [];
   let nextId = built.objects.length + 1;
@@ -120,12 +149,16 @@ function prepareScene(options: SvgOptions, view: View): Prepared {
     for (const [a, b] of polyhedronEdges(topologies.get(poly.topology_id)!, points))
       edgeSpans.push({ owner: index + 1, a, b, id: nextId++ });
   });
-  const boxId = nextId;
+  const boxId = nextId; // the unit cell's lines; the display box's take the next id
   const boxEdges = options.show.box && options.data.cell ? cellEdges(options.data.cell).map(vectorPair) : [];
-  const edgeLines = lineSet(edgeSpans.map((e) => [e.a, e.b, e.id]));
+  const edgeLines = lineSet(options.show.shapes ? edgeSpans.map((e) => [e.a, e.b, e.id]) : []);
   const boxLines = lineSet(boxEdges.map(([a, b]) => [a, b, boxId]));
-  const lines = [edgeLines, boxLines].filter((set) => set.geometry.getAttribute("position").count > 0);
-  return { built, points, topologies, edgeSpans, boxEdges, boxId, lines };
+  const displayBoxId = boxId + 1;
+  const displayBoxEdges =
+    options.show.displayBox && options.data.display_box ? cellEdges(options.data.display_box).map(vectorPair) : [];
+  const displayLines = lineSet(displayBoxEdges.map(([a, b]) => [a, b, displayBoxId]));
+  const lines = [edgeLines, boxLines, displayLines].filter((set) => set.geometry.getAttribute("position").count > 0);
+  return { built, points, topologies, edgeSpans, boxEdges, boxId, displayBoxEdges, displayBoxId, lines };
 }
 
 // A polyhedron's hard edges as THREE vectors (the line sets and the edge curves take those).
@@ -173,7 +206,7 @@ function makeGroup(options: SvgOptions, view: View, prepared: Prepared, passes: 
     linePass,
     curves: makeCurveLookup(options, view, prepared),
     paint: { rgb: (obj) => fillRgb(options, obj), opacity: () => 1 },
-    // The live view's outline is OUTLINE_THICKNESS of the image height; a centred stroke of half of it shows its
+    // The live view's outline is OUTLINE_THICKNESS of the image height; a centered stroke of half of it shows its
     // visible width.
     outlines: {
       on: options.outlines,
@@ -193,16 +226,21 @@ function makeGroup(options: SvgOptions, view: View, prepared: Prepared, passes: 
   };
 }
 
-// The colour of an object's fill: its material's sRGB colour (the first three components of its base colour), or the
-// arrow colour (the arrows have no material, so they take ARROW.color).
+// The color of an object's fill: its material's sRGB color (the first three components of its base color), or the
+// arrow color (the arrows have no material, so they take ARROW.color).
 function fillRgb(options: SvgOptions, obj: TracedObject): number[] {
   const rgb = obj.material === null ? ARROW.color : options.data.materials[obj.material].base_color;
   return rgb.slice(0, 3);
 }
 
 // The document in paint order: the axis font (embedded as a style), the clip paths, the fills, the cell box, the
-// outlines and the triad. The browser serialises the tree once, escaping every text and attribute value on the way.
-function documentText(options: SvgOptions, layers: Layers, box: SVGElement | null, triad: SVGElement | null): string {
+// outlines and the triad. The browser serializes the tree once, escaping every text and attribute value on the way.
+function documentText(
+  options: SvgOptions,
+  layers: Layers,
+  boxes: (SVGElement | null)[],
+  triad: SVGElement | null,
+): string {
   const svg = svgEl(
     "svg",
     { width: options.width, height: options.height, viewBox: `0 0 ${options.width} ${options.height}` },
@@ -210,7 +248,7 @@ function documentText(options: SvgOptions, layers: Layers, box: SVGElement | nul
       svgEl("style", {}, [axisFontFace("700")]),
       svgEl("defs", {}, layers.clips),
       ...layers.fills,
-      box,
+      ...boxes,
       ...layers.outlines,
       triad,
     ],
@@ -224,6 +262,27 @@ function cellBoxMarkup(options: SvgOptions, prepared: Prepared, linePass: LinePa
   const d = segmentsPath(prepared.boxEdges.flatMap(([a, b]) => linePass.spansOf(a, b, prepared.boxId)));
   return d
     ? layers.counted(svgEl("path", { d, fill: "none", stroke: options.boxColor, "stroke-width": BOX_LINE_WIDTH }))
+    : null;
+}
+
+// The display box, from the line pass: solid and lighter than the unit cell's lines.
+function displayBoxMarkup(
+  options: SvgOptions,
+  prepared: Prepared,
+  linePass: LinePass,
+  layers: Layers,
+): SVGElement | null {
+  const d = segmentsPath(prepared.displayBoxEdges.flatMap(([a, b]) => linePass.spansOf(a, b, prepared.displayBoxId)));
+  return d
+    ? layers.counted(
+        svgEl("path", {
+          d,
+          fill: "none",
+          stroke: options.boxColor,
+          "stroke-width": BOX_LINE_WIDTH,
+          "stroke-opacity": DISPLAY_BOX_OPACITY,
+        }),
+      )
     : null;
 }
 
@@ -265,7 +324,7 @@ function sectionCurves(
   screen: (p: THREE.Vector3) => Pt,
 ): Curve[] {
   if (other.kind === "sphere" || other.kind === "dot") {
-    const c = sectionCurve(vec3(other.centre), other.matrix[0], face, screen);
+    const c = sectionCurve(vec3(other.center), other.matrix[0], face, screen);
     return c ? [c] : [];
   }
   if (other.kind === "cylinder") {

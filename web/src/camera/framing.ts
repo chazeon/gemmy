@@ -64,11 +64,11 @@ const CLIP_MARGIN_IN_FRONT = 1; // in extents, beyond the near surface
 const CLIP_MARGIN_BEHIND = 2; // in extents, beyond the far surface
 const NEAREST_CLIP = 0.01; // angstrom: the near plane must never reach the camera
 
-// How far in front of the camera the structure's centre (the origin) lies, measured along the view axis. Negative when
-// the centre is behind the camera.
-export const depthOfCentre = (position: Vec, quaternion: Quat): number => -vdot(position, viewForward(quaternion));
+// How far in front of the camera the structure's center (the origin) lies, measured along the view axis. Negative when
+// the center is behind the camera.
+export const depthOfCenter = (position: Vec, quaternion: Quat): number => -vdot(position, viewForward(quaternion));
 
-// The near and far depths that keep the whole structure between them, given the centre's depth. Inside the sphere the
+// The near and far depths that keep the whole structure between them, given the center's depth. Inside the sphere the
 // near plane is at NEAREST_CLIP.
 export function clipPlanesAround(depth: number, structureExtent: number): { near: number; far: number } {
   const radius = structureExtent / 2;

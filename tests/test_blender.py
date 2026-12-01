@@ -52,7 +52,7 @@ def test_bpy_version_is_the_pinned_one(bpy) -> None:
     assert tuple(bpy.app.version) == PINNED_BPY
 
 
-def test_atoms_share_one_mesh_per_kind_and_recolour_alone(bpy) -> None:
+def test_atoms_share_one_mesh_per_kind_and_recolor_alone(bpy) -> None:
     _, scene, _ = _build()
     atoms = [bpy.data.objects[a.id] for a in scene.primitives.atoms]
     assert len(atoms) > 2
@@ -70,9 +70,9 @@ def test_atoms_share_one_mesh_per_kind_and_recolour_alone(bpy) -> None:
     first = atoms[0]
     others = [o for o in atoms[1:]]
     before = [o.material_slots[0].material.name for o in others]
-    recolour = bpy.data.materials.new("Recolour")
-    first.material_slots[0].material = recolour
-    assert first.material_slots[0].material is recolour
+    recolor = bpy.data.materials.new("Recolor")
+    first.material_slots[0].material = recolor
+    assert first.material_slots[0].material is recolor
     assert [o.material_slots[0].material.name for o in others] == before
 
 
@@ -296,7 +296,7 @@ def _named(bpy, prefix: str):
     return [o for o in bpy.data.objects if o.name.startswith(prefix)]
 
 
-def test_below_threshold_bonds_and_polyhedra_are_separate_recolourable_objects(bpy) -> None:
+def test_below_threshold_bonds_and_polyhedra_are_separate_recolorable_objects(bpy) -> None:
     _, scene, _ = _build({"look": {"preset": "3to2d"}})
     prims = scene.primitives
     bonds = [bpy.data.objects[b.id] for b in prims.bonds]

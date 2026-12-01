@@ -18,7 +18,7 @@ interface PressEvent {
 export interface Press {
   down(event: PressEvent): void;
   up(): void; // the press is let go: its move stops after its tap
-  cancel(): void; // the browser cancelled the press: nothing more moves
+  cancel(): void; // the browser canceled the press: nothing more moves
   click(detail: number): void; // a keyboard's Enter or Space clicks with detail 0: one tap
 }
 

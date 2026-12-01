@@ -1,0 +1,19 @@
+{
+  "frames": [
+    {
+      "number": 1,
+      "timestep": null,
+      "start": 0,
+      "end": 103,
+      "canonical": "2\nLattice=\"4 0 0 0 4 0 0 0 4\" Properties=species:S:1:pos:R:3 pbc=\"T T T\"\nFe 0.8 2.0 2.0\nFe 2.0 2.0 2.0\n"
+    },
+    {
+      "number": 2,
+      "timestep": null,
+      "start": 103,
+      "end": 190,
+      "canonical": "1\nLattice=\"4 0 0 0 4 0 0 0 4\" Properties=species:S:1:pos:R:3 pbc=\"T T T\"\nO 1.2 2.0 2.0\n"
+    }
+  ],
+  "droppedTail": false
+}

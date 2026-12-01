@@ -6,10 +6,30 @@ import type { CompilerApi } from "../compiler/entry";
 // The compiler's functions, as compile.js registers them (the entry's own object, minus the reader's ready promise).
 export type Compiler = Omit<CompilerApi, "ready">;
 
-// The meta's content as the page has it, or null when the page has no compiler. Not checked: compilerUrl checks it.
-export function compilerMeta(): string | null {
-  const content = document.querySelector<HTMLMetaElement>('meta[name="gemmy-compiler"]')?.content;
+// A script the page loads from its meta: `label` starts the messages ("The compiler's address ..."), `meta` is the
+// meta's name, and `noun` names the script in the meta's own message ("The page's compiler meta ...").
+export interface ScriptKind {
+  label: string;
+  meta: string;
+  noun: string;
+}
+
+export const COMPILER_SCRIPT: ScriptKind = { label: "The compiler", meta: "gemmy-compiler", noun: "compiler" };
+export const MOTION_SCRIPT: ScriptKind = { label: "The motion worker", meta: "gemmy-motion", noun: "motion worker" };
+
+// The meta's content as the page has it, or null when the page has no such meta. Not checked: the address functions
+// check it.
+function metaContent(kind: ScriptKind): string | null {
+  const content = document.querySelector<HTMLMetaElement>(`meta[name="${kind.meta}"]`)?.content;
   return content ? content : null;
+}
+
+export function compilerMeta(): string | null {
+  return metaContent(COMPILER_SCRIPT);
+}
+
+export function motionMeta(): string | null {
+  return metaContent(MOTION_SCRIPT);
 }
 
 // The address as the page may show it: the origin and the path, with no query, fragment or credentials.
@@ -17,40 +37,48 @@ export function shownAddress(address: URL): string {
   return address.origin === "null" ? `${address.protocol}${address.pathname}` : `${address.origin}${address.pathname}`;
 }
 
-// The rules a compiler address must pass, in the order they are checked. Each gives the reason the address fails, or
-// null. A reason shows the address through shownAddress.
-type AddressRule = (address: URL, page: URL) => string | null;
+// The rules a script's address must pass, in the order they are checked. Each gives the reason the address fails, or
+// null. A reason shows the address through shownAddress, and names the script by its label.
+type AddressRule = (address: URL, page: URL, kind: ScriptKind) => string | null;
 
 const ADDRESS_RULES: readonly AddressRule[] = [
-  (address, page) =>
+  (address, page, kind) =>
     page.protocol === "file:"
-      ? `The compiler (${shownAddress(address)}) cannot load from a file: page. A hosted page must be served over http.`
+      ? `${kind.label} (${shownAddress(address)}) cannot load from a file: page. A hosted page must be served over http.`
       : null,
-  (address) =>
+  (address, _page, kind) =>
     address.protocol === "http:" || address.protocol === "https:"
       ? null
-      : `The compiler's address ${shownAddress(address)} is not http or https, so the page will not load it.`,
-  (address, page) =>
+      : `${kind.label}'s address ${shownAddress(address)} is not http or https, so the page will not load it.`,
+  (address, page, kind) =>
     address.origin === page.origin
       ? null
-      : `The compiler's address ${shownAddress(address)} is on another site (${address.origin}); the page loads it from its own site only.`,
+      : `${kind.label}'s address ${shownAddress(address)} is on another site (${address.origin}); the page loads it from its own site only.`,
 ];
 
-// The compiler's address on this page: the meta's content resolved against the page's address, and checked by the
+// The script's address on this page: the meta's content resolved against the page's address, and checked by the
 // ADDRESS_RULES. The one resolver and validator of the address: it throws with the reason when the page may not load it.
-export function compilerUrl(content: string, pageHref: string): string {
+export function scriptUrl(kind: ScriptKind, content: string, pageHref: string): string {
   let address: URL;
   try {
     address = new URL(content, pageHref);
   } catch {
-    throw new Error("The page's compiler meta is not a valid address.");
+    throw new Error(`The page's ${kind.noun} meta is not a valid address.`);
   }
   const page = new URL(pageHref);
   for (const rule of ADDRESS_RULES) {
-    const reason = rule(address, page);
+    const reason = rule(address, page, kind);
     if (reason !== null) throw new Error(reason);
   }
   return address.href;
+}
+
+export function compilerUrl(content: string, pageHref: string): string {
+  return scriptUrl(COMPILER_SCRIPT, content, pageHref);
+}
+
+export function motionUrl(content: string, pageHref: string): string {
+  return scriptUrl(MOTION_SCRIPT, content, pageHref);
 }
 
 // Whether the page can compile: it has a compiler meta whose address the page may load. Never throws. A bad meta is not

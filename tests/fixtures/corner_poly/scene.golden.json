@@ -23,13 +23,37 @@
    ]
   ]
  },
+ "display_box": {
+  "origin": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "vectors": [
+   [
+    4.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    4.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    4.0
+   ]
+  ]
+ },
  "materials": {
   "bond": {
    "alpha": 1.0,
    "base_color": [
-    0.7,
-    0.7,
-    0.7,
+    0.85,
+    0.85,
+    0.85,
     1.0
    ],
    "metallic": 0.0,
@@ -60,6 +84,18 @@
    "roughness": 0.6,
    "type": "principled"
   },
+  "matte_0p9961_0p0118_0p0000_1p0000": {
+   "alpha": 1.0,
+   "base_color": [
+    0.996078,
+    0.011765,
+    0.0,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6,
+   "type": "principled"
+  },
   "metal": {
    "alpha": 1.0,
    "base_color": [
@@ -78,6 +114,18 @@
     0.2,
     0.6,
     1.0,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.2,
+   "type": "principled"
+  },
+  "polyhedron_0p5059_0p6980_0p8392_1p0000": {
+   "alpha": 1.0,
+   "base_color": [
+    0.505882,
+    0.698039,
+    0.839216,
     1.0
    ],
    "metallic": 0.0,
@@ -797,289 +845,289 @@
     "element": "O",
     "id": "atom_0_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p8",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_1_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p9",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_2_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p10",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_3_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p11",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_4_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p12",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_5_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p13",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_6_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p14",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_7_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p15",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_8_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p16",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_9_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p17",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_10_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p18",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_11_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p19",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_12_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p20",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_13_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p21",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_14_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p22",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_15_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p23",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_16_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p24",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_17_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p25",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_18_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p26",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_19_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p27",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_20_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p28",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_21_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p29",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_22_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p30",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_23_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p31",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_24_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p32",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_25_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p33",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_26_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p34",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_27_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p35",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_28_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p36",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_29_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p37",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_30_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p38",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_31_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p39",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_32_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p40",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_33_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p41",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_34_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p42",
-    "radius": 0.3
+    "radius": 0.33
    },
    {
     "element": "O",
     "id": "atom_35_O",
     "label": "O",
-    "material_id": "matte",
+    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
     "point_id": "p43",
-    "radius": 0.3
+    "radius": 0.33
    }
   ],
   "bonds": [],
@@ -1096,7 +1144,7 @@
      "p22",
      "p16"
     ],
-    "material_id": "polyhedron",
+    "material_id": "polyhedron_0p5059_0p6980_0p8392_1p0000",
     "name": "AlO6",
     "per_frame_topology": {
      "0": "topo_0"
@@ -1115,7 +1163,7 @@
      "p16",
      "p25"
     ],
-    "material_id": "polyhedron",
+    "material_id": "polyhedron_0p5059_0p6980_0p8392_1p0000",
     "name": "AlO6",
     "per_frame_topology": {
      "0": "topo_1"
@@ -1134,7 +1182,7 @@
      "p28",
      "p17"
     ],
-    "material_id": "polyhedron",
+    "material_id": "polyhedron_0p5059_0p6980_0p8392_1p0000",
     "name": "AlO6",
     "per_frame_topology": {
      "0": "topo_2"
@@ -1153,7 +1201,7 @@
      "p17",
      "p31"
     ],
-    "material_id": "polyhedron",
+    "material_id": "polyhedron_0p5059_0p6980_0p8392_1p0000",
     "name": "AlO6",
     "per_frame_topology": {
      "0": "topo_3"
@@ -1172,7 +1220,7 @@
      "p34",
      "p18"
     ],
-    "material_id": "polyhedron",
+    "material_id": "polyhedron_0p5059_0p6980_0p8392_1p0000",
     "name": "AlO6",
     "per_frame_topology": {
      "0": "topo_4"
@@ -1191,7 +1239,7 @@
      "p18",
      "p37"
     ],
-    "material_id": "polyhedron",
+    "material_id": "polyhedron_0p5059_0p6980_0p8392_1p0000",
     "name": "AlO6",
     "per_frame_topology": {
      "0": "topo_5"
@@ -1210,7 +1258,7 @@
      "p40",
      "p19"
     ],
-    "material_id": "polyhedron",
+    "material_id": "polyhedron_0p5059_0p6980_0p8392_1p0000",
     "name": "AlO6",
     "per_frame_topology": {
      "0": "topo_6"
@@ -1229,7 +1277,7 @@
      "p19",
      "p43"
     ],
-    "material_id": "polyhedron",
+    "material_id": "polyhedron_0p5059_0p6980_0p8392_1p0000",
     "name": "AlO6",
     "per_frame_topology": {
      "0": "topo_7"
@@ -1239,7 +1287,7 @@
    }
   ]
  },
- "schema_version": 3,
+ "schema_version": 5,
  "source_comment": "POSCAR",
  "topologies": [
   {

@@ -14,7 +14,8 @@ from scipy.spatial import ConvexHull
 from ..scene import Vec3
 
 Box = tuple[tuple[float, float], tuple[float, float], tuple[float, float]]
-AXES = ("x", "y", "z")
+AXES = ("x", "y", "z")  # the Cartesian axes (the limits)
+BOX_AXES = ("a", "b", "c")  # the cell vectors (the box, in fractions of the unit cell)
 
 
 class Offset(NamedTuple):
@@ -32,7 +33,7 @@ class Snapped(NamedTuple):
 
 
 class CellBox(NamedTuple):
-    """The display box's origin and its three edge vectors, all Cartesian (lattice.cell_box)."""
+    """A box's origin and its three edge vectors, all Cartesian (lattice.cell_box): the unit cell or the display box."""
 
     origin: Vec3
     vectors: tuple[Vec3, Vec3, Vec3]
@@ -48,10 +49,14 @@ def offset(position: Vec3, fractional: Vec3, shift: tuple[int, int, int], cell: 
     return Offset(_vec(np.asarray(position, dtype=float) + s @ cell), _vec(np.asarray(fractional, dtype=float) + s))
 
 
-def snap(fractional: Vec3, position: Vec3, cell: np.ndarray, eps: float) -> Snapped | None:
-    """Pull coordinates within `eps` of an integer onto it (0.99999 -> 1.0). None when nothing moves."""
+def snap(
+    fractional: Vec3, position: Vec3, cell: np.ndarray, eps: float, periodic: tuple[bool, bool, bool]
+) -> Snapped | None:
+    """Pull coordinates within `eps` of an integer onto it (0.99999 -> 1.0), on periodic axes only: an integer means
+    nothing on an open axis. None when nothing moves."""
     frac = np.asarray(fractional, dtype=float)
-    snapped = np.where(np.abs(frac - np.round(frac)) <= eps, np.round(frac), frac)
+    near = (np.abs(frac - np.round(frac)) <= eps) & np.asarray(periodic, dtype=bool)
+    snapped = np.where(near, np.round(frac), frac)
     if np.array_equal(snapped, frac):
         return None
     return Snapped(_vec(snapped), _vec(np.asarray(position, dtype=float) + (snapped - frac) @ cell))
@@ -64,12 +69,13 @@ def wrap_shift(fractional: Vec3, periodic: tuple[bool, bool, bool]) -> tuple[int
 
 
 def resolve_box(box: dict[str, tuple[float, float]]) -> Box:
-    x, y, z = ((box[a] if a in box else (0.0, 1.0)) for a in AXES)
+    x, y, z = ((box[a] if a in box else (0.0, 1.0)) for a in BOX_AXES)
     return (tuple(x), tuple(y), tuple(z))  # type: ignore[return-value]
 
 
 def cell_box(cell: np.ndarray, box: dict[str, tuple[float, float]]) -> CellBox:
-    """Display box as origin + edge vectors (Cartesian) of the supercell `cell`."""
+    """The box as origin + edge vectors (Cartesian) of the unit `cell`; the box is in fractions of it. An empty box is
+    the unit cell itself."""
     ranges = resolve_box(box)
     origin = sum(ranges[k][0] * cell[k] for k in range(3))
     edges = [(ranges[k][1] - ranges[k][0]) * cell[k] for k in range(3)]
@@ -115,15 +121,15 @@ def _checked_ranges(
 ) -> list[tuple[int, int]]:
     """The shift range of each axis of one site. Refused, before any shift is listed, when an axis gives too many."""
     ranges = resolve_box(box)
-    explicit = tuple(a in box for a in AXES)
+    explicit = tuple(a in box for a in BOX_AXES)
     out = []
     for k in range(3):
-        found = _axis_range(AXES[k], fractional[k], ranges[k][0], ranges[k][1], eps, periodic[k], explicit[k])
+        found = _axis_range(BOX_AXES[k], fractional[k], ranges[k][0], ranges[k][1], eps, periodic[k], explicit[k])
         count = _count(found)
         if periodic[k] and count > MAX_IMAGES_PER_AXIS:
             raise ValueError(
-                f"box range {AXES[k]} gives {count} images along {AXES[k]} for one site (more than "
-                f"MAX_IMAGES_PER_AXIS = {MAX_IMAGES_PER_AXIS}); narrow the box range {AXES[k]}."
+                f"box range {BOX_AXES[k]} gives {count} images along {BOX_AXES[k]} for one site (more than "
+                f"MAX_IMAGES_PER_AXIS = {MAX_IMAGES_PER_AXIS}); narrow the box range {BOX_AXES[k]}."
             )
         out.append(found)
     return out
@@ -380,8 +386,8 @@ def _solid_hull_faces(points: list[Vec3]) -> list[tuple[int, int, int]]:
     for simplex in hull.simplices:
         i, j, k = (int(simplex[0]), int(simplex[1]), int(simplex[2]))
         normal_3d = np.cross(arr[j] - arr[i], arr[k] - arr[i])
-        face_centre = (arr[i] + arr[j] + arr[k]) / 3.0
-        if np.dot(normal_3d, face_centre - centroid) < 0:
+        face_center = (arr[i] + arr[j] + arr[k]) / 3.0
+        if np.dot(normal_3d, face_center - centroid) < 0:
             faces.append((i, k, j))
         else:
             faces.append((i, j, k))

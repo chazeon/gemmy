@@ -1,6 +1,6 @@
 """Parity of the TypeScript compile side with the Python one, stage by stage: the structure reader (web/src/structure)
-against gemmy.readers.load_structure, the LAMMPS and content-detected readers on their own fixtures, and the supercell
-neighbour source against Python's ordered neighbour graph (gemmy.compile.bonds.build_neighbor_graph). Each group runs
+against gemmy.readers.load_structure, the LAMMPS and content-detected readers on their own fixtures, and the unit cell
+neighbor source against Python's ordered neighbor graph (gemmy.compile.bonds.build_neighbor_graph). Each group runs
 its jobs in one node process (tests/ts_bundle.py).
 
 The whole-scene comparison is test_ts_compile.py (a later stage); these narrow down a failure before it.
@@ -149,7 +149,7 @@ def test_cell_with_zero_volume_raises_the_same_error_as_python() -> None:
 
 
 def test_unknown_element_label_stays_a_dummy_atom() -> None:
-    # The C60-cage example needs a dummy centre: a label fastatoms cannot resolve is the element X, keyed by its label.
+    # The C60-cage example needs a dummy center: a label fastatoms cannot resolve is the element X, keyed by its label.
     atoms = _readings((str(DUMMY_LABEL),))[str(DUMMY_LABEL)]["atoms"]
     assert [a["element"] for a in atoms] == ["Fe", "Fe", "X"]
     assert [a["styleKey"] for a in atoms] == ["Fe1", "Fe2", "Xc"]
@@ -231,14 +231,13 @@ def test_content_wins_over_the_name_for_a_lammps_dump_called_xyz() -> None:
     assert mapped["ok"]["unresolvedTypes"] == []
 
 
-def test_unnamed_plain_xyz_is_recognised_as_xyz() -> None:
-    # A plain XYZ (no extended header) has no cell, which gemmy refuses after the read. The error is that one, not
-    # "cannot tell its format", so the format was recognised from the text alone.
+def test_unnamed_plain_xyz_is_recognized_as_xyz() -> None:
+    # A plain XYZ (no extended header) has no cell: it is read with a made-up box, so its format was recognized from the
+    # text alone.
     plain = "2\ncomment\nFe 0 0 0\nO 1 1 1\n"
     result = run([_read_call(plain, "unnamed")])[0]
-    assert "error" in result, result
-    assert "has no cell" in result["error"], result["error"]
-    assert "cannot tell" not in result["error"]
+    assert "ok" in result, result
+    assert result["ok"]["structure"]["pbc"] == [False, False, False]
 
 
 def test_unnamed_extended_xyz_is_read_from_its_header() -> None:
@@ -255,7 +254,6 @@ def test_unnamed_extended_xyz_is_read_from_its_header() -> None:
 
 ROCKSALT = FIXTURES / "rocksalt" / "POSCAR"
 ROCKSALT_CUTOFF = 4.5
-ROCKSALT_SUPERCELL = [2, 1, 1]
 
 
 def _malformed_texts() -> list[str]:
@@ -271,12 +269,12 @@ def _malformed_texts() -> list[str]:
 
 
 def test_failed_reads_leave_the_reader_usable() -> None:
-    # 500 failing reads of malformed inputs in one process, between a valid read and a neighbour source on it: the
-    # valid read and the neighbour pairs after the failures must equal those before them.
+    # 500 failing reads of malformed inputs in one process, between a valid read and a neighbor source on it: the
+    # valid read and the neighbor pairs after the failures must equal those before them.
     valid = ROCKSALT.read_text(encoding="utf-8")
     before_read = _read_call(valid, "POSCAR")
     structure = run([before_read])[0]["ok"]["structure"]
-    neighbors = {"fn": "neighborSnapshot", "args": [structure, ROCKSALT_SUPERCELL, [True, True, True], ROCKSALT_CUTOFF]}
+    neighbors = {"fn": "neighborSnapshot", "args": [structure, [True, True, True], ROCKSALT_CUTOFF]}
     names = ["POSCAR", "traj.xyz", "x.dump", "unnamed"]
     malformed = _malformed_texts()
     failures = [_read_call(malformed[k % len(malformed)], names[k % len(names)]) for k in range(500)]
@@ -363,7 +361,7 @@ def test_lammps_tilted_origin_gives_the_hand_computed_fractions() -> None:
     assert tilted["unresolvedTypes"] == []
 
 
-def test_lammps_type_labelled_x_is_resolved() -> None:
+def test_lammps_type_labeled_x_is_resolved() -> None:
     # The label "X" resolves type 1 to the element X: it is not an unresolved type (its label is not "1").
     x_label = _ok("x_label")
     assert x_label["unresolvedTypes"] == []
@@ -532,7 +530,7 @@ def test_a_page_map_restricted_to_the_unresolved_types_reports_nothing_more(tmp_
     }, strict
 
 
-TWO_TYPE_LABELS_DATA = """LAMMPS data, type 1 labelled Fe1 and type 2 not (synthetic)
+TWO_TYPE_LABELS_DATA = """LAMMPS data, type 1 labeled Fe1 and type 2 not (synthetic)
 
 2 atoms
 2 atom types
@@ -586,7 +584,7 @@ def test_a_config_map_that_names_every_type_leaves_the_card_no_message() -> None
 
 
 # ---------------------------------------------------------------------------
-# Neighbour source against Python's ordered neighbour graph
+# Neighbor source against Python's ordered neighbor graph
 # ---------------------------------------------------------------------------
 
 
@@ -595,7 +593,6 @@ class NeighborCase:
     name: str
     # None: the rocksalt fixture. A number: a random triclinic structure with five atoms, drawn from this seed.
     seed: int | None
-    supercell: tuple[int, int, int]
     periodic: tuple[bool, bool, bool]
     cutoff: float
     # Fractional coordinates of the random structure are drawn from [low, high).
@@ -604,11 +601,11 @@ class NeighborCase:
 
 
 NEIGHBOR_CASES = [
-    NeighborCase("rocksalt", None, (2, 1, 1), (True, True, True), 4.5),
-    NeighborCase("triclinic-mixed-pbc", 7, (2, 1, 1), (True, False, True), 5.0),
-    NeighborCase("triclinic-all-pbc", 11, (2, 1, 1), (True, True, True), 5.5),
-    # A multi-axis supercell whose fractional coordinates lie outside [0, 1).
-    NeighborCase("multi-axis-outside-cell", 13, (2, 3, 2), (True, True, True), 4.5, low=-1.5, high=2.5),
+    NeighborCase("rocksalt", None, (True, True, True), 4.5),
+    NeighborCase("triclinic-mixed-pbc", 7, (True, False, True), 5.0),
+    NeighborCase("triclinic-all-pbc", 11, (True, True, True), 5.5),
+    # Fractional coordinates that lie outside [0, 1).
+    NeighborCase("multi-axis-outside-cell", 13, (True, True, True), 4.5, low=-1.5, high=2.5),
 ]
 
 
@@ -626,7 +623,7 @@ def _random_structure(seed: int, low: float, high: float) -> Any:
         fractional = tuple(float(x) for x in rng.uniform(low, high, 3))
         atoms.append(AtomRecord(element=element, fractional=fractional, style_key=element))
     cell = tuple(tuple(float(x) for x in row) for row in lattice)
-    return Structure(comment=f"random-{seed}", lattice=cell, atoms=atoms)
+    return Structure(comment=f"random-{seed}", lattice=cell, pbc=(True, True, True), atoms=atoms)
 
 
 def _structure_of(case: NeighborCase) -> Any:
@@ -652,7 +649,7 @@ def _structure_json(structure: Any) -> dict[str, Any]:
 def _neighbor_job(structure: Any, case: NeighborCase, cutoff: float) -> dict[str, Any]:
     return {
         "fn": "neighborSnapshot",
-        "args": [_structure_json(structure), list(case.supercell), list(case.periodic), cutoff],
+        "args": [_structure_json(structure), list(case.periodic), cutoff],
     }
 
 
@@ -669,8 +666,8 @@ def _flat(rows: list[list[float]]) -> list[float]:
     return list(itertools.chain.from_iterable(rows))
 
 
-def _python_supercell(case: NeighborCase) -> Any:
-    """The case's supercell as ASE holds it (the reference the TypeScript source is compared with)."""
+def _python_cell(case: NeighborCase) -> Any:
+    """The case's cell as ASE holds it (the reference the TypeScript source is compared with)."""
     import numpy as np
     from ase import Atoms
 
@@ -681,17 +678,15 @@ def _python_supercell(case: NeighborCase) -> Any:
         cell=np.asarray(structure.lattice, dtype=float),
         pbc=case.periodic,
     )
-    atoms = base.repeat(case.supercell)
-    atoms.set_pbc(case.periodic)
-    return atoms
+    return base
 
 
 def _python_reference(case: NeighborCase) -> dict[str, Any]:
-    """The supercell and its neighbour graph as the compile stages see them: the pairs in the order
-    build_neighbor_graph gives (atoms by index, each atom's neighbours by (index, shift))."""
+    """The cell and its neighbor graph as the compile stages see them: the pairs in the order
+    build_neighbor_graph gives (atoms by index, each atom's neighbors by (index, shift))."""
     from gemmy.compile.bonds import build_neighbor_graph
 
-    atoms = _python_supercell(case)
+    atoms = _python_cell(case)
     graph = build_neighbor_graph(atoms, case.cutoff)
     pairs = [(i, nb.index, nb.shift, nb.distance) for i in sorted(graph) for nb in graph[i]]
     return {
@@ -732,7 +727,7 @@ def test_the_first_case_reaches_past_one_cell() -> None:
 
 @pytest.mark.parametrize("cutoff", [0.0, -1.0])
 def test_a_cutoff_that_reaches_nothing_gives_no_pairs(cutoff: float) -> None:
-    # The same as build_neighbor_graph: no pairs, while the supercell itself is still returned.
+    # The same as build_neighbor_graph: no pairs, while the cell itself is still returned.
     from gemmy.compile.bonds import build_neighbor_graph
 
     case = NEIGHBOR_CASES[0]
@@ -740,16 +735,16 @@ def test_a_cutoff_that_reaches_nothing_gives_no_pairs(cutoff: float) -> None:
     assert "ok" in result, result
     assert result["ok"]["i"] == [] and result["ok"]["j"] == [] and result["ok"]["S"] == []
     assert result["ok"]["d"] == []
-    atoms = _python_supercell(case)
+    atoms = _python_cell(case)
     assert build_neighbor_graph(atoms, cutoff) == {}
     assert len(result["ok"]["positions"]) == len(atoms)
 
 
-def test_mutating_the_input_after_construction_does_not_change_the_neighbours() -> None:
-    # The source copied its structure and supercell, so the rows come from the supercell it was built with.
+def test_mutating_the_input_after_construction_does_not_change_the_neighbors() -> None:
+    # The source copied its structure, so the rows come from the cell it was built with.
     case = NEIGHBOR_CASES[1]
     structure = _structure_json(_structure_of(case))
-    args = [structure, list(case.supercell), list(case.periodic), case.cutoff]
+    args = [structure, list(case.periodic), case.cutoff]
     baseline, mutated = run(
         [
             {"fn": "neighborSnapshot", "args": args},

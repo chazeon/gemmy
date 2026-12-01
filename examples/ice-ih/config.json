@@ -55,26 +55,21 @@
     }
   },
   "cells": {
-    "supercell": [
-      1,
-      1,
-      1
-    ],
     "periodic": [
       true,
       true,
       true
     ],
     "box": {
-      "x": [
+      "a": [
         0,
         1
       ],
-      "y": [
+      "b": [
         0,
         1
       ],
-      "z": [
+      "c": [
         0,
         1
       ]

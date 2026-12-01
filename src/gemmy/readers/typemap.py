@@ -16,7 +16,7 @@ from .record import AtomRecord
 
 DUMMY_ELEMENT = "X"
 # A mass within this many unit masses of an element's mass names that element (R13). Wider than the masses of the
-# isotopes gemmy does not name, narrower than the gap between neighbouring elements.
+# isotopes gemmy does not name, narrower than the gap between neighboring elements.
 MASS_TOLERANCE = 0.1
 
 

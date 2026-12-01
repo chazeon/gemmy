@@ -1,0 +1,6 @@
+{
+  "error": {
+    "frame": 2,
+    "text": "frame 2 has a row with 2 fields, but its comment line names 4 columns"
+  }
+}

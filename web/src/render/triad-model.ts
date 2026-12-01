@@ -1,4 +1,4 @@
-// The triad's 3D model: the shafts, heads and origin ball of the a b c arrows, their sizes and colours, and the
+// The triad's 3D model: the shafts, heads and origin ball of the a b c arrows, their sizes and colors, and the
 // orthographic camera that draws them in the corner the triad occupies. One source for the live render (triad3d.ts) and
 // the SVG trace (trace/triad-trace.ts), so the two draw the same solids. Pure THREE: no renderer, no DOM, so the node
 // tests can load it.
@@ -16,7 +16,7 @@ const HEAD_LENGTH = T.headLengthRatio;
 // at the viewer still sits in front of it.
 const BALL_TO_HEAD_BASE = 1.1; // the ball radius over the head base radius (1.0 to 1.15 reads as a ball)
 const BALL_RADIUS = BALL_TO_HEAD_BASE * HEAD_RADIUS;
-const BALL_COLOUR = "#ffffff";
+const BALL_COLOR = "#ffffff";
 const SIDES = 24; // around a shaft or a head, as the structure's tubes (draw.ts TUBE_SEGMENTS)
 const BALL_SEGMENTS = { width: 32, height: 16 };
 // The corner the triad is drawn in, in triad lengths from the origin (the arrows and the ball; the labels are on the
@@ -28,20 +28,20 @@ const NEAR_LENGTHS = 0.5;
 const FAR_LENGTHS = 5;
 const UP = new THREE.Vector3(0, 1, 0); // the cylinder and cone geometry run along +y
 
-// A solid: a cylinder or a cone along its own +y axis, centred, or a sphere. Sizes in CSS px.
+// A solid: a cylinder or a cone along its own +y axis, centered, or a sphere. Sizes in CSS px.
 interface Shape {
   kind: "cylinder" | "cone" | "sphere";
   radius: number;
   height: number;
 }
 
-// One solid placed in the triad's frame. `colour` is its base colour (sRGB hex); `axis` is the axis it belongs to (its
+// One solid placed in the triad's frame. `color` is its base color (sRGB hex); `axis` is the axis it belongs to (its
 // fade follows that axis), or null for the origin ball, which is never faded.
 export interface TriadPart {
   shape: Shape;
   position: THREE.Vector3;
   quaternion: THREE.Quaternion;
-  colour: string;
+  color: string;
   axis: number | null;
 }
 
@@ -58,7 +58,7 @@ export function triadModel(length: number, directions: readonly THREE.Vector3[])
       shape: shaft,
       position: direction.clone().multiplyScalar(shaftLength / 2),
       quaternion: orientation(direction),
-      colour: LOOK.axisColors[axis],
+      color: LOOK.axisColors[axis],
       axis,
     }),
   );
@@ -67,7 +67,7 @@ export function triadModel(length: number, directions: readonly THREE.Vector3[])
       shape: head,
       position: direction.clone().multiplyScalar(length - (HEAD_LENGTH * length) / 2),
       quaternion: orientation(direction),
-      colour: LOOK.axisColors[axis],
+      color: LOOK.axisColors[axis],
       axis,
     }),
   );
@@ -75,7 +75,7 @@ export function triadModel(length: number, directions: readonly THREE.Vector3[])
     shape: { kind: "sphere", radius: BALL_RADIUS * length, height: BALL_RADIUS * length },
     position: new THREE.Vector3(),
     quaternion: new THREE.Quaternion(),
-    colour: BALL_COLOUR,
+    color: BALL_COLOR,
     axis: null,
   };
   return [...shafts, ...heads, ball];

@@ -1,17 +1,17 @@
-"""Write the page's element tables: one colour scheme per file, and the sphere radii.
+"""Write the page's element tables: one color scheme per file, and the sphere radii.
 
-Each colour scheme is web/src/compile/schemes/<id>.json: {"id", "name", "source", "colours": {symbol: "#rrggbb"}}. The
-schemes listed in SCHEMES are VESTA and Jmol, read from pymatgen's element colour file,
-pymatgen/vis/ElementColorSchemes.yaml (pymatgen, MIT licence). Its "VESTA" table is VESTA's elements.ini (K. Momma and
+Each color scheme is src/gemmy/schemes/<id>.json: {"id", "name", "source", "colors": {symbol: "#rrggbb"}}. The
+schemes listed in SCHEMES are VESTA and Jmol, read from pymatgen's element color file,
+pymatgen/vis/ElementColorSchemes.yaml (pymatgen, MIT license). Its "VESTA" table is VESTA's elements.ini (K. Momma and
 F. Izumi, J. Appl. Crystallogr. 2011, 44, 1272-1276), and its "Jmol" table is the Jmol palette. A theme made by hand is
-one more JSON file in that folder and one line in the registry (web/src/compile/schemes/registry.ts); this script
+one more JSON file in that folder and one line in the registry (src/gemmy/schemes/registry.ts); this script
 does not write it.
 
-web/src/compile/element-styles.json holds the radii, which every scheme shares: {"source", "radius_factor", "radii":
+src/gemmy/element_radii.json holds the radii, which every scheme shares: {"source", "radius_factor", "radii":
 {symbol: radius in angstrom}}. The radius is the covalent radius (ase.data.covalent_radii, Cordero et al. 2008, Dalton
 Trans. 2832-2838) times RADIUS_FACTOR.
 
-The files are generated, not typed by hand, so they have one source. pymatgen is needed only to find its colour file at
+The files are generated, not typed by hand, so they have one source. pymatgen is needed only to find its color file at
 generation time; it is not a dependency of gemmy. Run it from the repository root with
 `uv run --with pymatgen python scripts/gen_element_styles.py`, or pass the YAML's path as the first argument.
 """
@@ -29,23 +29,23 @@ from typing import Any
 from ase.data import chemical_symbols, covalent_radii
 
 ROOT = Path(__file__).resolve().parents[1]
-COMPILE = ROOT / "web" / "src" / "compile"
-RADII_OUTPUT = COMPILE / "element-styles.json"
-SCHEMES_DIR = COMPILE / "schemes"
+PACKAGE = ROOT / "src" / "gemmy"
+RADII_OUTPUT = PACKAGE / "element_radii.json"
+SCHEMES_DIR = PACKAGE / "schemes"
 DUMMY_SYMBOL = "X"
 # The sphere radius as a fraction of the covalent radius. Half keeps the spheres of a bonded pair apart: a C-C bond of
 # 1.54 A is drawn between two 0.38 A spheres. It gives O 0.33 A, in the range of the committed examples (0.28-0.42 A).
 RADIUS_FACTOR = 0.5
-# The schemes generated here: the file id, the name the dropdown shows, the section of pymatgen's colour file, a
+# The schemes generated here: the file id, the name the dropdown shows, the section of pymatgen's color file, a
 # one-line description, and the source line the scheme's file carries.
 SCHEMES = (
     {
         "id": "vesta",
         "name": "VESTA",
         "section": "VESTA",
-        "description": "The reference colours: VESTA's own element colours, the default scheme.",
+        "description": "The reference colors: VESTA's own element colors, the default scheme.",
         "source": (
-            "Colours: pymatgen/vis/ElementColorSchemes.yaml (pymatgen, MIT licence), its VESTA table from VESTA's "
+            "Colors: pymatgen/vis/ElementColorSchemes.yaml (pymatgen, MIT license), its VESTA table from VESTA's "
             "elements.ini (K. Momma and F. Izumi, J. Appl. Crystallogr. 2011, 44, 1272-1276)."
         ),
     },
@@ -53,15 +53,15 @@ SCHEMES = (
         "id": "jmol",
         "name": "Jmol",
         "section": "Jmol",
-        "description": "The Jmol palette, the colours of molecular viewers.",
+        "description": "The Jmol palette, the colors of molecular viewers.",
         "source": (
-            "Colours: pymatgen/vis/ElementColorSchemes.yaml (pymatgen, MIT licence), its Jmol table (the Jmol palette)."
+            "Colors: pymatgen/vis/ElementColorSchemes.yaml (pymatgen, MIT license), its Jmol table (the Jmol palette)."
         ),
     },
 )
 RADII_SOURCE = (
     "Radii: ase.data.covalent_radii (Cordero et al. 2008, Dalton Trans. 2832-2838) times radius_factor, in angstrom. "
-    "Shared by every colour scheme."
+    "Shared by every color scheme."
 )
 ENTRY = re.compile(r"^\s+['\"]?([A-Za-z]{1,3})['\"]?:\s*\[\s*(\d+),\s*(\d+),\s*(\d+)\s*\]\s*$")
 HEADER = re.compile(r"^([A-Za-z]+):\s*$")
@@ -69,8 +69,8 @@ HEADER = re.compile(r"^([A-Za-z]+):\s*$")
 Sections = dict[str, dict[str, tuple[int, int, int]]]
 
 
-def colour_file() -> Path:
-    """pymatgen's colour file, found without running pymatgen (the package is imported only for its location)."""
+def color_file() -> Path:
+    """pymatgen's color file, found without running pymatgen (the package is imported only for its location)."""
     try:
         spec = importlib.util.find_spec("pymatgen.vis")
     except ModuleNotFoundError:
@@ -100,7 +100,7 @@ def read_sections(path: Path) -> Sections:
 
 
 def covered_symbols(sections: Sections) -> list[str]:
-    """The elements with a covalent radius and a colour in every scheme, in atomic-number order."""
+    """The elements with a covalent radius and a color in every scheme, in atomic-number order."""
     symbols = []
     for symbol, covalent in zip(chemical_symbols, covalent_radii, strict=False):
         if symbol == DUMMY_SYMBOL or math.isnan(covalent):
@@ -110,7 +110,7 @@ def covered_symbols(sections: Sections) -> list[str]:
     return symbols
 
 
-def hex_colour(rgb: tuple[int, int, int]) -> str:
+def hex_color(rgb: tuple[int, int, int]) -> str:
     return "#" + "".join(f"{channel:02x}" for channel in rgb)
 
 
@@ -123,13 +123,13 @@ def radii_file(symbols: list[str]) -> dict[str, Any]:
 
 def scheme_file(scheme: dict[str, str], sections: Sections, symbols: list[str]) -> dict[str, Any]:
     table = sections[scheme["section"]]
-    colours = {symbol: hex_colour(table[symbol]) for symbol in symbols}
+    colors = {symbol: hex_color(table[symbol]) for symbol in symbols}
     return {
         "id": scheme["id"],
         "name": scheme["name"],
         "description": scheme["description"],
         "source": scheme["source"],
-        "colours": colours,
+        "colors": colors,
     }
 
 
@@ -144,7 +144,7 @@ def outputs(sections: Sections) -> dict[Path, str]:
 
 
 def main() -> None:
-    source = Path(sys.argv[1]) if len(sys.argv) > 1 else colour_file()
+    source = Path(sys.argv[1]) if len(sys.argv) > 1 else color_file()
     SCHEMES_DIR.mkdir(exist_ok=True)
     for path, text in outputs(read_sections(source)).items():
         path.write_text(text, encoding="utf-8")

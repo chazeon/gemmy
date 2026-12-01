@@ -60,7 +60,7 @@ def pick_engine_id(name: str, accepts) -> str:
     raise ValueError(f"Engine {name} is not available in this Blender (tried {', '.join(engine_candidates(name))})")
 
 
-GHOST_OUTLINE_LIGHTEN = 0.6  # ghost polyhedra: outline colour mixed this far toward white
+GHOST_OUTLINE_LIGHTEN = 0.6  # ghost polyhedra: outline color mixed this far toward white
 GHOST_OUTLINE_THICKNESS = 0.5  # and this fraction of the normal width
 
 
@@ -149,7 +149,7 @@ class RendererMixin:
         scene.cycles.device = choice.device
 
     def _configure_outline(self, layer, image_height: int) -> None:
-        """Freestyle outline: colour and thickness (relative to image height); arrows are not outlined.
+        """Freestyle outline: color and thickness (relative to image height); arrows are not outlined.
 
         Two line sets share one style. Blender has no intersection edge type, so the edge types are listed
         explicitly (silhouette, border, crease; contour, material boundary and the rest stay off). The

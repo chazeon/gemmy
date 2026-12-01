@@ -4,7 +4,9 @@
 // The note's time counts only while it is the line on show: a standing error over it pauses its clock, and the clock
 // resumes when the error clears. Only the note fades, never a standing message.
 // STAY keeps it until the next note or clearNote(): the serve page shows its Blender progress that way. A note may carry
-// one action (Undo, say), which expires with the note. Each message has a kind: its sign on the line.
+// one action (Undo, say), which expires with the note. Each message has a kind: its sign on the line, and two parts: a
+// title (what happened) and, when there is more to say, a detail (the reason or the specifics). Both are plain text: the
+// message line draws them in a fixed style, so a detail that comes from a file or a reader is never read as markup.
 import { computed, effect, signal } from "@preact/signals-core";
 
 const DEFAULT_MS = 6000;
@@ -20,16 +22,38 @@ export interface NoteAction {
   run(): void;
 }
 
-export interface NoteOptions {
-  ms?: number | typeof STAY;
-  action?: NoteAction;
+// A message as its caller gives it. A detail given as a list is one line per entry.
+export interface Message {
+  title: string;
+  detail?: string | readonly string[];
   kind?: Kind;
 }
 
+export interface NoteInput extends Message {
+  ms?: number | typeof STAY;
+  action?: NoteAction;
+}
+
 export interface Note {
-  text: string;
+  title: string;
+  detail: string | null;
   kind: Kind;
   action: NoteAction | null;
+}
+
+function detailText(detail: Message["detail"]): string | null {
+  const text = typeof detail === "string" ? detail : (detail ?? []).join("\n");
+  return text === "" ? null : text;
+}
+
+// The title for a load that raised several notes, with the notes as its detail, one per line: "Loaded with 3 notes".
+// One note is a title and a detail as well, so the line keeps one look.
+export function countedNotes(verb: string, notes: readonly string[]): Message {
+  return {
+    title: `${verb} with ${notes.length === 1 ? "a note" : `${notes.length} notes`}`,
+    detail: notes,
+    kind: "warning",
+  };
 }
 
 // The timed note on show, or null.
@@ -75,16 +99,24 @@ function sync(): void {
 }
 effect(sync);
 
-export function note(text: string, options: NoteOptions = {}): void {
-  const { ms = DEFAULT_MS, action = null, kind = "info" } = options;
+export function note(input: NoteInput): void {
+  const { title, detail, action = null, kind = "info" } = input;
+  // Only an info note fades on its own: a warning or an error stays until the next note (docs/ui.md).
+  const ms = input.ms ?? (kind === "info" ? DEFAULT_MS : STAY);
   clearClock();
   clock = ms === STAY ? null : { left: ms, since: null, fading: false };
-  timed.value = { text, kind, action };
+  timed.value = { title, detail: detailText(detail), kind, action };
 }
 
 // Sets (or, with null, clears) a standing message. It keeps its place until it is cleared, whatever notes come and go.
-export function setStanding(name: string, text: string | null, kind: Kind = "info"): void {
-  standing.value = { ...standing.value, [name]: text === null ? null : { text, kind, action: null } };
+export function setStanding(name: string, message: Message | null): void {
+  standing.value = {
+    ...standing.value,
+    [name]:
+      message === null
+        ? null
+        : { title: message.title, detail: detailText(message.detail), kind: message.kind ?? "info", action: null },
+  };
 }
 
 // The timed note's time is up: it fades (its own FADE_MS), then is cleared.
@@ -123,7 +155,7 @@ export function runNoteAction(): void {
   action?.run();
 }
 
-// The timed note's text ("" when there is none).
-export function noteText(): string {
-  return timed.peek()?.text ?? "";
+// The timed note's title ("" when there is none).
+export function noteTitle(): string {
+  return timed.peek()?.title ?? "";
 }

@@ -83,7 +83,7 @@ changes lives on the tab (`loader.ts`). The viewer bundle never imports fastatom
   - It has a row per type, with Apply and Cancel.
   - The inputs keep their own React state.
   - Testids: `type-map` and `type-input-<n>`.
-- A failed recompile on a tab that is already shown (stage 6) goes to the toast (`note(msg, STAY)`) and keeps the
+- A failed recompile on a tab that is already shown (stage 6) goes to the toast (`note({ title, detail, ms: STAY })`) and keeps the
   previous scene. `reportCompileError` formats the message for both paths.
 
 ## Browser tests
@@ -145,6 +145,6 @@ Deviations from the design above:
   change the design allowed.
 - The presets are one list in localStorage under `gemmy.typePresets`. A structure's file accept is empty on a page that
   compiles (a POSCAR has no extension to filter by).
-- Sidecar names are looked up as a config writes them: normalised against the config's folder (the root, for dropped
+- Sidecar names are looked up as a config writes them: normalized against the config's folder (the root, for dropped
   files), then by base name. Two dropped files that match one name are an error that names both.
 - The compiler's address must be on the page's own site (`compilerUrl`, scene/compiler.ts); a file: page is refused.

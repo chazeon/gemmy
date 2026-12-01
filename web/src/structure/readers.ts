@@ -1,4 +1,4 @@
-// The formats gemmy reads, one row each. A file name picks its row (matches); a row says which fastatoms format reads
+// The formats gemmy reads, one row each. A file name picks its row (names); a row says which fastatoms format reads
 // it and where the style keys come from. Adding a format is adding a row.
 import { vaspStyleKeys } from "./species-text";
 
@@ -8,10 +8,13 @@ export type StyleKeys = "labels" | "symbols";
 export interface ReaderEntry {
   // gemmy's name for the format, which a caller can pass as `format`.
   name: string;
+  // The name the page shows for the format (a file row, a picker).
+  label: string;
   // The format name fastatoms reads it with.
   fastatomsFormat: string;
-  // Whether a file name belongs to this format.
-  matches(fileName: string): boolean;
+  // The file names this format takes, which pick its row (nameTakes) and which the picker shows after the label: an
+  // extension (".dump"), a prefix ("dump.*"), or a word anywhere in the name, in any case ("POSCAR").
+  names: readonly string[];
   // The style keys: fixed for the format, or decided per file from its text.
   styleKeys: StyleKeys | ((text: string) => StyleKeys);
   // Whether the file uses LAMMPS type numbers, so a TypeMap applies.
@@ -30,56 +33,112 @@ function extensionOf(fileName: string): string {
   return dot <= 0 ? "" : bare.slice(dot).toLowerCase();
 }
 
-function hasExtension(fileName: string, extensions: readonly string[]): boolean {
-  return extensions.includes(extensionOf(fileName));
-}
-
-function nameStartsWith(fileName: string, prefix: string): boolean {
-  return baseName(fileName).toLowerCase().startsWith(prefix);
-}
-
-// structure.is_vasp: a .vasp file, or a name with POSCAR or CONTCAR in it (any case).
-function isVasp(fileName: string): boolean {
-  const upper = baseName(fileName).toUpperCase();
-  return hasExtension(fileName, [".vasp"]) || upper.includes("POSCAR") || upper.includes("CONTCAR");
+// Whether a file name takes one of these names (ReaderEntry.names): an extension, a prefix, or a word in any case.
+function nameTakes(fileName: string, names: readonly string[]): boolean {
+  const base = baseName(fileName);
+  return names.some((name) => {
+    if (name.startsWith(".")) return extensionOf(fileName) === name;
+    if (name.endsWith(".*")) return base.toLowerCase().startsWith(name.slice(0, -1));
+    return base.toUpperCase().includes(name.toUpperCase());
+  });
 }
 
 export const READERS: readonly ReaderEntry[] = [
-  { name: "vasp", fastatomsFormat: "vasp", matches: isVasp, styleKeys: vaspStyleKeys, typeNumbers: false },
+  {
+    name: "vasp",
+    label: "VASP POSCAR",
+    names: ["POSCAR", "CONTCAR", ".vasp"],
+    fastatomsFormat: "vasp",
+    styleKeys: vaspStyleKeys,
+    typeNumbers: false,
+  },
+  // A VASP trajectory: a POSCAR header and its configurations. Its name never matches the POSCAR row ("XDATCAR" has no
+  // "POSCAR" or "CONTCAR" in it).
+  {
+    name: "xdatcar",
+    label: "VASP XDATCAR",
+    names: ["XDATCAR", ".xdatcar"],
+    fastatomsFormat: "xdatcar",
+    styleKeys: vaspStyleKeys,
+    typeNumbers: false,
+  },
   {
     name: "extxyz",
+    label: "extended XYZ",
+    names: [".xyz", ".extxyz"],
     fastatomsFormat: "extxyz",
-    matches: (fileName) => hasExtension(fileName, [".xyz", ".extxyz"]),
     styleKeys: "symbols",
     typeNumbers: false,
   },
   // CIF labels are dropped here, as the ASE path drops them.
   {
     name: "cif",
+    label: "CIF",
+    names: [".cif"],
     fastatomsFormat: "cif",
-    matches: (fileName) => hasExtension(fileName, [".cif"]),
     styleKeys: "symbols",
     typeNumbers: false,
   },
   {
     name: "lammps-data",
+    label: "LAMMPS data",
+    names: [".data", ".lmp", "data.*"],
     fastatomsFormat: "lammps-data",
-    matches: (fileName) => hasExtension(fileName, [".data", ".lmp"]) || nameStartsWith(fileName, "data."),
     styleKeys: "labels",
     typeNumbers: true,
   },
   {
     name: "lammps-dump",
+    label: "LAMMPS dump",
+    names: [".dump", ".lammpstrj", "dump.*"],
     fastatomsFormat: "lammps-dump",
-    matches: (fileName) => hasExtension(fileName, [".dump", ".lammpstrj"]) || nameStartsWith(fileName, "dump."),
     styleKeys: "labels",
     typeNumbers: true,
   },
 ];
 
+// A format read by chemfiles (web/src/binary/chemfiles.ts), loaded only when such a file is opened. These rows have no
+// fastatoms format, so they are a table of their own; the page's chooser lists them with READERS (OPENABLE_FORMATS).
+export interface ChemfilesEntry {
+  name: string;
+  label: string;
+  // The format name chemfiles reads it with.
+  chemfilesFormat: string;
+  names: readonly string[];
+  // Whether the file is binary, so that it is read as bytes and not as text.
+  binary?: boolean;
+}
+
+export const CHEMFILES_READERS: readonly ChemfilesEntry[] = [
+  { name: "pdb", label: "PDB", chemfilesFormat: "PDB", names: [".pdb", ".ent"] },
+  { name: "gro", label: "GRO", chemfilesFormat: "GRO", names: [".gro"] },
+  { name: "tpr", label: "TPR", chemfilesFormat: "TPR", names: [".tpr"], binary: true },
+];
+
+// The chemfiles row a file name takes, or undefined.
+export function chemfilesReaderFor(fileName: string): ChemfilesEntry | undefined {
+  return CHEMFILES_READERS.find((reader) => nameTakes(fileName, reader.names));
+}
+
+// The chemfiles row with this gemmy name, or undefined when the name is a fastatoms row's.
+export function chemfilesReaderNamed(name: string): ChemfilesEntry | undefined {
+  return CHEMFILES_READERS.find((reader) => reader.name === name);
+}
+
+// Every format the page opens, for the chooser: a row's name, label and file names.
+export const OPENABLE_FORMATS: readonly { name: string; label: string; names: readonly string[] }[] = [
+  ...READERS,
+  ...CHEMFILES_READERS,
+];
+
+// The label of a format by its gemmy name, from either table.
+export function formatLabel(name: string): string {
+  return chemfilesReaderNamed(name)?.label ?? readerNamed(name).label;
+}
+
 // The first row whose rule matches the file name, or undefined: the caller then tries each row.
 export function readerFor(fileName: string): ReaderEntry | undefined {
-  return READERS.find((reader) => reader.matches(fileName));
+  return READERS.find((reader) => nameTakes(fileName, reader.names));
 }
 
 // Formats fastatoms guesses under a different name from the row that reads them: its plain XYZ (no extended header)

@@ -32,7 +32,7 @@ class Look:
     exposure_transparent: float | None = None
     world_strength_transparent: float | None = None
     lights_transparent: tuple[LightSpec, ...] | None = None
-    srgb_colors: bool = False  # treat config colours as sRGB (what you see in a colour picker)
+    srgb_colors: bool = False  # treat config colors as sRGB (what you see in a color picker)
     freestyle: bool = False  # outline pass
     outline_color: Rgb = (0.02, 0.02, 0.05)
     outline_width: float = 0.0022  # fraction of image height (3.5 px at 1600 px), so it scales with resolution
@@ -41,7 +41,7 @@ class Look:
     projection: str = "persp"  # default camera projection for this look
     view_direction: Vec3 | None = None  # default camera direction when none is given (None: the isometric view)
     # Toon shading (EEVEE): Diffuse -> Shader to RGB -> constant ColorRamp -> Emission. Bands are
-    # (threshold, brightness) pairs on the lit value, ascending; brightness multiplies the base colour.
+    # (threshold, brightness) pairs on the lit value, ascending; brightness multiplies the base color.
     toon_bands: tuple[tuple[float, float], ...] = ()
     suns: tuple[SunSpec, ...] = ()  # parallel lights placed relative to the camera
     shadow: float = 1.0  # 0 = no shadow tone, 1 = full darkening of the shaded bands
@@ -59,7 +59,7 @@ _SOFT_LIGHTS: tuple[LightSpec, ...] = (
 )
 
 LOOKS: dict[str, Look] = {
-    # Saturated, not washed out: Standard transform, neutral exposure, no backdrop, colours read as sRGB
+    # Saturated, not washed out: Standard transform, neutral exposure, no backdrop, colors read as sRGB
     # (a linear reading turns 0.1 into a pale 0.35), white world.
     "default": Look(
         exposure=0.0,
@@ -69,7 +69,7 @@ LOOKS: dict[str, Look] = {
         srgb_colors=True,
         lights=_SOFT_LIGHTS,
     ),
-    # Classic: AgX, lifted exposure, dim world, grey backdrop wall and floor.
+    # Classic: AgX, lifted exposure, dim world, gray backdrop wall and floor.
     "classic": Look(
         exposure=0.35,
         view_transform="AgX",
@@ -150,7 +150,7 @@ DEFAULT_LENS = 70.0
 LENS_CHOICES = (24.0, 35.0, 50.0, DEFAULT_LENS, 85.0)
 """The focal lengths the web viewer offers."""
 SENSOR_WIDTH = 36.0
-"""Camera sensor width in millimetres (Blender's default). With sensor fit AUTO it spans the LARGER image side."""
+"""Camera sensor width in millimeters (Blender's default). With sensor fit AUTO it spans the LARGER image side."""
 
 # Camera framing: distance = max(DISTANCE_FACTOR * extent, DISTANCE_MIN) / zoom, ortho frame width =
 # max(ORTHO_FACTOR * extent, ORTHO_MIN) / zoom. The web viewer embeds these numbers.
@@ -161,7 +161,7 @@ ORTHO_MIN = 3.0
 
 # Axis indicator proportions (fractions of the triad size, which is `Axes.size` of the frame's shorter side).
 AXES_ARROW_RADIUS = 0.037
-AXES_LABEL_PAD = 0.15  # gap from arrow tip to label centre
+AXES_LABEL_PAD = 0.15  # gap from arrow tip to label center
 AXES_LABEL_SIZE = 0.5  # label font size
 AXES_LABEL_REACH = 2.2  # labels sit this many arrow radii beyond the tip
 AXES_HEAD_RADIUS_RATIO = 2.2  # arrow head radius over shaft radius
@@ -182,8 +182,8 @@ def ortho_scale(extent: float, zoom: float) -> float:
     return max(ORTHO_FACTOR * extent, ORTHO_MIN) / zoom
 
 
-# Axis labels are set like math variables, in a sans italic with a single-storey a: Source Sans 3 (SIL OFL 1.1),
-# subset to "abc" and renamed "Gemmy Axis Labels" as the licence asks for a modified font (fonts/OFL.txt). The web
+# Axis labels are set like math variables, in a sans italic with a single-story a: Source Sans 3 (SIL OFL 1.1),
+# subset to "abc" and renamed "Gemmy Axis Labels" as the license asks for a modified font (fonts/OFL.txt). The web
 # viewer embeds the same bold face, so both draw the same glyphs.
 _FONTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts")
 LABEL_FONT_CANDIDATES = (os.path.join(_FONTS, "GemmyAxisLabels-Italic.ttf"),)

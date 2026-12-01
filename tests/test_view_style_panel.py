@@ -47,7 +47,7 @@ console.log(JSON.stringify([elementPairKey("C", "O-O"), elementPairKey("C-O", "O
     assert out[0] != out[1]
 
 
-def test_distances_between_a_centre_and_its_ligands(tmp_path: Path) -> None:
+def test_distances_between_a_center_and_its_ligands(tmp_path: Path) -> None:
     out = _run(
         """
 const pk = elementPairKey;
@@ -100,11 +100,10 @@ console.log(JSON.stringify([firstShellWindow(first), firstShellWindow([]), first
     assert out[2] == pytest.approx([0, 0.15])
 
 
-def test_part_and_chosen_name(tmp_path: Path) -> None:
+def test_chosen_name(tmp_path: Path) -> None:
     out = _run(
         """
 console.log(JSON.stringify([
-  withPart([1, 1, 1], 1, 3),
   chosenName("Mg", ["O", "Mg"]),
   chosenName("Ca", ["O", "Mg"]),
   chosenName("", []),
@@ -112,7 +111,7 @@ console.log(JSON.stringify([
 """,
         tmp_path,
     )
-    assert out == [[1, 3, 1], "Mg", "O", ""]
+    assert out == ["Mg", "O", ""]
 
 
 def test_applier_reports_a_rejected_edit_and_passes_a_good_one(tmp_path: Path) -> None:
@@ -200,3 +199,47 @@ console.log(JSON.stringify([defaultClusterAtoms(distances, ["O", "Si"]), default
         tmp_path,
     )
     assert out == [["O", "Si"], []]
+
+
+def test_the_visible_boxes_summary_names_the_boxes_on(tmp_path: Path) -> None:
+    out = _run(
+        """
+const both = boxesSummary({ unitCell: true, displayBox: true });
+const unit = boxesSummary({ unitCell: true, displayBox: false });
+const display = boxesSummary({ unitCell: false, displayBox: true });
+const none = boxesSummary({ unitCell: false, displayBox: false });
+console.log(JSON.stringify([both, unit, display, none]));
+""",
+        tmp_path,
+    )
+    assert out == ["Unit cell \u00b7 Display box", "Unit cell", "Display box", "None"]
+
+
+def test_the_visible_objects_summary_lists_the_items_shown_in_order(tmp_path: Path) -> None:
+    out = _run(
+        """
+const all = { atoms: true, bonds: true, shapes: true };
+const cases = [
+  all,
+  { atoms: true, bonds: false, shapes: true },
+  { atoms: false, bonds: true, shapes: true },
+  { atoms: true, bonds: true, shapes: false },
+  { atoms: true, bonds: false, shapes: false },
+  { atoms: false, bonds: true, shapes: false },
+  { atoms: false, bonds: false, shapes: true },
+  { atoms: false, bonds: false, shapes: false },
+];
+console.log(JSON.stringify(cases.map(objectsSummary)));
+""",
+        tmp_path,
+    )
+    assert out == [
+        "Atoms \u00b7 Bonds \u00b7 Shapes",
+        "Atoms \u00b7 Shapes",
+        "Bonds \u00b7 Shapes",
+        "Atoms \u00b7 Bonds",
+        "Atoms",
+        "Bonds",
+        "Shapes",
+        "None",
+    ]

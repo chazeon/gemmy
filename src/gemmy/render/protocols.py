@@ -16,7 +16,7 @@ from .materials import ShaderSpec
 @dataclasses.dataclass(frozen=True)
 class AxesSpec:
     """The axis indicator: label, world direction (unit) and material name for each of three axes, each axis's
-    shader before any depth fade, the origin ball's material, and the colour the depth fade mixes toward."""
+    shader before any depth fade, the origin ball's material, and the color the depth fade mixes toward."""
 
     labels: tuple[str, str, str]
     directions: tuple[Vec3, Vec3, Vec3]
@@ -25,7 +25,7 @@ class AxesSpec:
     margin: float
     shaders: tuple[ShaderSpec, ShaderSpec, ShaderSpec]
     hub: str  # material of the origin ball
-    background: Vec3  # the world colour as the frame shows it: an axis fades toward it
+    background: Vec3  # the world color as the frame shows it: an axis fades toward it
     font: str | None = None  # label font file; None = Blender's built-in font
 
 
@@ -79,7 +79,7 @@ class Geometry(Protocol):
         """Many cylinders (a, b, radius) of one material as one object (large scenes)."""
 
     def add_dot_batch(self, name: str, dots: list[tuple[Vec3, float]], material: str) -> None:
-        """Many outline-free dots (centre, radius) of one material as one object."""
+        """Many outline-free dots (center, radius) of one material as one object."""
 
     def add_arrow_batch(
         self,

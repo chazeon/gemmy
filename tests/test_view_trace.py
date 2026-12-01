@@ -8,13 +8,12 @@ from __future__ import annotations
 import json
 import math
 import re
-import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from viewer_bundle import available, header
+from viewer_bundle import ARGS_LINE, available, header, run_node
 
 pytestmark = pytest.mark.skipif(not available(), reason="node or web/node_modules is missing (cd web && npm ci)")
 # A stalled split would hang node, so every run has a limit: a timeout is a failed test, not a stuck suite.
@@ -23,10 +22,8 @@ RUN_SECONDS = 60
 
 def _run(body: str, args: Any, tmp_path: Path) -> Any:
     script = tmp_path / "trace.mjs"
-    script.write_text(header() + "\nconst args = JSON.parse(process.argv[2]);\n" + body, encoding="utf-8")
-    result = subprocess.run(
-        ["node", str(script), json.dumps(args)], capture_output=True, text=True, timeout=RUN_SECONDS
-    )
+    script.write_text(header() + ARGS_LINE + body, encoding="utf-8")
+    result = run_node(script, args, timeout=RUN_SECONDS)
     assert result.returncode == 0, result.stderr
     return json.loads(result.stdout)
 
@@ -292,7 +289,7 @@ console.log(JSON.stringify(results));
         assert result["residual"] < 1e-9
 
 
-def test_two_snapped_neighbours_share_their_exact_junction(tmp_path: Path) -> None:
+def test_two_snapped_neighbors_share_their_exact_junction(tmp_path: Path) -> None:
     # Two stretches on the lines y = 0 and x = 50, joined at the corner (50, 0). The first one's traced points end
     # 0.3 px past the corner, so its projected end is off the corner; the exact corner is the one point both write.
     args = {

@@ -49,6 +49,7 @@ class TestSceneCompilation(unittest.TestCase):
         structure = Structure(
             comment="AlO6 test",
             lattice=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
+            pbc=(False, False, False),
             atoms=[
                 AtomRecord("Al", (0.0, 0.0, 0.0)),
                 AtomRecord("O", (1.0, 0.0, 0.0)),
@@ -65,7 +66,7 @@ class TestSceneCompilation(unittest.TestCase):
                 "Al": ElementStyle(radius=0.35),
                 "O": ElementStyle(radius=0.3),
             },
-            cell=CellConfig(supercell=(1, 1, 1)),
+            cell=CellConfig(),
             bonds=[BondRule(a="Al", b="O", min_distance=0.99, max_distance=1.01)],
             polyhedra=[
                 PolyhedronRule(
@@ -80,7 +81,7 @@ class TestSceneCompilation(unittest.TestCase):
             ],
         )
         scene = compile_scene(structure, config)
-        self.assertEqual(scene.schema_version, 3)
+        self.assertEqual(scene.schema_version, 5)
         self._assert_reference_integrity(scene)
         self.assertEqual(len(scene.primitives.atoms), 7)
         self.assertEqual(len(scene.primitives.bonds), 6)
@@ -96,11 +97,12 @@ class TestSceneCompilation(unittest.TestCase):
         structure = Structure(
             comment="limits",
             lattice=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
+            pbc=(False, False, False),
             atoms=[AtomRecord("Si", (0.0, 0.0, 0.0)), AtomRecord("Si", (2.0, 0.0, 0.0))],
         )
         config = SceneConfig(
             elements={"default": ElementStyle()},
-            cell=CellConfig(supercell=(1, 1, 1), cartesian_limits={"x": (-0.1, 1.0)}),
+            cell=CellConfig(cartesian_limits={"x": (-0.1, 1.0)}),
         )
         scene = compile_scene(structure, config)
         self._assert_reference_integrity(scene)
@@ -110,11 +112,12 @@ class TestSceneCompilation(unittest.TestCase):
         structure = Structure(
             comment="periodic bond",
             lattice=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
+            pbc=(False, False, False),
             atoms=[AtomRecord("Si", (0.05, 0.0, 0.0)), AtomRecord("O", (0.95, 0.0, 0.0))],
         )
         config_non_periodic = SceneConfig(
             elements={"default": ElementStyle()},
-            cell=CellConfig(supercell=(1, 1, 1), periodic=(False, False, False)),
+            cell=CellConfig(periodic=(False, False, False)),
             bonds=[BondRule(a="Si", b="O", min_distance=0.0, max_distance=0.2)],
         )
         non_periodic = compile_scene(structure, config_non_periodic)
@@ -123,7 +126,7 @@ class TestSceneCompilation(unittest.TestCase):
 
         config_periodic = SceneConfig(
             elements={"default": ElementStyle()},
-            cell=CellConfig(supercell=(1, 1, 1), periodic=(True, False, False)),
+            cell=CellConfig(periodic=(True, False, False)),
             bonds=[BondRule(a="Si", b="O", min_distance=0.0, max_distance=0.2)],
         )
         periodic = compile_scene(structure, config_periodic)
@@ -135,11 +138,12 @@ class TestSceneCompilation(unittest.TestCase):
         structure = Structure(
             comment="periodic bond endpoints",
             lattice=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
+            pbc=(False, False, False),
             atoms=[AtomRecord("Si", (0.05, 0.0, 0.0)), AtomRecord("O", (0.95, 0.0, 0.0))],
         )
         config = SceneConfig(
             elements={"default": ElementStyle(), "Si": ElementStyle(), "O": ElementStyle()},
-            cell=CellConfig(supercell=(1, 1, 1), periodic=(True, False, False)),
+            cell=CellConfig(periodic=(True, False, False)),
             bonds=[BondRule(a="Si", b="O", min_distance=0.0, max_distance=0.2)],
         )
         scene = compile_scene(structure, config)
@@ -161,6 +165,7 @@ class TestSceneCompilation(unittest.TestCase):
         structure = Structure(
             comment="clipped corners",
             lattice=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
+            pbc=(False, False, False),
             atoms=[
                 AtomRecord("Al", (0.0, 0.0, 0.0)),
                 AtomRecord("O", (1.0, 0.0, 0.0)),
@@ -174,7 +179,6 @@ class TestSceneCompilation(unittest.TestCase):
         config = SceneConfig(
             elements={"default": ElementStyle(), "Al": ElementStyle(), "O": ElementStyle()},
             cell=CellConfig(
-                supercell=(1, 1, 1),
                 periodic=(False, False, False),
                 cartesian_limits={"x": (-0.1, 0.1), "y": (-0.1, 0.1), "z": (-0.1, 0.1)},
             ),
@@ -200,6 +204,7 @@ class TestSceneCompilation(unittest.TestCase):
         structure = Structure(
             comment="periodic multiplicity",
             lattice=((2.0, 0.0, 0.0), (0.0, 2.0, 0.0), (0.0, 0.0, 2.0)),
+            pbc=(False, False, False),
             atoms=[
                 AtomRecord("Al", (0.0, 0.0, 0.0)),
                 AtomRecord("O", (0.5, 0.0, 0.0)),
@@ -209,7 +214,7 @@ class TestSceneCompilation(unittest.TestCase):
         )
         config = SceneConfig(
             elements={"default": ElementStyle(), "Al": ElementStyle(), "O": ElementStyle()},
-            cell=CellConfig(supercell=(1, 1, 1), periodic=(True, True, True)),
+            cell=CellConfig(periodic=(True, True, True)),
             polyhedra=[
                 PolyhedronRule(
                     name="AlO6",
@@ -234,6 +239,7 @@ class TestSceneCompilation(unittest.TestCase):
         structure = Structure(
             comment="disp",
             lattice=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
+            pbc=(False, False, False),
             atoms=[AtomRecord("Si", (0.0, 0.0, 0.0))],
         )
         with tempfile.TemporaryDirectory() as td:
@@ -244,7 +250,7 @@ class TestSceneCompilation(unittest.TestCase):
             )
             config = SceneConfig(
                 elements={"default": ElementStyle()},
-                cell=CellConfig(supercell=(1, 1, 1)),
+                cell=CellConfig(),
                 displacements=DisplacementConfig(
                     enabled=True,
                     style="arrow",

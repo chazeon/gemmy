@@ -4,8 +4,9 @@
 // each with a × to close it when it can be closed) and the server's page links under their own label. The start screen (the
 // new tab) is a file too: its row and the trigger show the New tab name and the file-plus-corner icon. The "+" (shown with
 // the flag on, and hidden while a start tab exists, since it would only open a second one) opens it. Otherwise the island is
-// the file's name as text. Closing the current file goes to its right neighbour, else its left one, and the focus returns to
-// the trigger. The menu's keys are shadcn's.
+// the file's name as text. Closing the current file goes to its right neighbor, else its left one, and the focus returns to
+// the trigger. With nothing to list (the New tab alone, and no page links) there is no dropdown: the island is the current
+// tab's name as text, with the New tab's icon. The menu's keys are shadcn's.
 import { Check, ChevronDown, FileBox, Plus, FilePlusCorner, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,15 +31,30 @@ const ITEM_ICON = { ...MENU_ICON, className: "text-muted-foreground" };
 // The island's name is cut past this width (240 px); the full name is in the trigger's title.
 const NAME_WIDTH = "max-w-60";
 
+// The files the menu lists: every open file but the page's own link (listed with the links) and the New tab, which is not a file.
+function listedFiles(bar: TabBarView) {
+  const firstFile = bar.hasOwnLink ? 1 : 0;
+  return bar.tabs.map((tab, k) => ({ tab, k })).filter(({ tab, k }) => k >= firstFile && !tab.home);
+}
+
 export function FileIsland({ bar }: { bar: TabBarView }) {
   const openFiles = useSignal(allowOpen);
   const page = useSignal(pageName);
-  const menu = openFiles || bar.tabs.length > 1 || bar.links.length > 0;
+  // The dropdown shows when the flag, several tabs or a page link ask for it, and only when it has something to list.
+  const hasItems = listedFiles(bar).length > 0 || bar.links.length > 0;
+  const menu = (openFiles || bar.tabs.length > 1 || bar.links.length > 0) && hasItems;
+  const current = bar.tabs[bar.current];
   // The "+" is hidden while a start tab exists anywhere: it would only open a second one.
   const startOpen = bar.tabs.some((tab) => tab.home);
   return (
     <div id="file-island" className="island min-w-0 max-w-full" data-files={bar.tabs.length} data-menu={menu}>
-      {menu ? <FileMenu bar={bar} /> : <PageName name={page.name} from={page.from} />}
+      {menu ? (
+        <FileMenu bar={bar} />
+      ) : current?.home ? (
+        <PageName name={current.label} from="" home />
+      ) : (
+        <PageName name={page.name} from={page.from} />
+      )}
       {menu && openFiles && !startOpen && <Divider className="my-1.5 mr-1 ml-0 flex-none" />}
       {menu && openFiles && !startOpen && (
         <TipButton
@@ -58,14 +74,15 @@ export function FileIsland({ bar }: { bar: TabBarView }) {
 
 // The file's name as text, when the island shows no menu: the same box as the dropdown's trigger (h-9, the file icon, the
 // name), so the island is the same height and padding as the menu island beside it. The page's subtitle is in the title.
-function PageName({ name, from }: { name: string; from: string }) {
+// The New tab shows its own icon (home).
+function PageName({ name, from, home = false }: { name: string; from: string; home?: boolean }) {
   return (
     <div
       data-testid="page-title"
       title={from ? `${name} (${from})` : name}
       className={`flex h-9 min-w-0 items-center gap-2 px-3 text-sm font-medium whitespace-nowrap ${NAME_WIDTH}`}
     >
-      <FileBox {...ITEM_ICON} className="shrink-0" />
+      {home ? <FilePlusCorner {...ITEM_ICON} className="shrink-0" /> : <FileBox {...ITEM_ICON} className="shrink-0" />}
       <span className="min-w-0 truncate">{name}</span>
     </div>
   );
@@ -84,10 +101,8 @@ function FileMenu({ bar }: { bar: TabBarView }) {
   const popup = usePopup("file-menu");
   const { handlers } = bar;
   const current = bar.tabs[bar.current];
-  // The page's own link is tab 0 and is listed with the links, so the files skip it. The New tab (the start screen) is not
-  // a file to list: while it is the current view, no row is checked.
-  const firstFile = bar.hasOwnLink ? 1 : 0;
-  const files = bar.tabs.map((tab, k) => ({ tab, k })).filter(({ tab, k }) => k >= firstFile && !tab.home);
+  // While the New tab is the current view, no row is checked.
+  const files = listedFiles(bar);
   // Closes a file from its row, by the × or by Delete or Backspace on the highlighted row: the menu shuts, and the file
   // goes. Radix returns the focus to the trigger when the menu shuts, so the focus stays on a control that is there.
   const closeFile = (k: number) => {
@@ -117,7 +132,7 @@ function FileMenu({ bar }: { bar: TabBarView }) {
         className="w-48"
       >
         {files.map(({ tab, k }) => (
-          // A row is a plain menu item with its check in the flow (a fixed slot, so the row's centre line holds the check and
+          // A row is a plain menu item with its check in the flow (a fixed slot, so the row's center line holds the check and
           // the name alike). The current file's row is aria-current; the other rows keep the slot empty.
           <DropdownMenuItem
             key={`${k}-${tab.label}`}

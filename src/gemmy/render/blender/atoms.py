@@ -35,7 +35,7 @@ class AtomsMixin:
     ) -> None:
         """One object per atom, `obj.data` shared, material linked to the object.
 
-        Recolouring one atom in the GUI (object material slot) changes only that atom.
+        Recoloring one atom in the GUI (object material slot) changes only that atom.
         """
         bpy = self._bpy
         obj = bpy.data.objects.new(name, self._shared_sphere_mesh(radius, segments, ring_count))

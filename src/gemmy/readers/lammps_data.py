@@ -1,12 +1,13 @@
 """LAMMPS data files, read by both reader backends. The backends give positions, cells and type numbers; this module
-gives what they do not: the normalised text they read, a data file's type labels and Masses, and the lower bounds of a
+gives what they do not: the normalized text they read, a data file's type labels and Masses, and the lower bounds of a
 restricted box (R1, R7, R13). Nothing here imports ASE or numpy."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from .formats import TILT_LABELS, is_number
+from .formats import TILT_LABELS
+from .text import is_number, split_lines
 from .typemap import Identity
 
 # The section names a data file has, besides the `... Coeffs` and `... Labels` ones (see _is_section_header).
@@ -39,14 +40,14 @@ class _Section:
     rows: list[tuple[list[str], str]] = field(default_factory=list)
 
 
-def normalised_data(text: str) -> str:
+def normalized_data(text: str) -> str:
     """The data file text both backends read. Each type label of the `Atom Type Labels` section is written as its number
     in the Atoms and Masses sections (R7), and a restricted box's tilt values are put in xy xz yz order, each read by
     its label (R1), since the backends read the tilts by position."""
     numbers = {label: number for number, label in _type_labels(_sections(text)).items()}
     out: list[str] = []
     section_name, section_style = "", ""
-    for line in text.splitlines():
+    for line in split_lines(text):
         words, comment = _words(line)
         if not words:
             out.append(line)
@@ -54,13 +55,13 @@ def normalised_data(text: str) -> str:
             section_name, section_style = " ".join(words), comment
             out.append(line)
         else:
-            new_words = _normalised_row(section_name, section_style, words, numbers)
+            new_words = _normalized_row(section_name, section_style, words, numbers)
             out.append(line if new_words == words else _line(new_words, comment))
     return "\n".join(out) + "\n"
 
 
 def data_identities(numeric_text: str) -> dict[int, Identity]:
-    """Each type's identity from a data file (read with `normalised_data`): its type label, and its Masses value and
+    """Each type's identity from a data file (read with `normalized_data`): its type label, and its Masses value and
     comment (R13)."""
     sections = _sections(numeric_text)
     labels = _type_labels(sections)
@@ -85,7 +86,7 @@ def restricted_lower_bounds(text: str) -> tuple[float, float, float]:
     return tuple(bounds.get(axis, 0.0) for axis in AXES)
 
 
-def _normalised_row(section: str, style: str, words: list[str], numbers: dict[str, int]) -> list[str]:
+def _normalized_row(section: str, style: str, words: list[str], numbers: dict[str, int]) -> list[str]:
     """One row of a data file, with its type label (if it has one) written as its number."""
     if section == "" and _is_tilt_line(words):
         return _tilts_in_order(words)
@@ -105,7 +106,7 @@ def _with_type_number(words: list[str], column: int, numbers: dict[str, int]) ->
 def _sections(text: str) -> list[_Section]:
     """The sections of a data file: the header (named ""), then each section by name. Line 1 is the title."""
     sections = [_Section(name="", style="")]
-    for line in text.splitlines()[1:]:
+    for line in split_lines(text)[1:]:
         words, comment = _words(line)
         if not words:
             continue

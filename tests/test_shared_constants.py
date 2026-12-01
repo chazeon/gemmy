@@ -27,7 +27,9 @@ CLUSTERS_TS = ROOT / "web/src/compile/clusters.ts"
 LATTICE_TS = ROOT / "web/src/compile/lattice.ts"
 CONFIG = ROOT / "src/gemmy/config.py"
 CONFIG_TS = ROOT / "web/src/compile/config.ts"
-INSTANCING = ROOT / "web/src/render/instancing.ts"
+RECORD = ROOT / "src/gemmy/readers/record.py"
+MADE_UP_BOX_TS = ROOT / "web/src/structure/made-up-box.ts"
+OUTWARD_FACES = ROOT / "web/src/render/outward-faces.ts"  # the polyhedron winding, which takes its flatness from geom
 
 
 def _python_constant(path: Path, name: str) -> Any:
@@ -98,6 +100,11 @@ def test_min_polygon_corners_matches_the_viewer() -> None:
     assert _python_constant(LATTICE, "MIN_POLYGON_CORNERS") == _ts_constant(HULL, "MIN_POLYGON_CORNERS")
 
 
+def test_no_cell_margin_and_volume_bound_match_the_viewer() -> None:
+    assert _python_constant(RECORD, "NO_CELL_MARGIN") == _ts_constant(MADE_UP_BOX_TS, "NO_CELL_MARGIN")
+    assert _python_constant(RECORD, "NO_VOLUME") == _ts_constant(MADE_UP_BOX_TS, "NO_VOLUME")
+
+
 def test_max_images_per_axis_matches_the_viewer() -> None:
     assert _python_constant(LATTICE, "MAX_IMAGES_PER_AXIS") == _ts_constant(LATTICE_TS, "MAX_IMAGES_PER_AXIS")
 
@@ -117,9 +124,10 @@ def test_cluster_sizes_match_the_viewer() -> None:
     assert python == _ts_constant(CONFIG_TS, "CLUSTER_SIZES")
 
 
-def test_polyhedron_colour_and_material_match_the_viewer() -> None:
-    """A cluster is drawn with its polyhedron's colour and material, on both sides."""
-    assert _python_constant(CONFIG, "POLYHEDRON_COLOR") == _ts_constant(CONFIG_TS, "DEFAULT_POLYHEDRON_COLOUR")
+def test_polyhedron_color_and_material_match_the_viewer() -> None:
+    """A cluster is drawn with its polyhedron's color and material, on both sides."""
+    assert _python_constant(CONFIG, "POLYHEDRON_COLOR") == _ts_constant(CONFIG_TS, "DEFAULT_POLYHEDRON_COLOR")
+    assert _python_constant(CONFIG, "BOND_COLOR") == _ts_constant(CONFIG_TS, "DEFAULT_BOND_COLOR")
     assert _python_constant(CONFIG, "POLYHEDRON_MATERIAL") == _ts_constant(CONFIG_TS, "POLYHEDRON_MATERIAL")
 
 
@@ -139,8 +147,8 @@ def test_displacement_and_arrow_constants_match_the_viewer() -> None:
         assert _python_constant(PIPELINE, name) == _ts_constant(PIPELINE_TS, name), name
 
 
-def test_instancing_takes_flatness_from_geom_and_keeps_no_copy() -> None:
-    text = INSTANCING.read_text(encoding="utf-8")
+def test_winding_takes_flatness_from_geom_and_keeps_no_copy() -> None:
+    text = OUTWARD_FACES.read_text(encoding="utf-8")
     assert "const FLAT_TOLERANCE" not in text
     assert 'from "../geom/flatness"' in text
     assert "compile/hull" not in text

@@ -31,6 +31,7 @@ HASH = rf"[0-9a-f]{{{HASH_CHARS}}}"  # the hex digits of a shared file's name
 VIEWER_NAME = re.compile(rf"viewer\.({HASH})\.js")
 STYLE_NAME = re.compile(rf"style\.({HASH})\.css")
 COMPILER_NAME = re.compile(rf"compile\.({HASH})\.js")
+MOTION_NAME = re.compile(rf"motion\.({HASH})\.js")
 # A reference to a shared file in the page (href or src), relative to the site root.
 REFERENCE = re.compile(r'(?:href|src)="([^"/]+)"')
 # The site's address the build uses by default (scripts/build_site.sh SITE_URL).
@@ -98,15 +99,17 @@ def _head_of(page: str) -> _Head:
     return parser
 
 
-def _shared(site: Path) -> tuple[str, str, str]:
-    """The one viewer, the one stylesheet and the one structure compiler at the site root, by name."""
+def _shared(site: Path) -> tuple[str, str, str, str]:
+    """The one viewer, the one stylesheet, the one structure compiler and the one motion worker at the site root, by
+    name."""
     names = {
         "viewer": [p.name for p in site.glob("viewer.*.js")],
         "style": [p.name for p in site.glob("style.*.css")],
         "compile": [p.name for p in site.glob("compile.*.js")],
+        "motion": [p.name for p in site.glob("motion.*.js")],
     }
     assert all(len(found) == 1 for found in names.values()), names
-    return names["viewer"][0], names["style"][0], names["compile"][0]
+    return names["viewer"][0], names["style"][0], names["compile"][0], names["motion"][0]
 
 
 def _structure_of(name: str) -> tuple[str, list[str]]:
@@ -121,9 +124,9 @@ def _structure_of(name: str) -> tuple[str, list[str]]:
 
 @pytest.mark.slow
 def test_the_shared_files_are_named_by_the_hash_of_their_content(site: Path) -> None:
-    viewer, style, compiler = _shared(site)
+    viewer, style, compiler, motion = _shared(site)
     assert (site / viewer).stat().st_size > 100_000
-    for name, pattern in ((viewer, VIEWER_NAME), (style, STYLE_NAME), (compiler, COMPILER_NAME)):
+    for name, pattern in ((viewer, VIEWER_NAME), (style, STYLE_NAME), (compiler, COMPILER_NAME), (motion, MOTION_NAME)):
         match = pattern.fullmatch(name)
         assert match, name
         assert hashlib.sha256((site / name).read_bytes()).hexdigest()[:HASH_CHARS] == match.group(1)
@@ -147,9 +150,10 @@ def test_the_site_has_one_page_and_the_folders_hold_data_only(site: Path) -> Non
 def test_the_front_page_is_the_viewer_with_the_start_screen(site: Path) -> None:
     assert sorted(BUILD_ORDER) == EXAMPLES
     page = (site / "index.html").read_text(encoding="utf-8")
-    viewer, style, compiler = _shared(site)
+    viewer, style, compiler, motion = _shared(site)
     assert set(REFERENCE.findall(page)) >= {viewer, style}  # the shared files, not inlined copies
-    assert f'content="{compiler}"' in page  # the compiler is named by its meta
+    assert f'<meta name="gemmy-compiler" content="{compiler}">' in page  # the compiler is named by its meta
+    assert f'<meta name="gemmy-motion" content="{motion}">' in page  # the motion worker is named by its meta
     assert '<script type="module">' not in page
 
 
@@ -362,6 +366,15 @@ def test_the_page_names_the_compiler_under_its_hashed_name(tmp_path: Path) -> No
     assert len(names) == 1 and (match := re.fullmatch(rf"compile\.({HASH})\.js", names[0]))
     assert hashlib.sha256((out / names[0]).read_bytes()).hexdigest()[:HASH_CHARS] == match.group(1)
     assert f'<meta name="gemmy-compiler" content="{names[0]}">' in (out / "index.html").read_text(encoding="utf-8")
+
+
+def test_the_page_names_the_motion_worker_under_its_hashed_name(tmp_path: Path) -> None:
+    out = tmp_path / "site"
+    write_hosted_site([_scene_file(tmp_path / "in" / "zeta.json")], out)
+    names = [p.name for p in out.glob("motion.*.js")]
+    assert len(names) == 1 and (match := re.fullmatch(rf"motion\.({HASH})\.js", names[0]))
+    assert hashlib.sha256((out / names[0]).read_bytes()).hexdigest()[:HASH_CHARS] == match.group(1)
+    assert f'<meta name="gemmy-motion" content="{names[0]}">' in (out / "index.html").read_text(encoding="utf-8")
 
 
 def test_a_structure_is_copied_into_its_folder_with_no_page(tmp_path: Path) -> None:

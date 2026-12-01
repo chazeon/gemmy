@@ -25,7 +25,7 @@ export function mountFieldChecks(
   const cell = document.createElement("div");
   cell.className = "tp-lblv_v gemmy-checks";
   // One column per item: its letter, then its checkbox (`a [✓]`), at the column's right edge. The columns sit on the point
-  // control's grid (style.css, .gemmy-checks), so each one is under the matching box of a Supercell row.
+  // control's grid (style.css, .gemmy-checks), so each one is under the matching box of a point row.
   cell.style.setProperty("--gemmy-checks", String(items.length));
   const inputs = items.map((item, index) => {
     const column = document.createElement("label");

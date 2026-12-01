@@ -6,7 +6,7 @@ import { TrackballControls } from "three/addons/controls/TrackballControls.js";
 import { ARROW, GEMMY, LOOK } from "../config";
 import { camera } from "../state";
 import type { Scene } from "../types";
-import { MATRIX_SIZE } from "./instancing";
+import { MATRIX_SIZE } from "./forms";
 import { makeToonGradient, polygonOffsetOf } from "./toon";
 
 // ---- constants (the Blender render's numbers where a counterpart exists) ----
@@ -53,9 +53,12 @@ export const key = addToonLights(scene, orthoCamera);
 export const controls = new TrackballControls(orthoCamera, renderer.domElement);
 
 // ---- materials ----
-// Polyhedron edges and the cell box are lines: the edges take the outline colour, the box takes the theme's colour.
+// Polyhedron edges and the cell box are lines: the edges take the outline color, the box takes the theme's color.
 export const edgeMaterial = new THREE.LineBasicMaterial({ color: srgbColor(LOOK.outline) });
-export const boxMaterial = new THREE.LineBasicMaterial(); // its colour is set from the page theme (loop.ts)
+export const boxMaterial = new THREE.LineBasicMaterial(); // its color is set from the page theme (loop.ts)
+// The display box's outline: a solid line, the same color but lighter (transparency, half opacity).
+export const DISPLAY_BOX_OPACITY = 0.55;
+export const displayBoxMaterial = new THREE.LineBasicMaterial({ transparent: true, opacity: DISPLAY_BOX_OPACITY });
 
 // The outline of a mesh is a back-face copy of it, pushed outwards on the screen. three's OutlineEffect would do this
 // too, but its vertex shader leaves out the instancing chunks, so an InstancedMesh would be displaced from the origin.
@@ -88,7 +91,7 @@ export const OUTLINE_VERTEX_SHADER = `
     // width. clipNormal is projectionMatrix * modelViewMatrix applied to the normal as a direction (w = 0). Moving the
     // point by t along the normal moves its clip position by t * clipNormal, so the screen position moves in the
     // direction of (clipNormal.xy * w - clipNormal.w * clip.xy), exactly, with no offset point to pick. That direction
-    // is normalised in 2D, so the outline is the full width in every direction. A vertex at or behind the near plane
+    // is normalized in 2D, so the outline is the full width in every direction. A vertex at or behind the near plane
     // has no usable screen position, so it stays where it is.
     vec4 outlinePosition(vec4 clipPos, vec4 clipNormal, float radius) {
       if (clipPos.w <= MIN_OUTLINE_W) return clipPos;
@@ -131,9 +134,9 @@ export const outlineMaterial = new THREE.ShaderMaterial({
   uniforms: {
     outlineThickness: { value: OUTLINE_THICKNESS },
     outlineScale: { value: 1 },
-    // These numbers are read as linear colour (Color.fromArray) and colorspace_fragment then encodes them to sRGB, so
+    // These numbers are read as linear color (Color.fromArray) and colorspace_fragment then encodes them to sRGB, so
     // the outline shows lighter than the edges (edgeMaterial reads LOOK.outline as sRGB). Blender's Freestyle line
-    // colour, set from the same numbers in renderer.py, is linear too; the render match depends on this.
+    // color, set from the same numbers in renderer.py, is linear too; the render match depends on this.
     outlineColor: { value: new THREE.Color().fromArray(LOOK.outline) },
   },
   vertexShader: OUTLINE_VERTEX_SHADER,
@@ -143,7 +146,7 @@ export const outlineMaterial = new THREE.ShaderMaterial({
 const toonGradient = makeToonGradient();
 let toonMaterials = new Map<string, THREE.MeshToonMaterial>();
 
-// The toon material of one material id, from the scene's material table (null: the arrow colour, which needs no table).
+// The toon material of one material id, from the scene's material table (null: the arrow color, which needs no table).
 // Cached, so every mesh of one material shares it. faces: a polyhedron's faces. ghost: a see-through polyhedron,
 // blended by its alpha so it does not hide what is inside.
 export function toon(
@@ -208,26 +211,26 @@ export function disposeScene(): void {
 }
 
 // ---- helpers ----
-// A CSS custom property of the page, as written (the theme's colours and the label font come through here).
+// A CSS custom property of the page, as written (the theme's colors and the label font come through here).
 export function cssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name);
 }
 
-// A page colour as sRGB hex, for the page's scheme. The tokens are light-dark() of oklch colours (style.css), which three.js
-// and SVG tools do not read, so a hidden probe takes the token as its colour, one pixel is painted with what the browser
+// A page color as sRGB hex, for the page's scheme. The tokens are light-dark() of oklch colors (style.css), which three.js
+// and SVG tools do not read, so a hidden probe takes the token as its color, one pixel is painted with what the browser
 // resolves, and the pixel is read back. The probe stays in the page.
-const colourProbe = document.createElement("span");
-colourProbe.hidden = true;
-document.body.append(colourProbe);
-const colourPixel = document
+const colorProbe = document.createElement("span");
+colorProbe.hidden = true;
+document.body.append(colorProbe);
+const colorPixel = document
   .createElement("canvas")
   .getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D;
-colourPixel.canvas.width = colourPixel.canvas.height = 1;
-export function colourVar(name: string): string {
-  colourProbe.style.color = `var(${name})`;
-  colourPixel.fillStyle = getComputedStyle(colourProbe).color;
-  colourPixel.fillRect(0, 0, 1, 1);
-  const [r, g, b] = colourPixel.getImageData(0, 0, 1, 1).data;
+colorPixel.canvas.width = colorPixel.canvas.height = 1;
+export function colorVar(name: string): string {
+  colorProbe.style.color = `var(${name})`;
+  colorPixel.fillStyle = getComputedStyle(colorProbe).color;
+  colorPixel.fillRect(0, 0, 1, 1);
+  const [r, g, b] = colorPixel.getImageData(0, 0, 1, 1).data;
   return `#${[r, g, b].map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
 }
 
@@ -238,7 +241,7 @@ export function dockInset(): number {
   return Number.parseFloat(getComputedStyle(document.body).getPropertyValue("--dock-reserved")) / 2;
 }
 
-// A page colour from its sRGB components (the scene's colours are sRGB, as colour pickers show them).
+// A page color from its sRGB components (the scene's colors are sRGB, as color pickers show them).
 function srgbColor(rgb: readonly number[]): THREE.Color {
   return new THREE.Color().setRGB(rgb[0], rgb[1], rgb[2], THREE.SRGBColorSpace);
 }

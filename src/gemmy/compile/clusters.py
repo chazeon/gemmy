@@ -2,18 +2,18 @@
 matching atoms, drawn as a fan from its centroid. The centroid is a computed point, not an atom: the pipeline gives it
 its own point.
 
-Each cluster is found once, as a periodic pattern, from the whole supercell (not only the shown atoms). Its copies are
+Each cluster is found once, as a periodic pattern, from the whole unit cell (not only the shown atoms). Its copies are
 then placed with the display-box rule of sites.base_box, applied to its centroid: one copy for every lattice translation
 that puts the centroid in the box, so a cluster the box crops still shows, and a centroid on a box face gives two
-clusters, as a polyhedron centre on a face gives two polyhedra. The c60 example (examples/c60) gives its 63
-cages at 2x2x2 (tests/test_clusters.py).
+clusters, as a polyhedron center on a face gives two polyhedra. The c60 example (examples/c60) gives its 63
+cages in a window of [0, 2] on each axis (tests/test_clusters.py).
 
 A walk keeps the image shift of every atom it reaches. A molecule walk that reaches an atom again with another shift is
 a periodic network, not a molecule: it is dropped, with a warning. A ring is a cycle of such images, closed within the
 rule's max_size. Every search runs on a step budget (MAX_CLUSTER_SEARCH_STEPS): a rule that uses it up is dropped with
 a warning that says the search was cut short.
 
-Order: rules in config order; within a rule, base atoms in index order and neighbours in graph order, then copies in
+Order: rules in config order; within a rule, base atoms in index order and neighbors in graph order, then copies in
 box_shifts order. web/src/compile/clusters.ts findClusters agrees item for item.
 """
 
@@ -29,10 +29,10 @@ from ..scene import Vec3
 from .bonds import NeighborGraph, add_shifts
 from .lattice import MIN_POLYGON_CORNERS, Line, box_shifts, convex_hull_faces, is_planar, shape_of
 from .polyhedra import with_back_faces
-from .sites import PointKey, Site
+from .sites import PointKey, Site, rule_name_matches
 
-# The most steps one rule's searches may take: each neighbour a search looks at, and each node it writes into a path.
-# The largest example (examples/private glut1, its ring rule) takes about 70 thousand steps, measured; the budget is
+# The most steps one rule's searches may take: each neighbor a search looks at, and each node it writes into a path.
+# The largest structure measured (its ring rule) takes about 70 thousand steps; the budget is
 # about 14 times that. The same value as MAX_CLUSTER_SEARCH_STEPS in web/src/compile/clusters.ts
 # (tests/test_ts_clusters.py checks they match).
 MAX_CLUSTER_SEARCH_STEPS = 1_000_000
@@ -67,11 +67,11 @@ def find_clusters(
 ) -> list[ClusterSpec]:
     """Clusters and rings for the visible rules, in rule order.
 
-    `by_index` holds the unshifted, snapped sites of the whole supercell and `graph` must reach every rule's
-    max_distance. `shown` is not read: the clusters are found from the supercell and placed in the box, so a cluster
+    `by_index` holds the unshifted, snapped sites of the whole unit cell and `graph` must reach every rule's
+    max_distance. `shown` is not read: the clusters are found from the unit cell and placed in the box, so a cluster
     needs no shown member. A rule whose search runs out of steps gives no clusters. A message naming the rule is
     appended to `warnings` when given, for that case, for a periodic network and for a cluster with no face."""
-    hood = Neighbourhood(by_index, graph, cell)
+    hood = Neighborhood(by_index, graph, cell)
     display = DisplayBox(box, periodic, eps)
     out: list[ClusterSpec] = []
     for rule in rules:
@@ -87,8 +87,8 @@ def find_clusters(
 
 
 @dataclass(frozen=True, slots=True)
-class Neighbourhood:
-    """The whole supercell: each atom unshifted and snapped by index, the neighbour graph and the cell."""
+class Neighborhood:
+    """The whole unit cell: each atom unshifted and snapped by index, the neighbor graph and the cell."""
 
     by_index: dict[int, Site]
     graph: NeighborGraph
@@ -124,7 +124,7 @@ class _Budget:
 
 
 def _molecules(
-    hood: Neighbourhood,
+    hood: Neighborhood,
     rule: ClusterRule,
     display: DisplayBox,
     budget: _Budget,
@@ -152,7 +152,7 @@ def _molecules(
     return out
 
 
-def _walk_group(start: int, rule: ClusterRule, hood: Neighbourhood, budget: _Budget) -> tuple[list[PointKey], bool]:
+def _walk_group(start: int, rule: ClusterRule, hood: Neighborhood, budget: _Budget) -> tuple[list[PointKey], bool]:
     """The atoms bonded to `start` through matching atoms, each as the image that reaches it from `start` (which is at
     shift zero), in discovery order. The flag is False when the walk meets an atom with another shift: the group is then
     a periodic network. The walk still goes on to the end, so the whole network is claimed at once."""
@@ -184,7 +184,7 @@ def _molecule_faces(members: list[Site]) -> list[tuple[int, int, int]]:
 
 
 def _rings(
-    hood: Neighbourhood,
+    hood: Neighborhood,
     rule: ClusterRule,
     display: DisplayBox,
     budget: _Budget,
@@ -233,7 +233,7 @@ def _shortest_cycles(
     origin: PointKey,
     target: PointKey,
     rule: ClusterRule,
-    hood: Neighbourhood,
+    hood: Neighborhood,
     budget: _Budget,
 ) -> list[list[PointKey]]:
     """Every shortest cycle through the bond origin-target: each shortest path from origin to target that does not use
@@ -284,16 +284,16 @@ def _bond_key(a: PointKey, b: PointKey) -> tuple[PointKey, ...]:
 
 
 def _drawn_order(
-    cycle: list[PointKey], rule: ClusterRule, hood: Neighbourhood, drawn_bonds: set[tuple[PointKey, ...]]
+    cycle: list[PointKey], rule: ClusterRule, hood: Neighborhood, drawn_bonds: set[tuple[PointKey, ...]]
 ) -> list[PointKey]:
     """The order a ring is drawn in: from its origin (its lowest member, the first
-    of the cycle), and last the origin's other neighbour on the ring. That neighbour is the one whose bond no drawn ring
+    of the cycle), and last the origin's other neighbor on the ring. That neighbor is the one whose bond no drawn ring
     has used yet, else the first in graph order. The ring's bonds are then recorded in drawn_bonds."""
     origin, first, last = cycle[0], cycle[1], cycle[-1]
     links = _link_keys(origin, rule, hood)
 
-    def preference(neighbour: PointKey) -> tuple[bool, int]:
-        return (_bond_key(origin, neighbour) in drawn_bonds, links.index(neighbour))
+    def preference(neighbor: PointKey) -> tuple[bool, int]:
+        return (_bond_key(origin, neighbor) in drawn_bonds, links.index(neighbor))
 
     ordered = cycle if preference(last) <= preference(first) else [origin, *reversed(cycle[1:])]
     for here, there in zip(ordered, [*ordered[1:], ordered[0]], strict=True):
@@ -307,18 +307,18 @@ def _ring_identity(members: list[PointKey]) -> tuple[PointKey, ...]:
     moved = _translated_to_origin(members)
     start = moved.index(min(moved))
     ring = moved[start:] + moved[:start]
-    first_neighbour, last_neighbour = ring[1], ring[-1]
-    if last_neighbour > first_neighbour:
+    first_neighbor, last_neighbor = ring[1], ring[-1]
+    if last_neighbor > first_neighbor:
         ring = [ring[0], *reversed(ring[1:])]
     return tuple(ring)
 
 
 def _ring_faces(members: list[Site]) -> list[tuple[int, int, int]]:
-    """A fan from the centroid (index fan_centre, after the members) in ring order, each triangle drawn from both
+    """A fan from the centroid (index fan_center, after the members) in ring order, each triangle drawn from both
     sides. A triangle whose corners lie on one line has no area and is dropped. A ring with none left has no face."""
-    fan_centre = len(members)
+    fan_center = len(members)
     corners = [*(m.position for m in members), _mean([m.position for m in members])]
-    fan = [(k, (k + 1) % fan_centre, fan_centre) for k in range(fan_centre)]
+    fan = [(k, (k + 1) % fan_center, fan_center) for k in range(fan_center)]
     drawable = [triangle for triangle in fan if not isinstance(shape_of([corners[i] for i in triangle]), Line)]
     return with_back_faces(drawable)
 
@@ -327,7 +327,7 @@ def _ring_faces(members: list[Site]) -> list[tuple[int, int, int]]:
 
 
 def matching_atoms(rule: ClusterRule, site: Site) -> bool:
-    return site.label in rule.atoms
+    return any(rule_name_matches(rule.match, name, site) for name in rule.atoms)
 
 
 def is_flat_ring(positions: Sequence[Vec3]) -> bool:
@@ -362,14 +362,14 @@ def max_members(rule: ClusterRule) -> int:
     return rule.max_size
 
 
-def image_at(hood: Neighbourhood, key: PointKey) -> Site:
+def image_at(hood: Neighborhood, key: PointKey) -> Site:
     """The atom at this point key: its unshifted site moved by the key's shift."""
     index, shift = key
     return hood.by_index[index].image(shift, hood.cell)
 
 
-def _link_keys(key: PointKey, rule: ClusterRule, hood: Neighbourhood) -> list[PointKey]:
-    """The keys of the matching neighbours of this point, inside the rule's distance window, in graph order."""
+def _link_keys(key: PointKey, rule: ClusterRule, hood: Neighborhood) -> list[PointKey]:
+    """The keys of the matching neighbors of this point, inside the rule's distance window, in graph order."""
     index, shift = key
     out: list[PointKey] = []
     for link in hood.graph.get(index, []):
@@ -393,7 +393,7 @@ def _placed(
     rule: ClusterRule,
     name: str,
     faces_of: Callable[[list[Site]], list[tuple[int, int, int]]],
-    hood: Neighbourhood,
+    hood: Neighborhood,
     display: DisplayBox,
     warnings: list[str] | None,
 ) -> list[ClusterSpec]:
@@ -416,7 +416,7 @@ def _copy(
     rule: ClusterRule,
     name: str,
     faces: list[tuple[int, int, int]],
-    hood: Neighbourhood,
+    hood: Neighborhood,
 ) -> ClusterSpec:
     members = [image_at(hood, (m.index, add_shifts(m.shift, shift))) for m in pattern]
     return ClusterSpec(
@@ -436,7 +436,7 @@ def _mean(points: list[Vec3]) -> Vec3:
 
 
 def _formula(members: list[Site]) -> str:
-    """Count of each species label, sorted: C60 for carbon, C_dna24 for labelled carbons."""
+    """Count of each species label, sorted: C60 for carbon, C_dna24 for labeled carbons."""
     counts: dict[str, int] = {}
     for m in members:
         counts[m.label] = counts.get(m.label, 0) + 1

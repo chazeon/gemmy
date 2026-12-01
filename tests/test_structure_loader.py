@@ -63,11 +63,23 @@ Direct
                 self.assertAlmostEqual(x, y, places=6)
         self.assertEqual(xyz.comment, "s.extxyz")
 
-    def test_a_structure_without_a_cell_is_an_error(self) -> None:
+    def test_a_structure_without_a_cell_gets_a_box_around_its_atoms(self) -> None:
         if importlib.util.find_spec("ase") is None:
             self.skipTest("ASE is not installed in this environment.")
         with tempfile.TemporaryDirectory() as tmp:
             Path(tmp, "m.xyz").write_text("2\nwater fragment\nO 0 0 0\nH 0 0 0.96\n", encoding="utf-8")
+            structure = load_structure(Path(tmp, "m.xyz"))
+        self.assertEqual(structure.pbc, (False, False, False))
+        self.assertEqual(structure.lattice, ((4.0, 0.0, 0.0), (0.0, 4.0, 0.0), (0.0, 0.0, 4.96)))
+        for atom, expected in zip(structure.atoms, [(0.5, 0.5, 0.4032258), (0.5, 0.5, 0.5967742)], strict=True):
+            for got, want in zip(atom.fractional, expected, strict=True):
+                self.assertAlmostEqual(got, want, places=6)
+
+    def test_a_structure_with_no_cell_and_no_atoms_is_an_error(self) -> None:
+        if importlib.util.find_spec("ase") is None:
+            self.skipTest("ASE is not installed in this environment.")
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "m.xyz").write_text("0\nnothing\n", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "no cell"):
                 load_structure(Path(tmp, "m.xyz"))
 

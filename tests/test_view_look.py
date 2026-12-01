@@ -5,13 +5,12 @@ move; the orbit (rotated) moves the place. The moves are pure, so node runs them
 from __future__ import annotations
 
 import json
-import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from viewer_bundle import available, header
+from viewer_bundle import ARGS_LINE, available, header, run_node
 
 pytestmark = pytest.mark.skipif(not available(), reason="node or web/node_modules is missing (cd web && npm ci)")
 EXTENT = 18.0
@@ -38,8 +37,8 @@ const degreesBetween = (a, b) => {
 
 def _run(body: str, args: dict[str, Any], tmp_path: Path) -> Any:
     script = tmp_path / "look.mjs"
-    script.write_text(header() + "\nconst args = JSON.parse(process.argv[2]);\n" + BUILD + body, encoding="utf-8")
-    result = subprocess.run(["node", str(script), json.dumps(args)], capture_output=True, text=True)
+    script.write_text(header() + ARGS_LINE + BUILD + body, encoding="utf-8")
+    result = run_node(script, args)
     assert result.returncode == 0, result.stderr
     return json.loads(result.stdout)
 
@@ -88,7 +87,7 @@ console.log(JSON.stringify({
 
 
 def test_orbit_moves_the_place_and_keeps_the_target(tmp_path: Path) -> None:
-    # Outside the structure a turn orbits: the target holds and the camera moves (unchanged behaviour).
+    # Outside the structure a turn orbits: the target holds and the camera moves (unchanged behavior).
     body = """
 const orbited = rotated(view, [0, 1, 0], args.degrees);
 console.log(JSON.stringify({

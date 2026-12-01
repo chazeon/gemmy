@@ -17,7 +17,7 @@ def _groups(names: list[str]) -> dict[str, Any]:
     """groupFiles over the names (the objects are the names themselves): structures as (file, format), and others."""
     return node_json(
         "const { structures, others } = groupFiles(args[0], (name) => name);\n"
-        "const result = { structures: structures.map(({ file, reader }) => [file, reader.name]), others };",
+        "const result = { structures: structures.map(({ file, reader }) => [file, reader?.name ?? null]), others };",
         names,
     )
 
@@ -41,8 +41,22 @@ def test_with_no_structure_every_file_is_a_scene_file() -> None:
     assert found == {"structures": [], "others": ["scene.json", "other.json.gz"]}
 
 
-def test_a_name_that_matches_no_format_is_not_a_structure() -> None:
-    assert _groups(["notes.txt"]) == {"structures": [], "others": ["notes.txt"]}
+def test_a_file_no_name_rule_takes_is_a_structure_of_unknown_format() -> None:
+    # Alone: a structure with no row, so the card asks its format; it is not a scene file.
+    assert _groups(["traj.atom"]) == {"structures": [["traj.atom", None]], "others": []}
+
+
+def test_an_unknown_name_next_to_a_poscar_is_a_second_structure() -> None:
+    found = _groups(["POSCAR", "frames.txt"])
+    assert found == {"structures": [["POSCAR", "vasp"], ["frames.txt", None]], "others": []}
+
+
+def test_an_unknown_name_next_to_a_scene_file_is_a_structure_with_the_scene_as_its_sidecar() -> None:
+    found = _groups(["traj.atom", "scene.json"])
+    assert found == {"structures": [["traj.atom", None]], "others": ["scene.json"]}
+    assert _sources(["traj.atom", "scene.json"]) == [
+        {"kind": "structure", "name": "traj.atom", "sidecars": ["scene.json"]}
+    ]
 
 
 def _sources(names: list[str]) -> list[dict[str, Any]]:

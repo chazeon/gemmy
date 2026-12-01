@@ -1,14 +1,17 @@
 // What a drop or a file choice holds, grouped: the structure files (each one a structure tab, read by its format's
-// row in structure/readers.ts) and the rest, which every structure takes as its sidecars (its config, labels and
-// displacement files). With no structure file, the rest are the scene files, opened as scene tabs as before. Pure, so
-// the node tests cover it; the files are any objects, named by `nameOf`.
-import { readerFor, type ReaderEntry } from "../structure/readers";
+// row in structure/readers.ts, or with the format the card asks for when no row's name takes it) and the rest, which
+// every structure takes as its sidecars (its config, labels and displacement files). With no structure file, the rest
+// are the scene files, opened as scene tabs as before. Pure, so the node tests cover it; the files are any objects,
+// named by `nameOf`.
+import { isBinaryName } from "../binary/formats";
+import { type ReaderEntry, readerFor } from "../structure/readers";
 import { unzippedName } from "./read";
 import type { Source } from "./source";
 
 export interface StructureFile<T> {
   file: T;
-  reader: ReaderEntry;
+  // The row whose name rule takes the file, or undefined when no row's does (its format is asked for).
+  reader: ReaderEntry | undefined;
 }
 
 export interface DroppedFiles<T> {
@@ -27,18 +30,14 @@ export function isSidecarName(name: string): boolean {
   return SIDECAR_EXTENSIONS.some((extension) => plain.endsWith(extension));
 }
 
-// A structure file is one whose name a format's row takes and that is not a sidecar.
-function structureReaderOf(name: string) {
-  return isSidecarName(name) ? undefined : readerFor(name);
-}
-
+// A structure file is any file that is not a sidecar. Its row is the one whose name rule takes it, if one does.
 export function groupFiles<T>(files: readonly T[], nameOf: (file: T) => string): DroppedFiles<T> {
   const structures: StructureFile<T>[] = [];
   const others: T[] = [];
   for (const file of files) {
-    const reader = structureReaderOf(nameOf(file));
-    if (reader === undefined) others.push(file);
-    else structures.push({ file, reader });
+    const name = nameOf(file);
+    if (isSidecarName(name)) others.push(file);
+    else structures.push({ file, reader: readerFor(name) });
   }
   return { structures, others };
 }
@@ -48,5 +47,12 @@ export function groupFiles<T>(files: readonly T[], nameOf: (file: T) => string):
 export function sourcesOf(files: readonly File[]): Source[] {
   const { structures, others } = groupFiles(files, (file) => file.name);
   if (structures.length === 0) return others.map((file): Source => ({ kind: "file", file }));
+  // A binary trajectory (DCD, XTC, TRR) has no atoms of its own: the one other structure file dropped with it is its
+  // topology, and it is the trajectory's sidecar, not a tab of its own.
+  const trajectories = structures.filter(({ file }) => isBinaryName(file.name));
+  const topologies = structures.filter(({ file }) => !isBinaryName(file.name));
+  if (trajectories.length === 1 && topologies.length === 1) {
+    return [{ kind: "structure", file: trajectories[0].file, sidecars: [topologies[0].file, ...others] }];
+  }
   return structures.map(({ file }): Source => ({ kind: "structure", file, sidecars: others }));
 }

@@ -102,7 +102,17 @@ export function HelpButton() {
                     <Key>]</Key>
                   </>
                 }
-                does="spin anticlockwise, clockwise"
+                does="spin counterclockwise, clockwise"
+              />
+              <Row keys={<Key>Space</Key>} does="play and pause a trajectory" />
+              <Row
+                keys={
+                  <>
+                    <Key>,</Key>
+                    <Key>.</Key>
+                  </>
+                }
+                does="step a frame back, forward (a trajectory)"
               />
               <Row
                 keys={

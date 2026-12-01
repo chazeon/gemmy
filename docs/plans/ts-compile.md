@@ -38,7 +38,10 @@ web/src/structure/            reading files into a Structure (no DOM, no three)
   types.ts                    the type-map interface (§4)
 web/src/compile/              the stages (no DOM, no three, no React)
   config.ts                   the zod schemas, defaults, RGB -> RGBA, DEFAULT_MATERIALS
-  lattice.ts  sites.ts  bonds.ts  polyhedra.ts  selection.ts  labels.ts  displacements.ts  materials.ts
+  lattice.ts  sites.ts  bonds.ts  polyhedra.ts  selection.ts  labels.ts  displacements.ts
+  style-resolve.ts            the style layers, Coloring, visible sites (materials.py)
+  material-table.ts           MaterialTable, the color of a material (materials.py)
+  color-math.ts               ghostColor: the HSV round trip (colorsys)
   hull.ts                     convexHullFaces (quickhull3d plus the outward winding of lattice.convex_hull_faces)
   pipeline.ts                 SceneAssembler, PointTable, compileStructure, compileScene
   files.ts                    FileSource: name -> text, for the files a config names (fs in node, dropped files in the page)
@@ -116,10 +119,10 @@ function readStructure(text: string, options: ReadStructureOptions): ReadStructu
   - **Hull faces**: Qhull and quickhull split a non-triangular facet (a square, say) differently. Faces are compared
     as facets: triangles grouped by plane, each facet as its set of corner point ids. Winding is checked separately
     (every normal points away from the centroid).
-- Order: Python sorts each atom's neighbours by (index, shift) and the stages iterate in list order, so TS matches
+- Order: Python sorts each atom's neighbors by (index, shift) and the stages iterate in list order, so TS matches
   element for element once it does the same. A difference in order is a bug, not noise.
 - Unit parity per stage as well (`tests/test_ts_stages.py`): the reader against `load_structure` (elements, labels,
-  fractional coordinates, lattice), and the neighbour graph against ASE on the fixtures and on random triclinic cells.
+  fractional coordinates, lattice), and the neighbor graph against ASE on the fixtures and on random triclinic cells.
   These narrow a failure before the full scene comparison.
 - Heavy examples (`nucleosome-1kx5`, `apoferritin`, ...) run under `-m slow`.
 
@@ -152,7 +155,7 @@ way.
   structure tab keeps its `Structure` and `NeighborSource`. A change to the config recompiles (`compileStructure`)
   and rebuilds the stage, keeping the camera. A scene tab, from a scene file, has no structure: it is view only, and the
   style panel is off for it.
-- **Defaults.** A structure opened alone gets `configs/default.json` (elements, colours, radii) plus default bond and
+- **Defaults.** A structure opened alone gets `configs/default.json` (elements, colors, radii) plus default bond and
   polyhedron rules derived from it. A config dropped with the structure replaces the defaults. A config's `structure`
   key is matched by name against the dropped files.
 - **Export.** Export config (TOML or JSON, the file `gemmy compile` reads, with the structure name filled in) and
@@ -161,14 +164,14 @@ way.
 - **Controlled editing.** The panel edits config fields only. It never edits the scene directly. Each control is bound
   to one schema field and takes its bounds from the schema, so the panel cannot produce a config that Python would
   reject:
-  - per element or label: visible, colour, radius;
+  - per element or label: visible, color, radius;
   - per bond rule: on or off, min and max length (a slider over the distances that actually occur for that pair, from
-    the neighbour list), radius, colour, style;
-  - per polyhedron rule: on or off, ligands, distance window, colour;
+    the neighbor list), radius, color, style;
+  - per polyhedron rule: on or off, ligands, distance window, color;
   - cell: supercell, box, periodic.
-  Adding a rule (a pair or a centre) chooses from the labels present in the structure, not free text.
-- **Speed.** A recompile must feel live on the examples (target < 50 ms for ~1k atoms). The neighbour list is cached
-  per (supercell, periodic, cutoff), and a change that only touches colours or radii skips the geometry stages if
+  Adding a rule (a pair or a center) chooses from the labels present in the structure, not free text.
+- **Speed.** A recompile must feel live on the examples (target < 50 ms for ~1k atoms). The neighbor list is cached
+  per (supercell, periodic, cutoff), and a change that only touches colors or radii skips the geometry stages if
   profiling shows it is needed. Measure first.
 
 ## 8. Open questions
