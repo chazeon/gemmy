@@ -1,5 +1,5 @@
-// Times the frame scanner (web/src/scan) on refs only, against the current frame index (motion/frame-index.ts), on
-// one file: MB/s for one push of the whole file, and for 4 MB pushes. Both count the frames they find, which must agree.
+// Times the frame scanner (web/src/read/scan) on one file, counting frame refs only: MB/s for one push of the whole
+// file, and for 4 MB pushes. Both count the frames they find, which must agree.
 // With the mode `fastatoms` (or `all`, the default) it also times fastatoms' wasm Scanner (web/vendor/fastatoms) on the
 // same pushes, counting refs only, with no parsing. Each push is timed as the page does it: the chunk is copied into
 // the wasm input buffer by push, so the copy is in the time. The format is LAMMPS dump when the file name says dump,
@@ -8,8 +8,8 @@
 //   node scan-bench.mjs <file> [all|ts|fastatoms]
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
-import { createScanner } from "../src/scan/driver";
-import { init, Scanner as FastatomsScanner } from "../vendor/fastatoms/index.js";
+import { createScanner } from "../src/read/scan/driver";
+import { Scanner as FastatomsScanner, init } from "../vendor/fastatoms/index.js";
 import createFastAtoms from "../vendor/fastatoms/wasm/fastatoms.mjs";
 
 const RUNS = 3;
@@ -55,7 +55,9 @@ function median(values: number[]): number {
 
 function report(label: string, frames: number, times: number[]): void {
   const ms = median(times);
-  console.log(`${label}: ${frames} frames, ${ms.toFixed(0)} ms, ${(megabytes / (ms / 1000)).toFixed(0)} MB/s (median of ${RUNS})`);
+  console.log(
+    `${label}: ${frames} frames, ${ms.toFixed(0)} ms, ${(megabytes / (ms / 1000)).toFixed(0)} MB/s (median of ${RUNS})`,
+  );
 }
 
 async function main(): Promise<void> {

@@ -1,6 +1,7 @@
-"""Write web/src/compile/covalent-radii.json from ASE's covalent radii (Cordero et al. 2008).
+"""Write web/src/read/structure/covalent-radii.json from ASE's covalent radii (Cordero et al. 2008).
 
-The viewer's default bonds (web/src/compile/default-rules.ts) read this table. It is generated, not typed by hand, so
+The viewer's default bonds (web/src/read/structure/bond-windows.ts) read this table. It is generated, not typed by hand,
+so
 the values have one source. Run it from the repository root with `uv run python scripts/gen_covalent_radii.py`.
 
 The file holds "source" (where the values come from) and then one {symbol: radius in angstrom} entry per element, in
@@ -16,7 +17,7 @@ from pathlib import Path
 from ase.data import chemical_symbols, covalent_radii
 
 ROOT = Path(__file__).resolve().parents[1]
-OUTPUT = ROOT / "web" / "src" / "compile" / "covalent-radii.json"
+OUTPUT = ROOT / "web" / "src" / "read" / "structure" / "covalent-radii.json"
 DUMMY_SYMBOL = "X"
 SOURCE = (
     "ASE ase.data.covalent_radii, from Cordero et al., Dalton Trans. 2008, 2832-2838 (doi:10.1039/B801115J); angstrom"

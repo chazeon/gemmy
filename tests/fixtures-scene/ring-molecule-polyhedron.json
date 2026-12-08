@@ -1,0 +1,69 @@
+{
+  "schema_version": 6,
+  "cell": {"origin": [0, 0, 0], "vectors": [[8, 0, 0], [0, 8, 0], [0, 0, 8]]},
+  "origin": [0, 0, 0],
+  "display_box": {"origin": [0, 0, 0], "vectors": [[8, 0, 0], [0, 8, 0], [0, 0, 8]]},
+  "made_up_box": null,
+  "source_comment": "An FeO4 tetrahedron with an unnamed rule, a three-atom ring, and a four-atom molecule",
+  "rules": {"bonds": ["Fe-O"], "polyhedra": [null], "clusters": ["ring", null]},
+  "materials": {
+    "m_fe": {"type": "principled", "base_color": [0.8, 0.3, 0.1, 1], "roughness": 0.4, "metallic": 0, "alpha": 1},
+    "m_o": {"type": "principled", "base_color": [0.9, 0.1, 0.1, 1], "roughness": 0.5, "metallic": 0, "alpha": 1},
+    "m_poly": {"type": "principled", "base_color": [0.3, 0.6, 0.9, 1], "roughness": 0.6, "metallic": 0, "alpha": 0.5},
+    "m_ring": {"type": "principled", "base_color": [0.5, 0.5, 0.5, 1], "roughness": 0.7, "metallic": 0, "alpha": 1},
+    "m_mol": {"type": "principled", "base_color": [0.2, 0.7, 0.3, 1], "roughness": 0.7, "metallic": 0, "alpha": 1}
+  },
+  "points": [
+    {"key": "0@0,0,0", "element": "Fe", "position": [0, 0, 0], "fractional": [0, 0, 0], "ref": "0"},
+    {"key": "1@0,0,0", "element": "O", "position": [1.1, 1.1, 1.1], "fractional": [0.1375, 0.1375, 0.1375], "ref": "1"},
+    {"key": "2@0,0,0", "element": "O", "position": [1.1, -1.1, -1.1], "fractional": [0.1375, -0.1375, -0.1375], "ref": "2"},
+    {"key": "3@0,0,0", "element": "O", "position": [-1.1, 1.1, -1.1], "fractional": [-0.1375, 0.1375, -0.1375], "ref": "3"},
+    {"key": "4@0,0,0", "element": "O", "position": [-1.1, -1.1, 1.1], "fractional": [-0.1375, -0.1375, 0.1375], "ref": "4"},
+    {"key": "5@0,0,0", "element": "C", "position": [2.5, 0, 0], "fractional": [0.3125, 0, 0], "ref": "5"},
+    {"key": "6@0,0,0", "element": "C", "position": [3.5, 0, 0], "fractional": [0.4375, 0, 0], "ref": "6"},
+    {"key": "7@0,0,0", "element": "C", "position": [3, 0.9, 0], "fractional": [0.375, 0.1125, 0], "ref": "7"},
+    {"key": "c:0|5@0,0,0|6@0,0,0|7@0,0,0", "element": "", "position": [3, 0.3, 0], "fractional": [0.375, 0.0375, 0], "ref": ""},
+    {"key": "8@0,0,0", "element": "N", "position": [5, 5, 5], "fractional": [0.625, 0.625, 0.625], "ref": "8"},
+    {"key": "9@0,0,0", "element": "N", "position": [6, 5, 5], "fractional": [0.75, 0.625, 0.625], "ref": "9"},
+    {"key": "10@0,0,0", "element": "N", "position": [5.5, 6, 5], "fractional": [0.6875, 0.75, 0.625], "ref": "10"},
+    {"key": "11@0,0,0", "element": "N", "position": [5.5, 5.5, 6], "fractional": [0.6875, 0.6875, 0.75], "ref": "11"},
+    {"key": "c:1|8@0,0,0|9@0,0,0|10@0,0,0|11@0,0,0", "element": "", "position": [5.5, 5.375, 5.25], "fractional": [0.6875, 0.671875, 0.65625], "ref": ""}
+  ],
+  "topologies": [
+    {"key": "t:0@0,0,0|0|0|0", "kind": "hull", "points": ["1@0,0,0", "2@0,0,0", "3@0,0,0", "4@0,0,0"],
+     "faces": [[0, 1, 2], [0, 2, 3], [0, 1, 3], [1, 2, 3]]},
+    {"key": "t:0|5@0,0,0|6@0,0,0|7@0,0,0", "kind": "ring", "points": ["5@0,0,0", "6@0,0,0", "7@0,0,0", "c:0|5@0,0,0|6@0,0,0|7@0,0,0"],
+     "faces": [[0, 1, 3], [1, 2, 3], [2, 0, 3]]},
+    {"key": "t:1|8@0,0,0|9@0,0,0|10@0,0,0|11@0,0,0", "kind": "hull", "points": ["8@0,0,0", "9@0,0,0", "10@0,0,0", "11@0,0,0"],
+     "faces": [[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]]}
+  ],
+  "atoms": [
+    {"key": "0@0,0,0", "point": "0@0,0,0", "radius": 1.2, "material": "m_fe"},
+    {"key": "1@0,0,0", "point": "1@0,0,0", "radius": 0.7, "material": "m_o"},
+    {"key": "2@0,0,0", "point": "2@0,0,0", "radius": 0.7, "material": "m_o"},
+    {"key": "3@0,0,0", "point": "3@0,0,0", "radius": 0.7, "material": "m_o"},
+    {"key": "4@0,0,0", "point": "4@0,0,0", "radius": 0.7, "material": "m_o"},
+    {"key": "5@0,0,0", "point": "5@0,0,0", "radius": 0.77, "material": "m_ring"},
+    {"key": "6@0,0,0", "point": "6@0,0,0", "radius": 0.77, "material": "m_ring"},
+    {"key": "7@0,0,0", "point": "7@0,0,0", "radius": 0.77, "material": "m_ring"},
+    {"key": "8@0,0,0", "point": "8@0,0,0", "radius": 0.75, "material": "m_mol"},
+    {"key": "9@0,0,0", "point": "9@0,0,0", "radius": 0.75, "material": "m_mol"},
+    {"key": "10@0,0,0", "point": "10@0,0,0", "radius": 0.75, "material": "m_mol"},
+    {"key": "11@0,0,0", "point": "11@0,0,0", "radius": 0.75, "material": "m_mol"}
+  ],
+  "bonds": [],
+  "polyhedra": [
+    {"key": "0@0,0,0|0|0|0", "entity": "0|0", "name": "FeO4", "center": "0@0,0,0",
+     "ligands": ["1@0,0,0", "2@0,0,0", "3@0,0,0", "4@0,0,0"], "rule": 0, "topology": "t:0@0,0,0|0|0|0",
+     "mode": "topology_locked", "material": "m_poly"}
+  ],
+  "clusters": [
+    {"key": "0|5@0,0,0|6@0,0,0|7@0,0,0", "entity": "0|5@0,0,0|6@0,0,0|7@0,0,0",
+     "members": ["5@0,0,0", "6@0,0,0", "7@0,0,0"], "centroid": "c:0|5@0,0,0|6@0,0,0|7@0,0,0", "rule": 0,
+     "topology": "t:0|5@0,0,0|6@0,0,0|7@0,0,0", "material": "m_ring"},
+    {"key": "1|8@0,0,0|9@0,0,0|10@0,0,0|11@0,0,0", "entity": "1|8@0,0,0|9@0,0,0|10@0,0,0|11@0,0,0",
+     "members": ["8@0,0,0", "9@0,0,0", "10@0,0,0", "11@0,0,0"], "centroid": "c:1|8@0,0,0|9@0,0,0|10@0,0,0|11@0,0,0",
+     "rule": 1, "topology": "t:1|8@0,0,0|9@0,0,0|10@0,0,0|11@0,0,0", "material": "m_mol"}
+  ],
+  "arrows": []
+}

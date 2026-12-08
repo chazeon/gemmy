@@ -1,0 +1,17 @@
+{
+  "polyhedra": [
+    {
+      "center": "Fe",
+      "ligands": [
+        "O"
+      ],
+      "min": 1.6,
+      "max": 2.4,
+      "topology_mode": "topology_adaptive"
+    }
+  ],
+  "motion": {
+    "hysteresis": 0,
+    "debounce": 0
+  }
+}

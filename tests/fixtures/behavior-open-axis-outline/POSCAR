@@ -1,0 +1,12 @@
+Open z axis: three carbons spanning z in [0.2, 0.7] and a hidden Al at z = 0.95 (test fixture)
+1.0
+4.0 0.0 0.0
+0.0 4.0 0.0
+0.0 0.0 4.0
+C Al
+3 1
+Direct
+0.25 0.25 0.2
+0.5 0.5 0.5
+0.75 0.75 0.7
+0.25 0.75 0.95

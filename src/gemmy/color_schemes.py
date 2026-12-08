@@ -1,9 +1,9 @@
 """The element color schemes, read from the files the viewer reads too: one JSON file per scheme
 (`schemes/<id>.json`, element symbol to "#rrggbb") and the sphere radii every scheme shares (`element_radii.json`).
-The page lists the schemes in the order of web/src/compile/schemes/registry.ts; here the order does not matter.
+The page lists the schemes in the order of web/src/build/schemes/registry.ts; here the order does not matter.
 
 `scheme.atoms` of the config is `auto` or a scheme id. Auto gives a crystal (any periodic axis in the structure file)
-the VESTA scheme, and a molecule Jmol (web/src/compile/structure-kind.ts is the same rule).
+the VESTA scheme, and a molecule Jmol (web/src/build/schemes/structure-kind.ts is the same rule).
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ import json
 from pathlib import Path
 from typing import NamedTuple
 
-from .scene import Color
+from .model.wire import Color
 
 AUTO = "auto"
 CRYSTAL_SCHEME = "vesta"

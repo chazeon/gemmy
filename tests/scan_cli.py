@@ -1,8 +1,8 @@
 """The TypeScript frame scanner as a long-lived node process (web/test/scan-cli.ts, JSONL over stdin and stdout).
 
-`_bundle()` bundles web/test/scan-cli.ts with the scanner's modules (web/src/scan/driver.ts and frame-text.ts) once
-per session and keeps one node process alive. `scan(data, name, splits)` sends one request and returns its reply,
-the same shape the Python side builds (`scan_reply` in test_scan_differential.py).
+`_bundle()` bundles web/test/scan-cli.ts with the scanner's module (web/src/read/scan/driver.ts) once per session and
+keeps one node process alive. `scan(data, name, splits)` sends one request and returns its reply, the same shape the
+Python side builds (`py_reply` in scan_compare.py).
 
 Node or web/node_modules missing: unavailable() (strict mode fails). The scanner's own modules missing is the one
 skip that stays in strict mode (Track A has not written them yet); its reason names this file.
@@ -22,8 +22,7 @@ from typing import Any
 from strict import unavailable
 
 WEB = Path(__file__).resolve().parents[1] / "web"
-SCAN_DRIVER = WEB / "src" / "scan" / "driver.ts"
-SCAN_FRAME_TEXT = WEB / "src" / "scan" / "frame-text.ts"
+SCAN_DRIVER = WEB / "src" / "read" / "scan" / "driver.ts"
 CLI = WEB / "test" / "scan-cli.ts"
 ESBUILD = WEB / "node_modules" / "esbuild" / "package.json"
 TIMEOUT_SECONDS = 60
@@ -33,12 +32,10 @@ TIMEOUT_SECONDS = 60
 ENTRY = """
 import { createInterface } from "node:readline";
 import { createScanner } from "@DRIVER@";
-import { frameText } from "@FRAME_TEXT@";
 import { runScanLoop } from "@CLI@";
 
 runScanLoop(
   createScanner,
-  frameText,
   (handle) => createInterface({ input: process.stdin, crlfDelay: Infinity }).on("line", handle),
   (text) => process.stdout.write(text),
 );
@@ -55,7 +52,7 @@ def _ts_module(path: Path) -> str:
 
 @functools.cache
 def _bundle() -> Path:
-    missing = [p for p in (SCAN_DRIVER, SCAN_FRAME_TEXT) if not p.exists()]
+    missing = [p for p in (SCAN_DRIVER,) if not p.exists()]
     if missing:
         names = ", ".join(str(p.relative_to(WEB.parent)) for p in missing)
         raise ScannerMissing(f"the TS scanner is not in the tree yet ({names}); Track A writes it, tests/scan_cli.py")
@@ -64,9 +61,7 @@ def _bundle() -> Path:
     folder = Path(tempfile.mkdtemp(prefix="gemmy-scan-"))
     entry = folder / "entry.ts"
     entry.write_text(
-        ENTRY.replace("@DRIVER@", _ts_module(SCAN_DRIVER))
-        .replace("@FRAME_TEXT@", _ts_module(SCAN_FRAME_TEXT))
-        .replace("@CLI@", _ts_module(CLI)),
+        ENTRY.replace("@DRIVER@", _ts_module(SCAN_DRIVER)).replace("@CLI@", _ts_module(CLI)),
         encoding="utf-8",
     )
     out = folder / "scan-cli.js"

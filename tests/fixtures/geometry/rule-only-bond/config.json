@@ -1,0 +1,13 @@
+{
+  "bonds": [
+    {
+      "a": "Ar",
+      "b": "Ar",
+      "min": 2.5,
+      "max": 4.0
+    }
+  ],
+  "cells": {
+    "whole_molecules": true
+  }
+}

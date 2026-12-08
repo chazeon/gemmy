@@ -8,10 +8,15 @@ from pathlib import Path
 import numpy as np
 
 from ..datafile import DataFileError, read_data
-from ..scene import Vec3
+from ..model.wire import Vec3
 from .sites import Site
 
 # A vector this short (in its own units) is no arrow.
+# Mirrored in web/src/build/compile/pipeline.ts (DISPLACEMENT_RADIUS, DISPLACEMENT_COLOR): change both together.
+DISPLACEMENT_RADIUS = 0.022
+DISPLACEMENT_COLOR = (0.15, 0.18, 0.22, 1.0)
+# Arrows take the bond material style as their base.
+ARROW_MATERIAL = "bond"
 ZERO_VECTOR_NORM = 1e-12
 
 

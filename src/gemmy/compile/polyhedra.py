@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import NamedTuple
 
 import numpy as np
 
 from ..config import PolyhedronRule
 from .bonds import NeighborGraph
 from .lattice import MIN_POLYGON_CORNERS, convex_hull_faces, is_planar
-from .sites import PointKey, Site, point_key, rule_name_matches
+from .sites import PointKey, Site, is_excepted, point_key, rule_name_matches, rule_names, within_window
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,19 +22,43 @@ class PolyhedronSpec:
     name: str
 
 
+def names_center(rule: PolyhedronRule, site: Site) -> bool:
+    """Whether the rule's center is this site's label (match "labels") or element (match "elements"), and the rule does
+    not leave the site out (`except`)."""
+    return rule_name_matches(rule.match, rule.center, site) and not is_excepted(rule.excluded, site)
+
+
 def rules_for_center(rules: list[PolyhedronRule], center: Site) -> list[PolyhedronRule]:
-    """Visible rules whose center is this site's label (match "labels") or element (match "elements")."""
-    return [r for r in rules if r.visible and rule_name_matches(r.match, r.center, center)]
+    """The visible rules that name this site as a center."""
+    return [r for r in rules if r.visible and names_center(r, center)]
 
 
 def is_ligand(rule: PolyhedronRule, site: Site) -> bool:
-    return any(rule_name_matches(rule.match, name, site) for name in rule.ligands)
+    """Whether the site is one of the rule's ligand names and not one it leaves out (`except`)."""
+    return rule_names(rule.match, rule.ligands, site) and not is_excepted(rule.excluded, site)
 
 
-def claimed_by_label_rule(rules: list[PolyhedronRule], center: Site, ligand: Site) -> bool:
-    """Whether a label rule names this center and ligand (so an element rule gives way for that pair)."""
-    return any(
-        r.match == "labels" and rule_name_matches("labels", r.center, center) and is_ligand(r, ligand) for r in rules
+def names_hull(rule: PolyhedronRule, center: Site, ligands: list[Site]) -> bool:
+    """Whether a rule names a hull: it takes the hull's center, and, when it names ligands, one of the hull's ligands is
+    among them (a style rule without ligands names every hull of its center)."""
+    return names_center(rule, center) and (rule.ligands is None or any(is_ligand(rule, ligand) for ligand in ligands))
+
+
+class Covered(NamedTuple):
+    """What the polyhedra that hide their covered bonds draw in place of atoms and bonds: the point keys of their
+    centers, and the bonds (as the point keys of their two ends) between each such center and its ligands."""
+
+    centers: set[PointKey]
+    pairs: set[frozenset[PointKey]]
+
+
+def covered_by(specs: list[PolyhedronSpec]) -> Covered:
+    """The center atoms and center-ligand bonds that the drawn polyhedra with `hide_covered_bonds` cover. Each hull
+    covers the bonds to its own ligands only; the membership of every hull is settled before this runs."""
+    hiding = [spec for spec in specs if spec.rule.hide_covered_bonds]
+    return Covered(
+        {point_key(spec.center) for spec in hiding},
+        {frozenset((point_key(spec.center), point_key(ligand))) for spec in hiding for ligand in spec.ligands},
     )
 
 
@@ -43,7 +68,7 @@ def polyhedron_name(rule: PolyhedronRule, cn: int) -> str:
 
 
 def skipped_message(center: Site, rule: PolyhedronRule, cn: int) -> str:
-    """Why a center has no polyhedron: its ligands have no hull. Same text as web/src/compile/polyhedra.ts."""
+    """Why a center has no polyhedron: its ligands have no hull. Same text as web/src/build/rules/polyhedra.ts."""
     name = polyhedron_name(rule, cn)
     shift_text = "(" + ", ".join(str(v) for v in center.shift) + ")"
     # Two or more ligands without a hull must lie on one line; fewer than two cannot make one.
@@ -78,12 +103,10 @@ def find_polyhedra(
             ligands: list[Site] = []
             seen: set[PointKey] = set()
             for nb in graph.get(center.index, []):
-                if not (rule.min_distance <= nb.distance <= rule.max_distance):
+                if not within_window(rule.min_distance, rule.max_distance, nb.distance):
                     continue
                 base = by_index[nb.index]
                 if not is_ligand(rule, base):
-                    continue
-                if rule.match == "elements" and claimed_by_label_rule(rules, center, base):
                     continue
                 image = base.image(
                     (center.shift[0] + nb.shift[0], center.shift[1] + nb.shift[1], center.shift[2] + nb.shift[2]), cell

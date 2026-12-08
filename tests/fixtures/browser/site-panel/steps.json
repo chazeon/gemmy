@@ -41,7 +41,7 @@
    "plus": false,
    "theme": null,
    "title": "New tab",
-   "zoom": "1\u00d7"
+   "zoom": "1×"
   },
   {
    "chevrons": 0,
@@ -49,10 +49,10 @@
    "dark": false,
    "draws": {
     "clear": 2,
-    "draw": 21
+    "draw": 20
    },
    "files": 1,
-   "info": "CenterSi at (1.0000, 1.0000, 1.0000)Bonds4 \u00d7 1.758, 2 \u00d7 1.810 \u00c5Mean1.776 \u00c5\u03941.89 \u00d7 10\u207b\u2074Viewabc\u0394 is the bond-length distortion, the mean of ((d \u2212 d\u0304)/d\u0304)\u00b2. Fractional coordinates are in the unit cell.",
+   "info": "CenterSi at (1.0000, 1.0000, 1.0000)Bonds4 × 1.758, 2 × 1.810 ÅMean1.776 ÅΔ1.89 × 10⁻⁴ViewabcΔ is the bond-length distortion, the mean of ((d − d̄)/d̄)². Fractional coordinates are in the unit cell.",
    "lensAria": [
     [
      "24",
@@ -84,7 +84,7 @@
    "plus": true,
    "theme": null,
    "title": "POSCAR",
-   "zoom": "1\u00d7"
+   "zoom": "1×"
   },
   {
    "chevrons": 0,
@@ -92,10 +92,10 @@
    "dark": false,
    "draws": {
     "clear": 2,
-    "draw": 21
+    "draw": 20
    },
    "files": 2,
-   "info": "CenterSi at (1.0000, 1.0000, 1.0000)Bonds4 \u00d7 1.758, 2 \u00d7 1.810 \u00c5Mean1.776 \u00c5\u03941.89 \u00d7 10\u207b\u2074Viewabc\u0394 is the bond-length distortion, the mean of ((d \u2212 d\u0304)/d\u0304)\u00b2. Fractional coordinates are in the unit cell.",
+   "info": "CenterSi at (1.0000, 1.0000, 1.0000)Bonds4 × 1.758, 2 × 1.810 ÅMean1.776 ÅΔ1.89 × 10⁻⁴ViewabcΔ is the bond-length distortion, the mean of ((d − d̄)/d̄)². Fractional coordinates are in the unit cell.",
    "lensAria": [
     [
      "24",
@@ -127,7 +127,7 @@
    "plus": true,
    "theme": null,
    "title": "POSCAR (2)",
-   "zoom": "1\u00d7"
+   "zoom": "1×"
   },
   {
    "chevrons": 0,
@@ -138,8 +138,8 @@
     "draw": 0
    },
    "files": 2,
-   "info": "CenterSi at (1.0000, 1.0000, 1.0000)Bonds4 \u00d7 1.758, 2 \u00d7 1.810 \u00c5Mean1.776 \u00c5\u03941.89 \u00d7 10\u207b\u2074Viewabc\u0394 is the bond-length distortion, the mean of ((d \u2212 d\u0304)/d\u0304)\u00b2. Fractional coordinates are in the unit cell.",
-   "instances": 324,
+   "info": "CenterSi at (1.0000, 1.0000, 1.0000)Bonds4 × 1.758, 2 × 1.810 ÅMean1.776 ÅΔ1.89 × 10⁻⁴ViewabcΔ is the bond-length distortion, the mean of ((d − d̄)/d̄)². Fractional coordinates are in the unit cell.",
+   "instances": 162,
    "lensAria": [
     [
      "24",
@@ -178,7 +178,7 @@
    ],
    "theme": null,
    "title": "POSCAR (2)",
-   "zoom": "1\u00d7"
+   "zoom": "1×"
   },
   {
    "chevrons": 0,
@@ -186,12 +186,12 @@
    "color": "#00ff00ff",
    "dark": false,
    "draws": {
-    "clear": 6,
-    "draw": 63
+    "clear": 12,
+    "draw": 120
    },
    "files": 2,
-   "info": "CenterSi at (1.0000, 1.0000, 1.0000)Bonds4 \u00d7 1.758, 2 \u00d7 1.810 \u00c5Mean1.776 \u00c5\u03941.89 \u00d7 10\u207b\u2074Viewabc\u0394 is the bond-length distortion, the mean of ((d \u2212 d\u0304)/d\u0304)\u00b2. Fractional coordinates are in the unit cell.",
-   "instances": 324,
+   "info": "CenterSi at (1.0000, 1.0000, 1.0000)Bonds4 × 1.758, 2 × 1.810 ÅMean1.776 ÅΔ1.89 × 10⁻⁴ViewabcΔ is the bond-length distortion, the mean of ((d − d̄)/d̄)². Fractional coordinates are in the unit cell.",
+   "instances": 162,
    "lensAria": [
     [
      "24",
@@ -223,22 +223,22 @@
    "plus": true,
    "theme": null,
    "title": "POSCAR (2)",
-   "zoom": "1\u00d7"
+   "zoom": "1×"
   },
   {
    "bonds": [
-    "O\u2013Si"
+    "O–Si"
    ],
    "chevrons": 0,
    "chevronsOutside": 0,
    "dark": false,
    "draws": {
-    "clear": 4,
-    "draw": 38
+    "clear": 8,
+    "draw": 69
    },
    "files": 2,
-   "info": "Click an atom, a bond or a polyhedron to see its distances.",
-   "instances": 1604,
+   "info": "Not drawn on this frame. It is selected, and shows again where it is drawn.",
+   "instances": 802,
    "lensAria": [
     [
      "24",
@@ -274,19 +274,19 @@
     "1.66",
     "1.91"
    ],
-   "zoom": "1\u00d7"
+   "zoom": "1×"
   },
   {
    "chevrons": 0,
    "chevronsOutside": 0,
    "dark": false,
    "draws": {
-    "clear": 2,
-    "draw": 21
+    "clear": 4,
+    "draw": 36
    },
    "files": 2,
-   "info": "Click an atom, a bond or a polyhedron to see its distances.",
-   "instances": 1076,
+   "info": "Not drawn on this frame. It is selected, and shows again where it is drawn.",
+   "instances": 538,
    "lensAria": [
     [
      "24",
@@ -322,19 +322,19 @@
     "1.66",
     "1.78"
    ],
-   "zoom": "1\u00d7"
+   "zoom": "1×"
   },
   {
    "chevrons": 0,
    "chevronsOutside": 0,
    "dark": false,
    "draws": {
-    "clear": 2,
-    "draw": 21
+    "clear": 4,
+    "draw": 36
    },
    "files": 2,
-   "info": "Click an atom, a bond or a polyhedron to see its distances.",
-   "instances": 1604,
+   "info": "Not drawn on this frame. It is selected, and shows again where it is drawn.",
+   "instances": 802,
    "lensAria": [
     [
      "24",
@@ -370,19 +370,19 @@
     "1.66",
     "2.00"
    ],
-   "zoom": "1\u00d7"
+   "zoom": "1×"
   },
   {
    "chevrons": 0,
    "chevronsOutside": 0,
    "dark": false,
    "draws": {
-    "clear": 2,
-    "draw": 21
+    "clear": 4,
+    "draw": 36
    },
    "files": 2,
-   "info": "Click an atom, a bond or a polyhedron to see its distances.",
-   "instances": 1220,
+   "info": "Not drawn on this frame. It is selected, and shows again where it is drawn.",
+   "instances": 610,
    "lensAria": [
     [
      "24",
@@ -419,19 +419,19 @@
     "2.00",
     "2.00"
    ],
-   "zoom": "1\u00d7"
+   "zoom": "1×"
   },
   {
    "chevrons": 0,
    "chevronsOutside": 0,
    "dark": false,
    "draws": {
-    "clear": 6,
-    "draw": 63
+    "clear": 12,
+    "draw": 108
    },
    "files": 2,
-   "info": "Click an atom, a bond or a polyhedron to see its distances.",
-   "instances": 328,
+   "info": "Not drawn on this frame. It is selected, and shows again where it is drawn.",
+   "instances": 164,
    "lensAria": [
     [
      "24",
@@ -468,7 +468,7 @@
     "1.00",
     "1.00"
    ],
-   "zoom": "1\u00d7"
+   "zoom": "1×"
   },
   {
    "chevrons": 0,
@@ -485,7 +485,7 @@
     "draw": 0
    },
    "files": 2,
-   "info": "Click an atom, a bond or a polyhedron to see its distances.",
+   "info": "Not drawn on this frame. It is selected, and shows again where it is drawn.",
    "lensAria": [
     [
      "24",
@@ -517,7 +517,7 @@
    "plus": true,
    "theme": null,
    "title": "POSCAR (2)",
-   "zoom": "1\u00d7"
+   "zoom": "1×"
   },
   {
    "chevrons": 0,
@@ -528,7 +528,7 @@
     "draw": 0
    },
    "files": 2,
-   "info": "Click an atom, a bond or a polyhedron to see its distances.",
+   "info": "Not drawn on this frame. It is selected, and shows again where it is drawn.",
    "lensAria": [
     [
      "24",
@@ -559,10 +559,10 @@
    "name": "export-toml",
    "plus": true,
    "status": "Saved POSCAR.toml.",
-   "text": "structure = \"POSCAR\"\nclusters = []\n\n[types]\n[elements.Si]\nvisible = false\nradius = 0.6\ncolor = [ 0.15, 0.45, 0.95, 1 ]\nmaterial = \"matte\"\n\n[elements.O]\nradius = 0.42\ncolor = [ 0.85, 0.02, 0.02, 1 ]\nmaterial = \"matte\"\n\n[materials.matte]\ntype = \"principled\"\nbase_color = [ 0.8, 0.8, 0.8, 1 ]\nroughness = 0.6\nmetallic = 0\nalpha = 1\n\n[materials.bond]\ntype = \"principled\"\nbase_color = [ 0.85, 0.85, 0.85, 1 ]\nroughness = 0.4\nmetallic = 0\nalpha = 1\n\n[materials.polyhedron]\ntype = \"principled\"\nbase_color = [ 0.2, 0.6, 1, 1 ]\nroughness = 0.2\nmetallic = 0\nalpha = 1\n\n[materials.metal]\ntype = \"principled\"\nbase_color = [ 0.8, 0.8, 0.8, 1 ]\nroughness = 0.15\nmetallic = 0.9\nalpha = 1\n\n[materials.glass]\ntype = \"principled\"\nbase_color = [ 0.8, 0.8, 0.8, 1 ]\nroughness = 0.05\nmetallic = 0\nalpha = 0.2\n\n[displacements]\nenabled = false\nstyle = \"arrow\"\nscale = 1\ninclude_hidden = false\ninward = \"outside\"\n\n[labels.elements]\n[select]\nlabels = []\nindices = []\n\n[highlight]\nghost_opacity = 0.35\nghost_saturation = 0.3\nghost_value = 0.95\n\n[motion]\nhysteresis = 0.05\ndebounce = 3\n\n[cells]\nperiodic = [ true, true, true ]\neps = 0.0001\nwhole_molecules = false\n\n[cells.box]\nc = [ 0, 0.9999999999999999 ]\n\n[[bonds]]\na = \"O\"\nb = \"Si\"\nmin = 1.6583583771731083\nmax = 2\nradius = 0.08\nmaterial = \"bond\"\nvisible = true\nstyle = \"solid\"\ncomplete = \"ends\"\n\n[[polyhedra]]\ncenter = \"Si\"\nligands = [ \"O\" ]\nmin = 1.6\nmax = 2\nmin_coordination = 6\nmax_coordination = 6\nvisible = false\ncolor = [ 0, 1, 0, 1 ]\nmaterial = \"polyhedron\"\nname = \"SiO6\"\ntopology_mode = \"topology_locked\"\nimage_centers = true\n",
+   "text": "structure = \"POSCAR\"\nclusters = []\n\n[types]\n[elements.Si]\nvisible = false\nradius = 0.6\ncolor = [ 0.15, 0.45, 0.95, 1 ]\nmaterial = \"matte\"\n\n[elements.O]\nradius = 0.42\ncolor = [ 0.85, 0.02, 0.02, 1 ]\nmaterial = \"matte\"\n\n[materials.matte]\ntype = \"principled\"\nbase_color = [ 0.8, 0.8, 0.8, 1 ]\nroughness = 0.6\nmetallic = 0\nalpha = 1\n\n[materials.bond]\ntype = \"principled\"\nbase_color = [ 0.85, 0.85, 0.85, 1 ]\nroughness = 0.4\nmetallic = 0\nalpha = 1\n\n[materials.polyhedron]\ntype = \"principled\"\nbase_color = [ 0.2, 0.6, 1, 1 ]\nroughness = 0.2\nmetallic = 0\nalpha = 1\n\n[materials.metal]\ntype = \"principled\"\nbase_color = [ 0.8, 0.8, 0.8, 1 ]\nroughness = 0.15\nmetallic = 0.9\nalpha = 1\n\n[materials.glass]\ntype = \"principled\"\nbase_color = [ 0.8, 0.8, 0.8, 1 ]\nroughness = 0.05\nmetallic = 0\nalpha = 0.2\n\n[displacements]\nenabled = false\nstyle = \"arrow\"\nscale = 1\ninclude_hidden = false\ninward = \"outside\"\n\n[labels.elements]\n[select]\nlabels = []\nindices = []\n\n[highlight]\nghost_opacity = 0.35\nghost_saturation = 0.3\nghost_value = 0.95\n\n[motion]\nhysteresis = 0.05\ndebounce = 3\nwindow = 64\n\n[cells]\nperiodic = [ true, true, true ]\neps = 0.0001\n\n[cells.box]\nc = [ 0, 0.9999999999999999 ]\n\n[[bonds]]\na = \"O\"\nb = \"Si\"\nmin = 1.6583583771731083\nmax = 2\nradius = 0.08\nmaterial = \"bond\"\nvisible = true\nstyle = \"solid\"\ncomplete = \"ends\"\n\n[[polyhedra]]\ncenter = \"Si\"\nligands = [ \"O\" ]\nmin = 1.6\nmax = 2\nmin_coordination = 6\nmax_coordination = 6\nvisible = false\ncolor = [ 0, 1, 0, 1 ]\nmaterial = \"polyhedron\"\nname = \"SiO6\"\ntopology_mode = \"topology_locked\"\nimage_centers = true\n",
    "theme": null,
    "title": "POSCAR (2)",
-   "zoom": "1\u00d7"
+   "zoom": "1×"
   },
   {
    "chevrons": 0,
@@ -573,7 +573,7 @@
     "draw": 0
    },
    "files": 2,
-   "info": "Click an atom, a bond or a polyhedron to see its distances.",
+   "info": "Not drawn on this frame. It is selected, and shows again where it is drawn.",
    "lensAria": [
     [
      "24",
@@ -603,10 +603,10 @@
    "menu": "true",
    "name": "export-json",
    "plus": true,
-   "text": "{\n  \"structure\": \"POSCAR\",\n  \"types\": {},\n  \"elements\": {\n    \"Si\": {\n      \"visible\": false,\n      \"radius\": 0.6,\n      \"color\": [\n        0.15,\n        0.45,\n        0.95,\n        1\n      ],\n      \"material\": \"matte\"\n    },\n    \"O\": {\n      \"radius\": 0.42,\n      \"color\": [\n        0.85,\n        0.02,\n        0.02,\n        1\n      ],\n      \"material\": \"matte\"\n    }\n  },\n  \"materials\": {\n    \"matte\": {\n      \"type\": \"principled\",\n      \"base_color\": [\n        0.8,\n        0.8,\n        0.8,\n        1\n      ],\n      \"roughness\": 0.6,\n      \"metallic\": 0,\n      \"alpha\": 1\n    },\n    \"bond\": {\n      \"type\": \"principled\",\n      \"base_color\": [\n        0.85,\n        0.85,\n        0.85,\n        1\n      ],\n      \"roughness\": 0.4,\n      \"metallic\": 0,\n      \"alpha\": 1\n    },\n    \"polyhedron\": {\n      \"type\": \"principled\",\n      \"base_color\": [\n        0.2,\n        0.6,\n        1,\n        1\n      ],\n      \"roughness\": 0.2,\n      \"metallic\": 0,\n      \"alpha\": 1\n    },\n    \"metal\": {\n      \"type\": \"principled\",\n      \"base_color\": [\n        0.8,\n        0.8,\n        0.8,\n        1\n      ],\n      \"roughness\": 0.15,\n      \"metallic\": 0.9,\n      \"alpha\": 1\n    },\n    \"glass\": {\n      \"type\": \"principled\",\n      \"base_color\": [\n        0.8,\n        0.8,\n        0.8,\n        1\n      ],\n      \"roughness\": 0.05,\n      \"metallic\": 0,\n      \"alpha\": 0.2\n    }\n  },\n  \"displacements\": {\n    \"enabled\": false,\n    \"style\": \"arrow\",\n    \"scale\": 1,\n    \"include_hidden\": false,\n    \"inward\": \"outside\"\n  },\n  \"labels\": {\n    \"elements\": {}\n  },\n  \"select\": {\n    \"labels\": [],\n    \"indices\": []\n  },\n  \"highlight\": {\n    \"ghost_opacity\": 0.35,\n    \"ghost_saturation\": 0.3,\n    \"ghost_value\": 0.95\n  },\n  \"motion\": {\n    \"hysteresis\": 0.05,\n    \"debounce\": 3\n  },\n  \"cells\": {\n    \"periodic\": [\n      true,\n      true,\n      true\n    ],\n    \"eps\": 0.0001,\n    \"box\": {\n      \"c\": [\n        0,\n        0.9999999999999999\n      ]\n    },\n    \"whole_molecules\": false\n  },\n  \"bonds\": [\n    {\n      \"a\": \"O\",\n      \"b\": \"Si\",\n      \"min\": 1.6583583771731083,\n      \"max\": 2,\n      \"radius\": 0.08,\n      \"material\": \"bond\",\n      \"visible\": true,\n      \"style\": \"solid\",\n      \"complete\": \"ends\"\n    }\n  ],\n  \"polyhedra\": [\n    {\n      \"center\": \"Si\",\n      \"ligands\": [\n        \"O\"\n      ],\n      \"min\": 1.6,\n      \"max\": 2,\n      \"min_coordination\": 6,\n      \"max_coordination\": 6,\n      \"visible\": false,\n      \"color\": [\n        0,\n        1,\n        0,\n        1\n      ],\n      \"material\": \"polyhedron\",\n      \"name\": \"SiO6\",\n      \"topology_mode\": \"topology_locked\",\n      \"image_centers\": true\n    }\n  ],\n  \"clusters\": []\n}\n",
+   "text": "{\n  \"structure\": \"POSCAR\",\n  \"types\": {},\n  \"elements\": {\n    \"Si\": {\n      \"visible\": false,\n      \"radius\": 0.6,\n      \"color\": [\n        0.15,\n        0.45,\n        0.95,\n        1\n      ],\n      \"material\": \"matte\"\n    },\n    \"O\": {\n      \"radius\": 0.42,\n      \"color\": [\n        0.85,\n        0.02,\n        0.02,\n        1\n      ],\n      \"material\": \"matte\"\n    }\n  },\n  \"materials\": {\n    \"matte\": {\n      \"type\": \"principled\",\n      \"base_color\": [\n        0.8,\n        0.8,\n        0.8,\n        1\n      ],\n      \"roughness\": 0.6,\n      \"metallic\": 0,\n      \"alpha\": 1\n    },\n    \"bond\": {\n      \"type\": \"principled\",\n      \"base_color\": [\n        0.85,\n        0.85,\n        0.85,\n        1\n      ],\n      \"roughness\": 0.4,\n      \"metallic\": 0,\n      \"alpha\": 1\n    },\n    \"polyhedron\": {\n      \"type\": \"principled\",\n      \"base_color\": [\n        0.2,\n        0.6,\n        1,\n        1\n      ],\n      \"roughness\": 0.2,\n      \"metallic\": 0,\n      \"alpha\": 1\n    },\n    \"metal\": {\n      \"type\": \"principled\",\n      \"base_color\": [\n        0.8,\n        0.8,\n        0.8,\n        1\n      ],\n      \"roughness\": 0.15,\n      \"metallic\": 0.9,\n      \"alpha\": 1\n    },\n    \"glass\": {\n      \"type\": \"principled\",\n      \"base_color\": [\n        0.8,\n        0.8,\n        0.8,\n        1\n      ],\n      \"roughness\": 0.05,\n      \"metallic\": 0,\n      \"alpha\": 0.2\n    }\n  },\n  \"displacements\": {\n    \"enabled\": false,\n    \"style\": \"arrow\",\n    \"scale\": 1,\n    \"include_hidden\": false,\n    \"inward\": \"outside\"\n  },\n  \"labels\": {\n    \"elements\": {}\n  },\n  \"select\": {\n    \"labels\": [],\n    \"indices\": []\n  },\n  \"highlight\": {\n    \"ghost_opacity\": 0.35,\n    \"ghost_saturation\": 0.3,\n    \"ghost_value\": 0.95\n  },\n  \"motion\": {\n    \"hysteresis\": 0.05,\n    \"debounce\": 3,\n    \"window\": 64\n  },\n  \"cells\": {\n    \"periodic\": [\n      true,\n      true,\n      true\n    ],\n    \"eps\": 0.0001,\n    \"box\": {\n      \"c\": [\n        0,\n        0.9999999999999999\n      ]\n    }\n  },\n  \"bonds\": [\n    {\n      \"a\": \"O\",\n      \"b\": \"Si\",\n      \"min\": 1.6583583771731083,\n      \"max\": 2,\n      \"radius\": 0.08,\n      \"material\": \"bond\",\n      \"visible\": true,\n      \"style\": \"solid\",\n      \"complete\": \"ends\"\n    }\n  ],\n  \"polyhedra\": [\n    {\n      \"center\": \"Si\",\n      \"ligands\": [\n        \"O\"\n      ],\n      \"min\": 1.6,\n      \"max\": 2,\n      \"min_coordination\": 6,\n      \"max_coordination\": 6,\n      \"visible\": false,\n      \"color\": [\n        0,\n        1,\n        0,\n        1\n      ],\n      \"material\": \"polyhedron\",\n      \"name\": \"SiO6\",\n      \"topology_mode\": \"topology_locked\",\n      \"image_centers\": true\n    }\n  ],\n  \"clusters\": []\n}\n",
    "theme": null,
    "title": "POSCAR (2)",
-   "zoom": "1\u00d7"
+   "zoom": "1×"
   },
   {
    "chevrons": 0,
@@ -614,12 +614,12 @@
    "color": "#0000ffff",
    "dark": false,
    "draws": {
-    "clear": 2,
-    "draw": 21
+    "clear": 4,
+    "draw": 36
    },
    "files": 2,
-   "info": "Click an atom, a bond or a polyhedron to see its distances.",
-   "instances": 328,
+   "info": "Not drawn on this frame. It is selected, and shows again where it is drawn.",
+   "instances": 164,
    "lensAria": [
     [
      "24",
@@ -651,7 +651,7 @@
    "plus": true,
    "theme": null,
    "title": "POSCAR (2)",
-   "zoom": "1\u00d7"
+   "zoom": "1×"
   },
   {
    "chevrons": 0,
@@ -659,12 +659,12 @@
    "color": "#3300ffff",
    "dark": false,
    "draws": {
-    "clear": 2,
-    "draw": 21
+    "clear": 4,
+    "draw": 36
    },
    "files": 2,
-   "info": "Click an atom, a bond or a polyhedron to see its distances.",
-   "instances": 328,
+   "info": "Not drawn on this frame. It is selected, and shows again where it is drawn.",
+   "instances": 164,
    "lensAria": [
     [
      "24",
@@ -696,7 +696,7 @@
    "plus": true,
    "theme": null,
    "title": "POSCAR (2)",
-   "zoom": "1\u00d7"
+   "zoom": "1×"
   },
   {
    "chevrons": 0,
@@ -710,12 +710,12 @@
    ],
    "dark": false,
    "draws": {
-    "clear": 4,
-    "draw": 47
+    "clear": 8,
+    "draw": 83
    },
    "files": 2,
-   "info": "Click an atom, a bond or a polyhedron to see its distances.",
-   "instances": 328,
+   "info": "CenterSi at (1.0000, 1.0000, 1.0000)Bonds4 × 1.758, 2 × 1.810 ÅMean1.776 ÅΔ1.89 × 10⁻⁴ViewabcΔ is the bond-length distortion, the mean of ((d − d̄)/d̄)². Fractional coordinates are in the unit cell.",
+   "instances": 164,
    "lensAria": [
     [
      "24",
@@ -748,7 +748,7 @@
    "plus": true,
    "theme": null,
    "title": "POSCAR (2)",
-   "zoom": "1\u00d7"
+   "zoom": "1×"
   },
   {
    "chevrons": 0,
@@ -756,11 +756,11 @@
    "dark": false,
    "draws": {
     "clear": 2,
-    "draw": 23
+    "draw": 21
    },
    "files": 3,
-   "info": "Centercentroid at (1.0000, 1.0000, 1.0000)Bonds2 \u00d7 3.508, 3.509, 4 \u00d7 3.510, 9 \u00d7 3.511, 11 \u00d7 3.512, 13 \u00d7 3.513, 4 \u00d7 3.514, 8 \u00d7 3.515, 8 \u00d7 3.516 \u00c5Mean3.513 \u00c5\u03940.00 \u00d7 10\u207b\u2074Viewabc\u0394 is the bond-length distortion, the mean of ((d \u2212 d\u0304)/d\u0304)\u00b2. Fractional coordinates are in the unit cell.",
-   "instances": 18900,
+   "info": "Centercentroid at (1.0000, 1.0000, 1.0000)Bonds2 × 3.508, 3.509, 4 × 3.510, 9 × 3.511, 11 × 3.512, 13 × 3.513, 4 × 3.514, 8 × 3.515, 8 × 3.516 ÅMean3.513 ÅΔ0.00 × 10⁻⁴ViewabcΔ is the bond-length distortion, the mean of ((d − d̄)/d̄)². Fractional coordinates are in the unit cell.",
+   "instances": 9450,
    "lensAria": [
     [
      "24",
@@ -792,20 +792,20 @@
    "plus": true,
    "theme": null,
    "title": "POSCAR (3)",
-   "zoom": "1\u00d7"
+   "zoom": "1×"
   },
   {
-   "card": "C\u2086\u2080",
+   "card": "C₆₀",
    "chevrons": 0,
    "chevronsOutside": 0,
    "dark": false,
    "dock": false,
    "draws": {
     "clear": 8,
-    "draw": 92
+    "draw": 84
    },
    "files": 3,
-   "info": "Centercentroid at (2.0000, 1.5000, 1.5000)Bonds2 \u00d7 3.508, 3.509, 4 \u00d7 3.510, 9 \u00d7 3.511, 11 \u00d7 3.512, 13 \u00d7 3.513, 4 \u00d7 3.514, 8 \u00d7 3.515, 8 \u00d7 3.516 \u00c5Mean3.513 \u00c5\u03940.00 \u00d7 10\u207b\u2074Viewabc\u0394 is the bond-length distortion, the mean of ((d \u2212 d\u0304)/d\u0304)\u00b2. Fractional coordinates are in the unit cell.",
+   "info": "Centercentroid at (2.0000, 1.5000, 1.5000)Bonds2 × 3.508, 3.509, 4 × 3.510, 9 × 3.511, 11 × 3.512, 13 × 3.513, 4 × 3.514, 8 × 3.515, 8 × 3.516 ÅMean3.513 ÅΔ0.00 × 10⁻⁴ViewabcΔ is the bond-length distortion, the mean of ((d − d̄)/d̄)². Fractional coordinates are in the unit cell.",
    "lensAria": [
     [
      "24",
@@ -837,7 +837,7 @@
    "plus": true,
    "theme": null,
    "title": "POSCAR (3)",
-   "zoom": "1\u00d7"
+   "zoom": "1×"
   },
   {
    "card": false,
@@ -846,7 +846,7 @@
    "dark": false,
    "draws": {
     "clear": 4,
-    "draw": 46
+    "draw": 42
    },
    "files": 3,
    "info": null,
@@ -894,7 +894,7 @@
    },
    "theme": null,
    "title": "POSCAR (3)",
-   "zoom": "1\u00d7"
+   "zoom": "1×"
   }
  ]
 }

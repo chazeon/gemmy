@@ -4,8 +4,7 @@
       "number": 1,
       "timestep": 0,
       "start": 0,
-      "end": 115,
-      "canonical": "ITEM: TIMESTEP\n0\nITEM: NUMBER OF ATOMS\n1\nITEM: BOX BOUNDS pp pp pp\n0 4\n0 4\n0 4\nITEM: ATOMS id type x y z\n1 1 1 1 1\n"
+      "end": 115
     }
   ],
   "droppedTail": true

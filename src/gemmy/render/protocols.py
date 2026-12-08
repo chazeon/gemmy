@@ -1,5 +1,5 @@
-"""The backend contract: the Protocols a render backend implements (render/blender is the Blender one). The runner
-(render/runner.py) calls them in order; all methods are mandatory, and the runner never probes a backend with
+"""The backend contract: the Protocols a render backend implements (render/blender is the Blender one). The walk
+(render/walk.py) calls them in order; all methods are mandatory, and the walk never probes a backend with
 `hasattr`. `AxesSpec` is what the Stage gets for the axis indicator: the data, not the Blender objects."""
 
 from __future__ import annotations
@@ -7,7 +7,7 @@ from __future__ import annotations
 import dataclasses
 from typing import Protocol
 
-from ..scene import Vec3
+from ..model.wire import Vec3
 from ..settings import Camera, Quality
 from .looks import Look
 from .materials import ShaderSpec
@@ -29,92 +29,114 @@ class AxesSpec:
     font: str | None = None  # label font file; None = Blender's built-in font
 
 
+@dataclasses.dataclass(frozen=True)
+class CylinderStyle:
+    """How a cylinder is drawn: its radius, its material, and whether the outline pass draws it."""
+
+    radius: float
+    material: str
+    outline: bool
+
+
 class Geometry(Protocol):
     """Everything that creates scene content. All methods are mandatory."""
 
     def ensure_material(self, name: str, spec: ShaderSpec) -> None: ...
 
-    def add_atom(
-        self,
-        name: str,
-        center: Vec3,
-        radius: float,
-        material: str,
-        *,
-        segments: int,
-        ring_count: int,
-    ) -> None: ...
+    def add_cylinder(self, name: str, segment: tuple[Vec3, Vec3], style: CylinderStyle) -> None:
+        """A cylinder along `segment` (from its first point to its second)."""
 
-    def add_atom_instances(
+    # The keyed methods (R31.1, R37.6, R38.9): the walk's calls. Each takes the record's key as a named input; an
+    # object is named by a short per-collection name, never by its key. A single object stores `gemmy_key`; a batched
+    # object stores `gemmy_keys` in its records' order, and a merged solid also `gemmy_key_faces` (the first polygon
+    # index of each key). Only the walk calls these.
+
+    def add_keyed_atom(
+        self, name: str, key: str, *, center: Vec3, radius: float, material: str, segments: int, ring_count: int
+    ) -> None:
+        """One atom object (a linked duplicate). It stores `gemmy_key`."""
+
+    def add_keyed_atom_instances(
         self,
         name: str,
+        keys: list[str],
+        *,
         centers: list[Vec3],
         radius: float,
         material: str,
-        *,
         segments: int,
         ring_count: int,
-    ) -> None: ...
+    ) -> None:
+        """Instanced atoms in one object, `centers` in the order of `keys`. It stores `gemmy_keys` in instance order."""
 
-    def add_cylinder(self, name: str, a: Vec3, b: Vec3, radius: float, material: str, *, outline: bool) -> None: ...
+    def add_keyed_cylinder(
+        self, name: str, key: str, *, a: Vec3, b: Vec3, radius: float, material: str, outline: bool
+    ) -> None:
+        """One cylinder object. It stores `gemmy_key`."""
 
-    def add_dot(self, name: str, center: Vec3, radius: float, material: str) -> None:
-        """A small sphere with no outline (dotted bonds)."""
+    def add_keyed_dot(self, name: str, key: str, *, center: Vec3, radius: float, material: str) -> None:
+        """One outline-free dot object. It stores `gemmy_key`."""
 
-    def add_arrow(
+    def add_keyed_arrow(
         self,
         name: str,
+        key: str,
+        *,
         a: Vec3,
         b: Vec3,
         radius: float,
         material: str,
-        *,
         head_radius_ratio: float,
         head_length_ratio: float,
-    ) -> None: ...
-
-    def add_cylinder_batch(
-        self, name: str, pieces: list[tuple[Vec3, Vec3, float]], material: str, *, outline: bool
     ) -> None:
-        """Many cylinders (a, b, radius) of one material as one object (large scenes)."""
+        """One arrow (its shaft and head objects, both storing `gemmy_key`)."""
 
-    def add_dot_batch(self, name: str, dots: list[tuple[Vec3, float]], material: str) -> None:
-        """Many outline-free dots (center, radius) of one material as one object."""
+    def add_keyed_cylinder_batch(
+        self, name: str, keys: list[str], *, pieces: list[tuple[Vec3, Vec3, float]], material: str, outline: bool
+    ) -> None:
+        """Many cylinders of one material as one merged solid; `pieces` (a, b, radius) follow `keys`."""
 
-    def add_arrow_batch(
+    def add_keyed_dot_batch(self, name: str, keys: list[str], *, dots: list[tuple[Vec3, float]], material: str) -> None:
+        """Many outline-free dots of one material as one merged solid; `dots` (center, radius) follow `keys`."""
+
+    def add_keyed_arrow_batch(
         self,
         name: str,
+        keys: list[str],
+        *,
         arrows: list[tuple[Vec3, Vec3, float]],
         material: str,
-        *,
         head_radius_ratio: float,
         head_length_ratio: float,
     ) -> None:
-        """Many outline-free arrows (a, b, radius) of one material as one object."""
+        """Many outline-free arrows of one material as one merged solid; `arrows` (a, b, radius) follow `keys`."""
 
-    def add_mesh(
+    def add_keyed_mesh(
         self,
         name: str,
+        key: str,
+        *,
         vertices: list[Vec3],
         faces: list[tuple[int, int, int]],
         material: str,
-        *,
-        edge_material: str | None,
-        edge_width: float,
-        ghost: bool,
-    ) -> None: ...
-
-    def add_mesh_batch(
-        self,
-        name: str,
-        parts: list[tuple[list[Vec3], list[tuple[int, int, int]]]],
-        material: str,
-        *,
         edge_material: str | None,
         edge_width: float,
         ghost: bool,
     ) -> None:
-        """Many polyhedra (vertices, faces) of one material as one flat-shaded mesh (large scenes)."""
+        """One polyhedron or cluster mesh. It stores `gemmy_key`."""
+
+    def add_keyed_mesh_batch(
+        self,
+        name: str,
+        keys: list[str],
+        *,
+        parts: list[tuple[list[Vec3], list[tuple[int, int, int]]]],
+        material: str,
+        edge_material: str | None,
+        edge_width: float,
+        ghost: bool,
+    ) -> None:
+        """Many polyhedra of one material as one merged solid; `parts` (vertices, faces) follow `keys`."""
 
 
 class Stage(Protocol):

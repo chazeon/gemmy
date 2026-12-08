@@ -1,0 +1,157 @@
+{
+  "describes": "E§3.4, fragments",
+  "compile": {
+    "groups": [
+      [
+        {
+          "id": [
+            "molecule",
+            0
+          ],
+          "members": [
+            0,
+            1
+          ]
+        }
+      ],
+      [
+        {
+          "id": [
+            "molecule",
+            0
+          ],
+          "members": [
+            0,
+            1
+          ]
+        }
+      ],
+      [
+        {
+          "id": [
+            "fragment",
+            0,
+            0
+          ],
+          "members": [
+            0
+          ]
+        },
+        {
+          "id": [
+            "fragment",
+            0,
+            1
+          ],
+          "members": [
+            1
+          ]
+        }
+      ],
+      [
+        {
+          "id": [
+            "fragment",
+            0,
+            0
+          ],
+          "members": [
+            0
+          ]
+        },
+        {
+          "id": [
+            "fragment",
+            0,
+            1
+          ],
+          "members": [
+            1
+          ]
+        }
+      ]
+    ],
+    "images": [
+      [
+        {
+          "atom": 0,
+          "shift": [
+            0,
+            0,
+            0
+          ],
+          "origin": "placed"
+        },
+        {
+          "atom": 1,
+          "shift": [
+            0,
+            0,
+            0
+          ],
+          "origin": "placed"
+        }
+      ],
+      [
+        {
+          "atom": 0,
+          "shift": [
+            0,
+            0,
+            0
+          ],
+          "origin": "placed"
+        },
+        {
+          "atom": 1,
+          "shift": [
+            0,
+            0,
+            0
+          ],
+          "origin": "placed"
+        }
+      ],
+      [
+        {
+          "atom": 0,
+          "shift": [
+            0,
+            0,
+            0
+          ],
+          "origin": "placed"
+        },
+        {
+          "atom": 1,
+          "shift": [
+            0,
+            0,
+            0
+          ],
+          "origin": "placed"
+        }
+      ],
+      [
+        {
+          "atom": 0,
+          "shift": [
+            0,
+            0,
+            0
+          ],
+          "origin": "placed"
+        },
+        {
+          "atom": 1,
+          "shift": [
+            0,
+            0,
+            0
+          ],
+          "origin": "placed"
+        }
+      ]
+    ]
+  }
+}

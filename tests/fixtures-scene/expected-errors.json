@@ -1,0 +1,22 @@
+{
+  "good": [
+    "structure-bonds.json",
+    "ring-molecule-polyhedron.json",
+    "displacement-arrows.json"
+  ],
+  "invalid": {
+    "unknown-key.json": "atoms[1]: unknown key \"colour\"",
+    "missing-key.json": "points[0]: missing key \"fractional\"",
+    "made-up-box-keys.json": "made_up_box: missing key \"vectors\"",
+    "schema-version.json": "schema_version: 5 is not 6",
+    "duplicate-key.json": "atoms[3]: duplicate key \"0@0,0,0\"",
+    "unresolved-reference.json": "atoms[1].material: unresolved material \"m_gone\"",
+    "rule-index.json": "bonds[1].rule: 2 is out of range (2 bond rules)",
+    "bond-material.json": "bonds[0]: needs exactly one of \"material\" and \"materials\"",
+    "key-grammar.json": "bonds[0].entity: \"0|1|0,0|0\" is not a valid bond entity",
+    "atom-key.json": "atoms[1].key: \"2@0,0,0\" is not its point \"1@0,0,0\"",
+    "enum-value.json": "bonds[0].line_style: \"wavy\" is not one of solid, dashed, dotted",
+    "face-index.json": "topologies[1].faces[0]: index 9 is outside its 4 points",
+    "topology-owner.json": "topologies[1].key: \"t:0|5@0,0,0|6@0,0,0|7@0,0,0\" has no polyhedron or cluster that owns it"
+  }
+}

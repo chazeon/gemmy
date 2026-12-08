@@ -56,10 +56,10 @@ class View:
     One scene: --out is the page. Several: --out is a folder for a static site, OUT/<name>/index.html per scene
     (name: the scene file name without extension) with tabs between them, and OUT/index.html opening the first."""
 
-    scenes: tyro.conf.Positional[tuple[Path, ...]]
-    """Intermediate scene JSON files."""
     out: Path
     """Output HTML page (one scene) or site folder (several)."""
+    scenes: tyro.conf.Positional[tuple[Path, ...]] = ()
+    """Intermediate scene JSON files. With --hosted they are optional: a site can be made from --structure alone."""
     title: str | None = None
     """Page title, one scene only (default: the scene file name without extension)."""
     subtitle: str = ""
@@ -80,9 +80,10 @@ class View:
     """With --hosted: the site's absolute address (https://user.github.io/repo/), for the canonical address, og:url and
     og:image of its pages. Without it those are left out (a local build)."""
     structure: tuple[str, ...] = ()
-    """With --hosted, NAME=CONFIG for each scene that has a structure (the scene's name, and its config file, as several
-    values after one flag): the page compiles the config's structure in the browser. The config's structure file and
-    the files it names (labels, displacements) are copied into the scene's folder with the config."""
+    """With --hosted, NAME=CONFIG for each example that has a structure (its name, and its config file, as several
+    values after one flag; a structure without a scene file is a scene of its own): the page compiles the config's
+    structure in the browser. The config's structure file and the files it names (labels,
+    displacements) are copied into the scene's folder with the config."""
 
 
 @dataclass(frozen=True)

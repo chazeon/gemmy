@@ -86,6 +86,15 @@ def restricted_lower_bounds(text: str) -> tuple[float, float, float]:
     return tuple(bounds.get(axis, 0.0) for axis in AXES)
 
 
+def box_origin(text: str) -> tuple[float, float, float]:
+    """The origin positions are measured from (R1): the `abc origin` line of a general triclinic box, else the lower
+    bounds of a restricted box (restricted_lower_bounds)."""
+    for words, _ in _sections(text)[0].rows:
+        if words[-2:] == ["abc", "origin"]:
+            return (float(words[0]), float(words[1]), float(words[2]))
+    return restricted_lower_bounds(text)
+
+
 def _normalized_row(section: str, style: str, words: list[str], numbers: dict[str, int]) -> list[str]:
     """One row of a data file, with its type label (if it has one) written as its number."""
     if section == "" and _is_tilt_line(words):

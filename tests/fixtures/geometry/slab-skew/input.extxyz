@@ -1,0 +1,5 @@
+3
+Lattice="10 0 0 5 8.660254 0 0 0 10" Properties=species:S:1:pos:R:3 pbc="T T F"
+Ar 5 4.330127 13
+Ar 12 4.330127 5
+Ar -1 4.330127 5

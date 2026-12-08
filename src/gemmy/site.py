@@ -19,8 +19,10 @@ from urllib.parse import quote, urlsplit
 from .datafile import read_data
 from .view import (
     CHEMFILES_FILE,
-    VIEWER,
-    render_loader_page,
+    GZINDEX_FILE,
+    PageSpec,
+    built,
+    render_page,
     scene_names,
     shared_compiler,
     shared_motion,
@@ -74,7 +76,7 @@ def _hashed_name(stem: str, extension: str, data: bytes) -> str:
 
 def _shared_files() -> _SharedFiles:
     script = shared_script().encode("utf-8")
-    style = (VIEWER / "style.css").read_bytes()
+    style = built("style.css").read_bytes()
     compiler = shared_compiler().encode("utf-8")
     motion = shared_motion().encode("utf-8")
     return _SharedFiles(
@@ -136,8 +138,10 @@ def _head(site_url: str | None, picture: tuple[str, tuple[int, int] | None] | No
     return "\n".join(tags)
 
 
-def _thumbnail_of(name: str, picture: Path) -> tuple[str, tuple[int, int] | None]:
-    """A scene's thumbnail as the head takes it: its path under the site root and its size."""
+def make_thumbnail(entry: tuple[str, Path]) -> tuple[str, tuple[int, int] | None]:
+    """A scene's thumbnail as the head takes it, from its entry (the scene's name and its picture file): the picture's
+    path under the site root and its size."""
+    name, picture = entry
     return f"{name}/{THUMBNAIL_FILE}", _png_size(picture.read_bytes())
 
 
@@ -187,25 +191,30 @@ def write_hosted_site(
     by their content's hash (viewer.<hash>.js, style.<hash>.css, compile.<hash>.js, motion.<hash>.js). Per scene, a data
     folder named by the scene: with `structures[name]`, the scene's structure file and the files its config reads (the
     first path is the structure, the rest are the files the config names and the config itself; each is copied under its
-    own file name), which the
-    gallery's card opens; without one, the scene is kept as `scene.json.gz` (gzip, no timestamp, so the same scene gives
-    the same bytes). With `gallery` (a folder with <scene name>/gallery.json for each scene), examples.json lists the
-    scenes in order, as {name, title, description, thumbnail, structure}, and the start screen shows them. With
-    `thumbnails` (a folder with <scene name>.png), each scene's folder gets its thumbnail. A gallery needs thumbnails,
-    and the other way round, and every scene in a gallery needs a structure. Every scene and structure is checked before
-    anything is written; links are relative, so the site works under any path. `site_url` is the site's absolute
+    own file name), which the gallery's card opens; without one, the scene is kept as `scene.json.gz` (gzip, no
+    timestamp, so the same scene gives the same bytes). `scenes` may be empty: each structure then makes a scene's
+    folder, named by its key, with no scene file (the page compiles its config). With `gallery` (a folder with
+    <scene name>/gallery.json for each scene), examples.json lists the scenes in order, as {name, title, description,
+    thumbnail, structure}, and the start screen shows them. With `thumbnails` (a folder with <scene name>.png), each
+    scene's folder gets its thumbnail. A gallery needs thumbnails, and the other way round, and every scene in a gallery
+    needs a structure. Every scene and structure is checked before anything is written; links are relative, so the site
+    works under any path. `site_url` is the site's absolute
     address, for the front page's canonical address, og:url and og:image; without it those are left out. Returns
     `out/index.html`."""
     paths = [Path(scene) for scene in scenes]
-    names = scene_names(paths)
+    scene_list = scene_names(paths)
+    # The sites' names: the scenes in their order, then the structures that have no scene file (their order as given).
+    names = scene_list + [name for name in (structures or {}) if name not in scene_list]
+    if not names:
+        raise ValueError("the site needs a scene or a structure")
     address = _site_address(site_url)
     if (gallery is None) != (thumbnails is None):
         raise ValueError("a gallery needs thumbnails, and thumbnails need a gallery (--gallery and --thumbnails)")
-    structure_files = _structure_files(structures or {}, names)
+    structure_files = _structure_files(structures or {})
     # Everything is read and checked before the first file is written.
     entries = None if gallery is None else _gallery_entries(Path(gallery), names, Path(thumbnails), structure_files)
-    texts = [path.read_text(encoding="utf-8") for path in paths]
-    for text in texts:
+    texts = {name: path.read_text(encoding="utf-8") for name, path in zip(scene_list, paths, strict=True)}
+    for text in texts.values():
         validate_scene_dict(json.loads(text))
     shared = _shared_files()
     out = Path(out)
@@ -214,26 +223,25 @@ def write_hosted_site(
     (out / shared.style).write_bytes(shared.style_bytes)
     (out / shared.compiler).write_bytes(shared.compiler_bytes)
     (out / shared.motion).write_bytes(shared.motion_bytes)
-    (out / CHEMFILES_FILE).write_bytes((VIEWER / CHEMFILES_FILE).read_bytes())
-    for name, text in zip(names, texts, strict=True):
+    (out / CHEMFILES_FILE).write_bytes(built(CHEMFILES_FILE).read_bytes())
+    (out / GZINDEX_FILE).write_bytes(built(GZINDEX_FILE).read_bytes())
+    for name in names:
         structure = structure_files.get(name)
         picture = None if thumbnails is None else Path(thumbnails) / f"{name}.png"
         # A scene with a structure is its data as the structure (its page compiles it), else kept as its scene.
-        kept = text if structure is None else None
+        kept = texts[name] if structure is None else None
         _write_scene_data(out / name, kept, structure, picture)
     # The front page's picture is the first example's thumbnail: the first card the start screen shows.
-    first = None if thumbnails is None else _thumbnail_of(names[0], Path(thumbnails) / f"{names[0]}.png")
+    first = None if thumbnails is None else make_thumbnail((names[0], Path(thumbnails) / f"{names[0]}.png"))
     _write_front_page(out, shared, entries, _head(address, first))
     return out / "index.html"
 
 
-def _structure_files(structures: Mapping[str, Sequence[str | Path]], names: Sequence[str]) -> dict[str, list[Path]]:
-    """`structures` checked: each one names a scene, gives at least its structure, and every file exists and has its
-    own name in the scene's folder (so the page's files never collide)."""
+def _structure_files(structures: Mapping[str, Sequence[str | Path]]) -> dict[str, list[Path]]:
+    """`structures` checked: each one gives at least its structure, and every file exists and has its own name in the
+    scene's folder (so the page's files never collide)."""
     checked: dict[str, list[Path]] = {}
     for name, files in structures.items():
-        if name not in names:
-            raise ValueError(f"a structure is given for {name}, which is no scene (scenes: {', '.join(names)})")
         paths = [Path(file) for file in files]
         if not paths:
             raise ValueError(f"the structure of {name} needs at least its structure file")
@@ -262,13 +270,17 @@ def _write_scene_data(folder: Path, text: str | None, structure: Sequence[Path] 
 def _write_front_page(out: Path, shared: _SharedFiles, entries: list[dict[str, object]] | None, head: str) -> None:
     """index.html: the viewer with the start screen, which opens no scene by default (the gallery's cards open the
     examples one at a time). With the gallery, examples.json beside it."""
-    page = render_loader_page(
-        "gemmy",
-        assets=(shared.style, shared.script),
-        compiler=shared.compiler,
-        motion=shared.motion,
-        open_files=True,
-        head=head,
+    page = render_page(
+        "",
+        PageSpec(
+            "gemmy",
+            mode="load",
+            assets=(shared.style, shared.script),
+            compiler=shared.compiler,
+            motion=shared.motion,
+            open_files=True,
+            head=head,
+        ),
     )
     (out / "index.html").write_text(page, encoding="utf-8")
     if entries is not None:

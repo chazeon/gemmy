@@ -1,0 +1,32 @@
+ITEM: TIMESTEP
+0
+ITEM: NUMBER OF ATOMS
+7
+ITEM: BOX BOUNDS pp pp pp
+0 10
+0 10
+0 10
+ITEM: ATOMS id element x y z
+1 Fe 5 5 5
+2 O 7 5 5
+3 O 3 5 5
+4 O 5 7 5
+5 O 5 3 5
+6 O 5 5 7
+7 O 5 5 3
+ITEM: TIMESTEP
+1
+ITEM: NUMBER OF ATOMS
+7
+ITEM: BOX BOUNDS pp pp pp
+0 10
+0 10
+0 10
+ITEM: ATOMS id element x y z
+1 Fe 5 5 5
+2 O 7 5 5
+3 O 3 5 5
+4 O 5 7 5
+5 O 5 3 5
+6 O 6.4142 6.4142 5
+7 O 5 5 3

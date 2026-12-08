@@ -1,0 +1,215 @@
+{
+  "schema_version": 6,
+  "cell": {
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "vectors": [
+      [
+        3,
+        0,
+        0
+      ],
+      [
+        0,
+        3,
+        0
+      ],
+      [
+        0,
+        0,
+        3
+      ]
+    ]
+  },
+  "origin": [
+    0,
+    0,
+    0
+  ],
+  "display_box": {
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "vectors": [
+      [
+        3,
+        0,
+        0
+      ],
+      [
+        0,
+        3,
+        0
+      ],
+      [
+        0,
+        0,
+        3
+      ]
+    ]
+  },
+  "made_up_box": {
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "vectors": [
+      [
+        3,
+        0,
+        0
+      ],
+      [
+        0,
+        3,
+        0
+      ],
+      [
+        0,
+        0,
+        3
+      ]
+    ]
+  },
+  "source_comment": "Fe and O: a two-color Fe-O bond, and an Fe-Fe bond to the Fe image one cell along a",
+  "rules": {
+    "bonds": [
+      "Fe-O",
+      "Fe-Fe"
+    ],
+    "polyhedra": [],
+    "clusters": []
+  },
+  "materials": {
+    "m_fe": {
+      "type": "principled",
+      "base_color": [
+        0.8,
+        0.3,
+        0.1,
+        1
+      ],
+      "roughness": 0.4,
+      "metallic": 0,
+      "alpha": 1
+    },
+    "m_o": {
+      "type": "principled",
+      "base_color": [
+        0.9,
+        0.1,
+        0.1,
+        1
+      ],
+      "roughness": 0.5,
+      "metallic": 0,
+      "alpha": 1
+    }
+  },
+  "points": [
+    {
+      "key": "0@0,0,0",
+      "element": "Fe",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "fractional": [
+        0,
+        0,
+        0
+      ],
+      "ref": "0"
+    },
+    {
+      "key": "1@0,0,0",
+      "element": "O",
+      "position": [
+        1.9,
+        0,
+        0
+      ],
+      "fractional": [
+        0.6333333333,
+        0,
+        0
+      ],
+      "ref": "1"
+    },
+    {
+      "key": "0@1,0,0",
+      "element": "Fe",
+      "position": [
+        3,
+        0,
+        0
+      ],
+      "fractional": [
+        1,
+        0,
+        0
+      ],
+      "ref": "0+1_0_0"
+    }
+  ],
+  "topologies": [],
+  "atoms": [
+    {
+      "key": "0@0,0,0",
+      "point": "0@0,0,0",
+      "radius": 1.2,
+      "material": "m_fe"
+    },
+    {
+      "key": "2@0,0,0",
+      "point": "1@0,0,0",
+      "radius": 0.7,
+      "material": "m_o"
+    },
+    {
+      "key": "0@1,0,0",
+      "point": "0@1,0,0",
+      "radius": 1.2,
+      "material": "m_fe"
+    }
+  ],
+  "bonds": [
+    {
+      "key": "0@0,0,0|1@0,0,0|0",
+      "entity": "0|1|0,0,0|0",
+      "points": [
+        "0@0,0,0",
+        "1@0,0,0"
+      ],
+      "rule": 0,
+      "radius": 0.12,
+      "line_style": "solid",
+      "materials": [
+        "m_fe",
+        "m_o"
+      ]
+    },
+    {
+      "key": "0@0,0,0|0@1,0,0|1",
+      "entity": "0|0|1,0,0|1",
+      "points": [
+        "0@0,0,0",
+        "0@1,0,0"
+      ],
+      "rule": 1,
+      "radius": 0.12,
+      "line_style": "dashed",
+      "material": "m_fe"
+    }
+  ],
+  "polyhedra": [],
+  "clusters": [],
+  "arrows": []
+}

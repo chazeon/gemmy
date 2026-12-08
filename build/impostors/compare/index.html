@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sphere impostor comparison</title>
+<link rel="stylesheet" href="./viewer.css">
+<style>
+  body { margin: 0; }
+  .compare { height: 100dvh; display: grid; grid-template-rows: auto auto 1fr; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .65rem 1.5rem; padding: .8rem; border-bottom: 1px solid var(--rule); }
+  .controls label { display: inline-flex; align-items: center; gap: .5rem; }
+  output { min-width: 3ch; font-variant-numeric: tabular-nums; }
+  .columns { display: grid; grid-template-columns: 1fr 1fr; text-align: center; font-weight: 600; padding: .7rem 0; }
+  #stage { position: relative; min-height: 0; overflow: hidden; }
+  .divider, .row { position: absolute; pointer-events: none; }
+  .vertical { inset: 0 auto 0 50%; border-left: 1px solid var(--rule); }
+  .horizontal { inset: 50% 0 auto; border-top: 1px solid var(--rule); }
+  .row { left: .8rem; margin-top: .6rem; font-size: .8rem; }
+  .lower { top: 50%; }
+</style>
+</head>
+<body>
+<div class="compare">
+  <div class="controls">
+    <label>Camera <select id="projection"><option value="orthographic">Orthographic</option><option value="perspective">Perspective</option></select></label>
+    <label>Theme <select id="theme"><option value="light">Light</option><option value="dark">Dark</option></select></label>
+    <label>Outlines width <input id="width" type="range" min=".25" max="3" step=".05" value="1"> <output id="width-value" for="width">1.00</output></label>
+  </div>
+  <div class="columns"><span>Mesh sphere</span><span>Sphere impostor</span></div>
+  <div id="stage" aria-label="Drag to orbit both scenes. Scroll to zoom.">
+    <div class="divider vertical"></div>
+    <div class="divider horizontal"></div>
+    <span class="row">Isolated</span>
+    <span class="row lower">Intersections</span>
+  </div>
+</div>
+<script type="module" src="./compare.js"></script>
+</body>
+</html>

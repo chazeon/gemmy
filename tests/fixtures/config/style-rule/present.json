@@ -1,0 +1,18 @@
+[
+  "bonds",
+  "bonds.0.a",
+  "bonds.0.b",
+  "bonds.0.max_distance",
+  "bonds.0.min_distance",
+  "bonds.1.a",
+  "bonds.1.b",
+  "bonds.1.color",
+  "polyhedra",
+  "polyhedra.0.center",
+  "polyhedra.0.color",
+  "polyhedra.0.ligands",
+  "polyhedra.1.center",
+  "polyhedra.1.ligands",
+  "polyhedra.1.max_distance",
+  "polyhedra.1.min_distance"
+]

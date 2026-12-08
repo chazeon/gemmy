@@ -1,8 +1,14 @@
 # The structure-reading contract
 
-Reading a structure file gives a `Structure`: three lattice rows (Å), and per atom an element, fractional coordinates
-and a style key. The atoms are in ascending id order (a file with no id column keeps its row order). gemmy decides what
-a read must give, and three readers are held to it: the ASE backend (`src/gemmy/readers`, ASE), the fastatoms backend
+**R0 What a read gives.** Reading a structure or trajectory file gives an **atom table** and **frames** (end state §1.1).
+The atom table has, per atom: `atom` (the canonical index: the row's place in frame 1, in file order; nothing is
+sorted), `source_id` (the file's own id as written, a name compared as text, or none), `label` (the style key),
+`element`, `residue` (or none) and the LAMMPS `type` (or none). Each frame has its cell (lattice rows and origin), the
+file's pbc, its timestep (or none), and per atom a fraction of the cell from its origin plus image flags. A structure is
+a trajectory of one frame. The single read the Python readers give is one frame's `Structure` (three lattice rows in Å,
+and per atom an element, fractional coordinates and a style key), its atoms in the file's order.
+
+gemmy decides what a read must give, and three readers are held to it: the ASE backend (`src/gemmy/readers`, ASE), the fastatoms backend
 (the Python binding), and the page's reader (`web/src/structure`, fastatoms in wasm). None of them is the reference.
 
 The rules are checked on the synthetic cases in `tests/fixtures/reader-contract` (`tests/test_reader_contract.py`).
@@ -24,18 +30,21 @@ Reason: LAMMPS writes absolute coordinates, so a read that does not start from t
 bounding-box rule is how LAMMPS writes a tilted box, and a rotated cell has no restricted form at all, so the general
 form is the only way to hold it. A label names its tilt, so the position of a value on the line carries no meaning.
 
-**R2 Image flags are not applied.** A data file's image flags (the three integers after an atom's coordinates) and a
-dump's `ix iy iz` columns are ignored: positions are read as written.
-Reason: the periodic image policy belongs to compile, which wraps atoms and chooses the images to show. A reader that
-unwraps the positions decides that policy for the user and hides what the file's positions are.
+**R2 Image flags are applied.** A data file's image flags (the three integers after an atom's coordinates) and a dump's
+`ix iy iz` columns are applied on the periodic axes: an atom's exact position is its written position plus its flags
+times the cell. The read keeps them as image flags beside the wrapped fraction (R0), so nothing is lost and nothing is
+folded. On an open axis a flag is not applied.
+Reason: flags are what the simulation knows about where an atom has been; ignoring them made a diffusing atom jump back
+across the cell, and the compile then had to guess the image. The end state measures every shift on unwrapped positions
+(§3.3), so the read must keep them exact.
 
-**R3 Coordinate columns, per frame.** For each frame, take the first complete triplet in this order: `x y z`,
-`xs ys zs`, `xu yu zu`, `xsu ysu zsu`. A triplet is complete when all three of its columns are in that frame. Scaled
-columns are fractions already measured from the origin, so they are used as they are. Frames may differ in their
-columns and origins, and each frame uses its own.
-Reason: the unwrapped and scaled forms are the same positions as `x` up to the origin and the image flags, so `x` is
-the position the file states and the others are its derivations. A fixed order is the tie-break that the Python
-readers and the page share, so they cannot disagree on a file that has both.
+**R3 Coordinate columns, per frame.** For each frame, every complete triplet is read, and the position is taken from the
+first of: `xu yu zu`, `xsu ysu zsu` (unwrapped, exact), then `x y z` with `ix iy iz`, `xs ys zs` with `ix iy iz`
+(wrapped with flags, exact), then `x y z`, `xs ys zs` (wrapped: unwrapped by R17). Unscaled comes before scaled within
+each kind; scaled columns are fractions already measured from the origin. Frames may differ in their columns and
+origins, and each frame uses its own; a change of columns starts a new batch (end state §1.2).
+Reason: exact forms carry the trajectory's real path; a wrapped form must be reconstructed, and reconstruction has the
+half-cell limit (R17). The order is fixed so every reader picks the same triplet from a file that has several.
 
 ## Dumps and frames
 
@@ -52,10 +61,10 @@ columns. A block with more rows than its count is an error naming the frame ("fr
 NUMBER OF ATOMS declares"). A row whose field count differs is a cut row when it is the frame's last row (and the frame
 is then cut short, R15); any other such row is an error naming the frame ("frame N has a row with K fields, but its ITEM:
 ATOMS names M columns"). A frame cut short (the tail of a dump still being written, a row missing, a row short, a BOX
-BOUNDS block of the wrong length) ends where its bytes end and is dropped when it is the last frame. The last complete
-frame is read. A dump with no complete frame is an error whose text contains `no complete frame`.
-Reason: LAMMPS appends frames while a run goes on, so the last frame of a file being read is often cut, and the last
-complete frame is the latest state the file holds. The block layout is the format itself, and LAMMPS writes its
+BOUNDS block of the wrong length) ends where its bytes end and is dropped when it is the last frame. The first complete
+frame is read (frame 1). A dump with no complete frame is an error whose text contains `no complete frame`.
+Reason: the page shows the structure a multi-frame file starts from, its frame 1; the motion worker reads the later frames
+from frame 2 on (phase-1 contract §8.1, behavior change b). A frame cut short is never read, wherever it stands. The block layout is the format itself, and LAMMPS writes its
 metadata blocks in the header, so a reader that stops at an unknown block would lose the frame. A row or block that does
 not match the header is a broken file, so it is never read as a frame's data.
 
@@ -93,11 +102,8 @@ page only read what they are written for, so an unknown format is refused there 
 
 **R7 Type labels.** In a data file, an atom's type may be written as a label, in any atom style (atomic, full,
 molecular: the type is the column the style gives it), and the Masses section may name a type by its label. The label
-resolves to its number by the `Atom Type Labels` section. The atoms come out in ascending id, whatever the order of
-their rows.
-Reason: LAMMPS accepts a label wherever the numeric type goes, so the label has to resolve before any type is used. The
-id is the atom's identity in LAMMPS, and a config's atom references depend on the order; a read that keeps the rows as
-written would make a reference depend on how the file was written.
+resolves to its number by the `Atom Type Labels` section. The atoms stay in the file's row order (R0).
+Reason: LAMMPS accepts a label wherever the numeric type goes, so the label has to resolve before any type is used.
 
 **R8 The map.** A `types` map from the config decides each atom's element and style key (the map's label). It is
 applied before any element column or mass in the file is used, and an element column whose symbol names no element does
@@ -121,7 +127,8 @@ is another file, and its species can disagree with the POSCAR it is paired with.
 species (`Fe_pv` keeps its pseudopotential), so it stays the key.
 
 **R11 Extended XYZ.** The `Lattice=` header is the cell. Each atom's species symbol is its element and its style key. A
-`Z` column is not used when a species column is present: it is the second copy of the same fact.
+`Z` column is not used when a species column is present: it is the second copy of the same fact. The rows stay in the
+file's order, whatever their `id` column says (R0, case R11-extxyz-id-order).
 Reason: the species is what the writer named the atom. A `Z` column can be copied from another file and disagree with it,
 and when they disagree the species is the one the file's own tools (ASE) take as the symbol.
 
@@ -132,6 +139,11 @@ reader also reports each kept site whose occupants are not one species at 1.0 (m
 and their occupancies, largest first: `Structure.partial`, one entry per such atom.
 Reason: a scene shows one atom per place, so the occupant with the largest share is the one the structure is most
 likely to hold. Labels are numbering of the sites, not species names, so they are not keys.
+Open (owner, 2026-12-04, "maybe"): keep a CIF atom's site label as its label. fastatoms already gives each atom its site
+label through the symmetry expansion (`labels`: `O1` x8, `Mg1`, `Mg2` for an MgSiO3 CIF), so it is a gemmy-only change
+(this rule, the page's CIF reader row, the Python fastatoms backend, CIF goldens). For: mineral CIFs name crystallographic
+sites (antigorite's `SiT1`, `MgM1`, `MgM2`), which label rules could tell apart. Against: CIFs that number every atom
+(`O1` to `O48`) fill the Labels tab. To decide by looking: a throwaway branch once fastatoms' CIF label-element fix is in.
 
 **R13 No map.** Without a map, each type takes its element and style key from the first of these that applies:
 1. an `Atom Type Labels` entry: the label is the key, and its element is R9's;
@@ -166,21 +178,47 @@ Reason: the same as R4. A run still being written ends in a cut frame, and every
 The cut policy in one place: a cut last frame is dropped (the previous complete frame is the last); a cut middle frame is
 an error; no complete frame is an error.
 
-**R16 Same atoms in every frame.** Every frame has the same periodic axes and the same number of atoms, with the same
-elements and style keys, in the same order (ascending id when the file has ids, so a dump whose rows are shuffled between frames still lines up).
-A frame that differs is an error naming that frame, counting from 1, and what differs (the periodic axes, the count,
-the ids when frame 1 has them, or the first atom whose element or key changed).
-Reason: motion follows each atom from frame to frame, so atom *i* must be the same atom in every frame.
-Limit (audit 2 item 9): on the page an id is a number, exact up to 2^53. fastatoms gives its id column as a Float64
-array with no BigInt form, so two ids above 2^53 that round to the same double (9007199254740992 and ...993) read as one
-id, and their atoms are not told apart. The Python readers do not compare trajectory ids yet (motion.md §7). No code
-change is made for this limit.
+**R16 Same atoms in every frame.** Every frame has the same number of atoms, with the same ids when frame 1 has them
+(each id unique within a frame), and, where the format stores them per frame, the same names and types. Every frame's rows
+are placed by their ids against frame 1's (one lookup each, never a sort), so a dump whose rows are shuffled between
+frames still lines up, and frame 1's file order is the atom order. A file without ids promises that its row order is the
+identity. A frame that differs is an error naming that frame and what differs (the count, a duplicate or missing id, the
+first atom whose name or type changed); the frames before it are kept (R-b). Periodic axes are no longer compared: the
+resolved axes are one triple for the run (R25, end state §3.1).
+An id is a name, not a number (owner, 2026-12-02): an integer, a word or a UUID, kept as the text the file writes and
+compared as text, never parsed. So `7` and `007` are different ids, and no id is too large (the old 2^53 limit is gone).
+Reason: motion follows each atom from frame to frame, so atom *i* must be the same atom in every frame, and an id is
+only a key that finds it.
 
-**R17 Unwrapped.** Fractional coordinates are unwrapped along the periodic axes. Frame 1 is as read. Each later frame's
-step from the one before is taken as the minimum image (each periodic component of the step moved into [-0.5, 0.5) by
-a whole number), and added to the previous frame's unwrapped coordinates. Axes that are not periodic are as read.
-Reason: a file written wrapped makes an atom jump across the cell when it crosses a face. Unwrapping in fractional
-coordinates also holds when the cell changes from frame to frame.
+**R17 Unwrapped positions.** Exact frames (R3's unwrapped or flagged triplets) are anchors and are never moved. A run
+of wrapped frames is unwrapped from the frame before it: frame 1 as read when it is wrapped, and each later wrapped frame
+from the previous frame's unwrapped coordinates, one molecule at a time (the walk below). When a wrapped frame follows an
+anchor, it is unwrapped from the anchor. A frame whose bonded pair's vector jumps by about a cell from the previous frame
+is named in a `half-cell` note: the reconstruction may be wrong there; the read goes on.
+The walk links frame 1's pairs by the default element windows and by the config's bond rules (the `rule-only-bond`
+fixture), so placement's molecules (E§3.4) are never torn by the unwrap; on wrapped input a structural bond-rule edit is
+therefore a normalization edit. Across a cell change (an NPT step, a LAMMPS tilt flip) a wrapped step is taken through
+Cartesian in the new frame's cell, never as a minimum image of the scaled coordinates (the `box-flip` fixture).
+Python reads one frame (R24) and unwraps nothing.
+- *Molecules* are frame 1's bonded components: two atoms are linked when their distance on frame 1 lies in their element
+  pair's default bond window (structure/bond-windows.ts: from 0.4 A to the sum of the covalent radii plus 15%; two metals
+  get no window) or in a config bond rule's window. When no two atoms are linked, the file's residues are the molecules
+  instead (a residue's atoms linked to its first atom). Otherwise every atom is a molecule of its own. Each molecule is
+  walked once from its lowest atom (in breadth-first order), which gives every other atom one *parent*: the atom that
+  reached it.
+- *Inside a molecule*, each atom's place relative to its parent is unwrapped: the change of the parent-to-atom vector
+  since the previous frame is taken as the minimum image (each periodic component moved into [-0.5, 0.5) by a whole
+  number) and added to the previous frame's vector. The molecule's root (its lowest atom) steps by its own minimum image.
+- *The molecule as a whole* then moves by a whole number of cells per periodic axis, chosen so that the step of its center
+  (the mean of its atoms) from the previous frame is in [-0.5, 0.5).
+Axes that are not periodic are as read. An atom alone is unwrapped by its own step's minimum image. When every step (of an
+atom and of a linked pair) is under half a cell, this gives the same coordinates as unwrapping each atom on its own; it
+differs only when frames are far apart, where it keeps every molecule's frame-1 shape.
+Reason: a file written wrapped makes an atom jump across the cell when it crosses a face, so steps are unwrapped. Per atom
+alone, a file with frames far apart (steps near half a cell) tears molecules: chignolin `2.gro` (Zenodo
+10.5281/zenodo.6349893) tore a 1.5 A bond to 57 A at frame 765, and its ring shapes stretched across the box. A bond
+vector changes far less between frames than an atom moves, so linked pairs keep their molecule whole. Exact input needs
+no reconstruction, so it is never moved. The links are fixed by frame 1 and the config's bond rules.
 
 **R18 A cell and a timestep per frame.** Each frame keeps its own lattice rows. Its timestep is a dump's
 `ITEM: TIMESTEP` value. An extended XYZ frame has none, so it is null.
@@ -238,14 +276,12 @@ configuration, not a time, so the frame's timestep is null. The readout shows th
 timestep.
 Reason: an unwrapped step is the same whatever the label, and a number that is not a time must not be shown as one.
 
-**R24 A single read gives the last complete frame.** A multi-frame XDATCAR read as one structure (`gemmy compile`, the
-page's single read) gives its last complete frame, as a dump does (R4) and as an extended XYZ does (ASE's read takes the
-last frame, index -1): a cut-short last frame is dropped (R22). The Python readers do not refuse the file. This is the
-same rule as R4 and R15 for dumps and extended XYZ, checked on a three-frame extended XYZ and a two-frame dump.
-Reason: this is the contract's single read of a trajectory, the same for every trajectory format, and it is what
-fastatoms' read gives. The page's trajectory view starts at frame 1 (docs/plans/motion.md §2), and so its compile of a
-trajectory starts there, as it does for dumps and extended XYZ. That difference is the existing one and is recorded, not
-changed here.
+**R24 A single read gives the first complete frame.** A multi-frame XDATCAR read as one structure (`gemmy compile`, the
+page's single read) gives its first complete frame, as a dump and an extended XYZ do (R4). A cut-short last frame is dropped
+(R22), and a framing error in a later frame is still the read's error. The Python readers do not refuse the file. The rule is
+checked on a three-frame extended XYZ and a two-frame dump.
+Reason: the single read is the same for every trajectory format, and it is the page's frame 1 (phase-1 contract §8.3: the
+owner's decision, 2026-12-03). The page's trajectory view starts at frame 1 (docs/plans/motion.md §2), and so does its compile.
 
 ## Periodic axes
 
@@ -257,8 +293,8 @@ Reason: the file is what says which axes are periodic, and a config that leaves 
 (README, "Which atoms are shown"). The rule is the same in Python and on the page, which read each format through their
 own backends, so the flags must be stated once here.
 A trajectory (R15 to R24) gives each frame the flags of its file's single read: XDATCAR all three, an extended XYZ
-trajectory its `pbc` key (all three without one), and a dump the BOX BOUNDS codes of its last frame. The flags do not
-change between frames (R16 checks them).
+trajectory its `pbc` key (all three without one), and a dump the BOX BOUNDS codes of its first frame. The flags do not
+change between frames: the resolved axes are one triple for the run (R16).
 
 ## PDB and GRO
 
@@ -342,20 +378,35 @@ has a species error (its row fits Properties' columns, so the atom parse fails).
 ## A structure with no cell
 
 **R27 No cell.** A read with at least one atom and no cell (an extended XYZ or plain XYZ with no `Lattice`, a PDB or GRO
-with no cell, a DCD, XTC or TRR with no cell, chemfiles' infinite cell) is given a made-up cell: an
-axis-aligned box around the atoms' extent (minimum to maximum on each axis) with `NO_CELL_MARGIN` = 2.0 Å on every side, so
-each side is the extent + 4 Å. The positions are kept relative to each other, and the whole structure is moved so the box starts at the origin (the box's
-corner is the cell origin), and the atoms' fractional coordinates follow from the box. All three axes are non-periodic (R25). Only a file that gives Cartesian positions gets a box. A file whose positions are
-fractions of its cell (a POSCAR, an XDATCAR, a CIF; chosen: every one, Direct or Cartesian, since a POSCAR's kind is not read
-for this) with a zero cell has no positions, and is refused: `<file>: its cell is zero, so its fractional positions have no
-place` (case R27-poscar-zero-lattice). A structure with
-no atom and no cell is still refused (`<file> has no cell; give it a lattice (non-periodic axes can be a box around the atoms).`).
-A trajectory (R15 to R18) uses frame 1's cell for every frame: when frame 1 had none, its made-up box, and a later frame with
-no cell is read in it, with nothing unwrapped since no axis is periodic. The page says so in its details card: `No cell in
-the file: shown in a non-periodic box around its atoms.`, and starts with the cell box hidden (View, Cell box shows it).
+with no cell, a DCD, XTC or TRR with no cell, chemfiles' infinite cell) is given a made-up cell: an axis-aligned box
+around the atoms' extent (minimum to maximum on each axis) with `NO_CELL_MARGIN` = 2.0 Å on every side, so each side is
+the extent + 4 Å. The atoms keep the file's coordinates, and the box starts below them: its corner, the atoms' minimum
+minus the margin (negative for atoms near zero), is recorded as the frame's cell origin, as R1 records a dump's `xlo ylo
+zlo`. Nothing is moved. Positions are fractions from that origin, as for every file. Every later frame uses frame 1's box
+(the cell kind is fixed by frame 1, R29), and an atom that walks out of it has a fraction outside [0, 1] on that open
+axis, never wrapped. All three axes are non-periodic (R25). Only a file that gives Cartesian positions gets a box. A file
+whose positions are fractions of its cell (a POSCAR, an XDATCAR, a CIF; chosen: every one, Direct or Cartesian, since a
+POSCAR's kind is not read for this) with a zero cell has no positions, and is refused: `<file>: its cell is zero, so its
+fractional positions have no place` (case R27-poscar-zero-lattice). A structure with no atom and no cell is still
+refused (`<file> has no cell; give it a lattice (non-periodic axes can be a box around the atoms).`).
+The page says so in its details card: `No cell in the file: shown in a non-periodic box around its atoms.`, and starts
+with the cell box hidden (View, Cell box shows it).
 Reason: gemmy works in fractional coordinates, and a molecule, a cluster or a single frame of a free run has no cell to
-give. The numbers are `NO_CELL_MARGIN` in readers/record.py and web/src/structure/made-up-box.ts (tests/test_shared_constants.py
-holds them equal), and the case is R27-xyz-no-lattice.
+give. The frame keeps its origin, so no file's positions are moved to start the box at zero (decided by the owner,
+2026-12-01); whether shown coordinates add the origin back is one decision for every file, made in phase 4 (the output
+transform, transition §6a). The numbers are `NO_CELL_MARGIN` in readers/record.py and web/src/geom/made-up-box.ts
+(tests/test_shared_constants.py holds them equal), and the cases are R27-xyz-no-lattice (the origin) and
+R27-xyz-no-lattice-frames (a later frame walking out).
+
+**R29 The cell kind is fixed by frame 1.** A run whose frame 1 has a cell keeps a cell on every frame: a later frame with
+none is an error naming it (case R29-extxyz-later-frame-no-cell). A run whose frame 1 has none uses frame 1's made-up box
+throughout (R27); a cell that appears on a later frame is ignored, with a `cell-ignored` note (case
+R29-extxyz-later-cell-ignored).
+
+**R30 Formats that cannot say whether they are wrapped.** An extended XYZ gives positions without saying whether they are
+wrapped. It is read as wrapped (R17), unless the config's `input.convention` is `"unwrapped"`, in which case its
+positions are taken as unwrapped (exact anchors). Cases R30-extxyz-wrapped-by-default and
+R30-extxyz-unwrapped-convention.
 
 **Open axes.** A non-periodic axis never behaves as periodic, wherever the flags come from (the file's, a made-up box's or
 `cells.periodic`): its fractions are not snapped to an integer or wrapped, the display box has no image copies along it,

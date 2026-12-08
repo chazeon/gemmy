@@ -1,0 +1,10 @@
+{
+  "bonds": [
+    { "a": "Fe", "b": "O", "min": 1.6, "max": 2.3 },
+    { "a": "Fe1", "b": "O", "color": [1, 0, 0] }
+  ],
+  "polyhedra": [
+    { "center": "Fe", "ligands": ["O"], "color": [0.2, 0.6, 1] },
+    { "center": "Ti", "ligands": ["O"], "min": 1.8, "max": 2.2 }
+  ]
+}

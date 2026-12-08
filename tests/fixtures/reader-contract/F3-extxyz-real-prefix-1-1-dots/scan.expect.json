@@ -4,8 +4,7 @@
       "number": 1,
       "timestep": null,
       "start": 0,
-      "end": 6,
-      "canonical": "0\n1.1.\n"
+      "end": 6
     }
   ],
   "droppedTail": false

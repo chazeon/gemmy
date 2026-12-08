@@ -1,0 +1,126 @@
+{
+  "mesh": {
+    "atoms-full": {
+      "timer": true,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M6, Unspecified Version)",
+      "msaa": 4,
+      "sampleVariables": true,
+      "triangles": 36175872,
+      "samples": [
+        7.419625,
+        7.590041,
+        7.704333,
+        7.861791,
+        8.194166,
+        8.819874
+      ]
+    },
+    "atoms-playback": {
+      "timer": true,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M6, Unspecified Version)",
+      "msaa": 4,
+      "sampleVariables": true,
+      "triangles": 8650752,
+      "samples": [
+        6.153124,
+        7.28825,
+        8.729083,
+        5.419374,
+        5.557958,
+        5.463291
+      ]
+    },
+    "atoms-and-bonds-full": {
+      "timer": true,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M6, Unspecified Version)",
+      "msaa": 4,
+      "sampleVariables": true,
+      "triangles": 37699584,
+      "samples": [
+        17.714625,
+        17.283875,
+        17.271749,
+        18.381666,
+        19.272125,
+        18.695791
+      ]
+    },
+    "atoms-and-bonds-moving": {
+      "timer": true,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M6, Unspecified Version)",
+      "msaa": 4,
+      "sampleVariables": true,
+      "triangles": 3137536,
+      "samples": [
+        3.248041,
+        2.680625,
+        3.595624,
+        3.603624,
+        3.483,
+        3.610208
+      ]
+    }
+  },
+  "trial": {
+    "atoms-full": {
+      "timer": true,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M6, Unspecified Version)",
+      "msaa": 4,
+      "sampleVariables": true,
+      "triangles": 16384,
+      "samples": [
+        0.815541,
+        0.844708,
+        0.832041,
+        0.888874,
+        0.873208,
+        0.895291
+      ]
+    },
+    "atoms-playback": {
+      "timer": true,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M6, Unspecified Version)",
+      "msaa": 4,
+      "sampleVariables": true,
+      "triangles": 16384,
+      "samples": [
+        0.881499,
+        0.820374,
+        0.808499,
+        0.824249,
+        0.836333,
+        0.822416
+      ]
+    },
+    "atoms-and-bonds-full": {
+      "timer": true,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M6, Unspecified Version)",
+      "msaa": 4,
+      "sampleVariables": true,
+      "triangles": 32256,
+      "samples": [
+        1.636791,
+        1.546541,
+        1.535,
+        1.623291,
+        1.531458,
+        1.615
+      ]
+    },
+    "atoms-and-bonds-moving": {
+      "timer": true,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M6, Unspecified Version)",
+      "msaa": 4,
+      "sampleVariables": true,
+      "triangles": 32256,
+      "samples": [
+        1.415708,
+        1.363958,
+        1.304583,
+        1.299041,
+        1.356333,
+        1.332999
+      ]
+    }
+  }
+}

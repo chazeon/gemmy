@@ -11,7 +11,7 @@ __COMPILER__
 __MOTION__
 __OPEN__
 <script>
-  // The theme, set before the first paint so a dark page never flashes light. It reads the key that web/src/ui/theme.ts
+  // The theme, set before the first paint so a dark page never flashes light. It reads the key that web/src/view/page/theme.ts
   // writes (gemmy.theme) and sets data-theme only for Light or Dark; Auto leaves it off, so the system's scheme applies.
   // The `dark` class (shadcn's variant, for the overlay) is set to match: Dark, or Auto with a dark system.
   (function () {
@@ -51,8 +51,8 @@ body.booting > main, body.booting > #ui { opacity: 0; animation: unboot 0s 3s fo
 <!-- The floating controls, laid out by the grid and the fixed boxes in style.css: the React overlay (see below) draws the top
      bar, Export, the theme button, the lens and zoom column, the inspector dock and the corner buttons. The messages are here. -->
 <div id="ui">
-  <!-- the React overlay (src/react): its islands are the grid items of #ui, so it takes no box of its own.
-       The title is read by the overlay (ui/dom.ts); the server's links to other pages, if it has any, is read and removed (ui/tab-bar.ts) -->
+  <!-- the React overlay (src/app/react): its islands are the grid items of #ui, so it takes no box of its own.
+       The title is read by the overlay (page/dom.ts); the server's links to other pages, if it has any, is read and removed (shell/tab-bar.ts) -->
   <div id="overlay" data-title="__TITLE__" data-subtitle="__SUBTITLE__">__TABS__</div>
 
 </div>

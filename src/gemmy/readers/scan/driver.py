@@ -1,7 +1,8 @@
-"""The driver (web/src/scan/README.md, Driver with lookahead): feeds lines to the format's machine, holding each line
+"""The driver (web/src/read/scan/README.md, Driver with lookahead): feeds lines to the format's machine, holding each
+line
 until
 the machine's lookahead is there or the push is final. Format by content is its first state. A machine never restarts,
-and its state stays between pushes. `last_complete_frame` is the public job: the whole file, one final push."""
+and its state stays between pushes. `first_complete_frame` is the public job: the whole file, one final push."""
 
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ from .classify import is_blank
 from .frame_text import frame_text
 from .lines import Line, Lines
 from .log import FrameLog, FrameRef, ScanEnd
+from .machine import ScanStep
 from .sniff import DUMP, EXTXYZ, UNDECIDED, XDATCAR, Sniffer
 
 MACHINES = {DUMP: dump, EXTXYZ: extxyz, XDATCAR: xdatcar}
@@ -33,7 +35,7 @@ class ScanCursor:
 
 @dataclass(frozen=True)
 class FrameText:
-    """The last complete frame of a file: its canonical text, its dump timestep, the complete frames in the file and
+    """The first complete frame of a file: its canonical text, its dump timestep, the complete frames in the file and
     whether a cut last frame was dropped."""
 
     text: str
@@ -78,24 +80,33 @@ class Scanner:
             offset, self._log.frames, self.row, (copy.deepcopy(self._state), copy.deepcopy(self._log.open))
         )
 
-    def push(self, data: bytes, final: bool) -> list[FrameRef]:
-        """Takes the next bytes; returns the frames that complete in this push, in file order."""
+    def push(self, data: bytes) -> list[FrameRef]:
+        """Takes the next bytes; returns the frames that complete in them, in file order."""
+        for line in self._lines.feed(data, final=False):
+            self._take(line)
+        return self._drain()
+
+    def finish(self) -> list[FrameRef]:
+        """Takes the end of the input (an unterminated last line is a cut line) and returns the frames that complete in
+        it, in file order. The scanner's end is set."""
         last: Line | None = None
-        for line in self._lines.feed(data, final):
+        for line in self._lines.feed(b"", final=True):
             self._take(line)
             last = line
-        if final:
-            self._decide(final=True)
-            self._run(final=True)
-            if self.row == EXTXYZ:
-                extxyz.eof(self._state, self._log)
-            if last is not None and not last.terminated:
-                self._log.drop_cut(last.end)
-                # Rule A (Decided 24): a non-blank unterminated last line is the start of something cut, unless it ends
-                # a kept frame (driver.ts push).
-                if not is_blank(last.body) and self._log.kept != last.end:
-                    self._log.cut_tail()
-            self._end = self._log.finish()
+        self._decide(final=True)
+        self._run(final=True)
+        if self.row == EXTXYZ:
+            extxyz.eof(self._state, self._log)
+        if last is not None and not last.terminated:
+            self._log.drop_cut(last.end)
+            # Rule A (Decided 24): a non-blank unterminated last line is the start of something cut, unless it ends
+            # a kept frame (driver.ts push).
+            if not is_blank(last.body) and self._log.kept != last.end:
+                self._log.cut_tail()
+        self._end = self._log.finish()
+        return self._drain()
+
+    def _drain(self) -> list[FrameRef]:
         emitted, self._log.emitted = self._log.emitted, []
         return emitted
 
@@ -128,13 +139,14 @@ class Scanner:
         if self.row is None or self._row is UNDECIDED:
             return
         machine = MACHINES[self._row]
-        # A window runs once one line past it is held (as web/src/scan/driver.ts does), so `at_end` is known from the
+        # A window runs once one line past it is held (as web/src/read/scan/driver.ts does), so `at_end` is known from
+        # the
         # held lines and a window at the end of a terminated file is not run before the end is seen.
         ahead = 1 if machine.LOOKAHEAD == 0 else machine.LOOKAHEAD + 2
         while self._held and (len(self._held) >= ahead or final):
             window = list(islice(self._held, machine.LOOKAHEAD + 1))
-            at_end = final and len(self._held) <= machine.LOOKAHEAD + 1
-            for _ in range(machine.step(self._state, window, at_end, self._log)):
+            end = final and len(self._held) <= machine.LOOKAHEAD + 1
+            for _ in range(machine.step(self._state, ScanStep(window, end, self._log))):
                 self._held.popleft()
 
 
@@ -143,13 +155,14 @@ def create_scanner(name: str, cursor: ScanCursor | None = None) -> Scanner:
     return Scanner(name, cursor)
 
 
-def last_complete_frame(data: bytes, name: str) -> FrameText:
-    """The last complete frame of a multi-frame file: one final push of the whole file. A cut last frame is dropped."""
+def first_complete_frame(data: bytes, name: str) -> FrameText:
+    """The first complete frame of a multi-frame file (R4: the page and the Python single read show frame 1): one
+    final push of the whole file, so an error in a later frame is still raised. A cut last frame is dropped."""
     scanner = create_scanner(name)
-    frames = scanner.push(data, final=True)
-    last = frames[-1]
-    header = None if last.header is None else data[last.header.start : last.header.end]
-    text = frame_text(scanner.row, data[last.start : last.end], last, header)
+    frames = scanner.push(data) + scanner.finish()
+    first = frames[0]
+    header = None if first.header is None else data[first.header.start : first.header.end]
+    text = frame_text(scanner.row, data[first.start : first.end], first, header)
     return FrameText(
-        text=text, timestep=last.timestep, frames=scanner.end.frames, dropped_tail=scanner.end.dropped_tail
+        text=text, timestep=first.timestep, frames=scanner.end.frames, dropped_tail=scanner.end.dropped_tail
     )

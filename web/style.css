@@ -12,7 +12,7 @@
   @media (prefers-reduced-motion: reduce) { :root, :root[data-ready] { --slide-duration: 0s; } }
 
   /* ---- tokens. Each color is written once as light-dark(light, dark): the browser takes the light or the dark value from the
-     element's color-scheme. :root follows the system's scheme; data-theme (ui/theme.ts) pins it to light or dark. A color
+     element's color-scheme. :root follows the system's scheme; data-theme (page/theme.ts) pins it to light or dark. A color
      that reads the page's canvas or three.js goes through colorVar (render/draw.ts), which resolves it on a probe. ---- */
   :root {
     color-scheme: light dark;
@@ -37,6 +37,7 @@
     --hover: var(--hover-base);
     /* the buffered part of a trajectory's slider: the frames that have arrived and are not yet played (react/player-bar.tsx) */
     --buffered: light-dark(oklch(0.84 0 0), oklch(0.45 0 0));
+    --buffered-exact: light-dark(oklch(0.72 0 0), oklch(0.57 0 0));
     /* the play head's halo: a thin ring of the bar's surface and a soft, diffuse shadow (react/player-bar.tsx, PLAYHEAD) */
     --playhead-shadow: light-dark(oklch(0 0 0 / 18%), oklch(0 0 0 / 38%));
     --playhead-halo: light-dark(oklch(0.145 0 0 / 22%), oklch(0.985 0 0 / 28%));
@@ -85,7 +86,7 @@
     /* sizes: the window margin, the corner radii, and the step from one round button to the next */
     --edge: 16px;
     --dock-width: 272px; /* the inspector dock on the right (react/inspector/inspector.tsx) */
-    /* the stock sidebar (components/ui/sidebar.tsx) is the dock, so its width is the dock's */
+    /* the stock sidebar (ui/sidebar.tsx) is the dock, so its width is the dock's */
     --sidebar-width: var(--dock-width);
     /* the space the open dock takes from the page's right edge: its width on a wide screen with a scene, else none. The island
        layer, the details card and the edge tab start from it, and the stage moves by half of it (below). */
@@ -125,7 +126,7 @@
     --z-layer: 2;
     --z-float: 2;
   }
-  /* the page's own choice (ui/theme.ts) pins the scheme; with no choice, :root follows the system */
+  /* the page's own choice (page/theme.ts) pins the scheme; with no choice, :root follows the system */
   :root[data-theme="light"] { color-scheme: light; }
   :root[data-theme="dark"] { color-scheme: dark; }
   /* The dock's shift (docs/ui.md, Dock colors): how far the dock's surface sits from the islands' surface (--bar) in lightness.
@@ -198,6 +199,12 @@
      --bar-max. The rule is here and not a utility class, because this sheet is a lower cascade layer than the utilities: a
      phone's rule below must be able to override it. */
   #player-bar { width: min(var(--bar-max), var(--bar-room, var(--bar-max))); justify-self: center; }
+  /* Native titles cannot mute the timestep while a seek is decoding. */
+  [data-pending-tip]:hover::before {
+    content: attr(data-pending-tip); position: absolute; right: 0; bottom: calc(100% + var(--gap));
+    pointer-events: none; padding: 4px 8px; border-radius: 4px;
+    color: var(--muted); background: var(--bar); border: 1px solid var(--rule);
+  }
   /* The readout's afterglow (react/player-bar.tsx): a digit that changed while playing keeps its old glyph in its slot and
      fades out over 140 ms, as a CRT's phosphor does. Pure CSS; none under reduced motion. */
   .readout-afterglow { position: relative; }
@@ -235,7 +242,7 @@
   #stage { position: absolute; inset: 0; touch-action: none; }
   #stage canvas { display: block; }
   #triad { position: absolute; left: 0; top: 0; pointer-events: none; z-index: var(--z-stage); }
-  /* The inspector dock (react/inspector/inspector.tsx) on a wide screen is the stock Sidebar (components/ui/sidebar.tsx): its
+  /* The inspector dock (react/inspector/inspector.tsx) on a wide screen is the stock Sidebar (ui/sidebar.tsx): its
      box is fixed, flush with the window's right edge, and its width is --dock-width. Its text is 12 px. */
   #inspector { font-size: 12px; }
   /* The inspector dock (react/inspector/*.tsx) draws its section headers itself, with these tokens. */
@@ -347,6 +354,18 @@
   .style-pane .gemmy-reset::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--dock-muted); }
   .style-pane .gemmy-reset:is(:hover, :focus-visible)::before { background: var(--fg); }
   .style-pane .gemmy-reset[data-off] { display: none; }
+  /* on a coarse pointer the reset dot's hit area is 24 px (docs/ui.md rule 7): an invisible ::after 4 px around the 16 px button */
+  @media (pointer: coarse) { .style-pane .gemmy-reset::after { content: ""; position: absolute; inset: -4px; } }
+  /* on a coarse pointer a Tweakpane button's hit area is 24 px (docs/ui.md rule 7). The enlargement is the button's own box, not
+     its wrapper's pseudo-element: a click on a pseudo-element goes to the element it belongs to, so a wrapper's ::after would
+     take the click and the button would not fire. The button's overflow: hidden clips a pseudo-element too, so its 2 px above and
+     below are padding (inside the clip) and a -2 px margin keeps the 20 px layout; the wrapper is a flow-root so the margin does
+     not collapse out of it. The background is painted in the content box only, and the radius is 2 px more to match, so the
+     visible button stays 20 px. The rows sit 4 px apart (Tweakpane's vertical padding), so the 2 px never reach a neighbor. */
+  @media (pointer: coarse) {
+    .style-pane .tp-btnv { display: flow-root; }
+    .style-pane .tp-btnv_b { box-sizing: border-box; height: calc(var(--cnt-usz, 20px) + 4px); margin: -2px 0; padding: 2px 0; background-clip: content-box; border-radius: calc(var(--bld-br, 2px) + 2px); }
+  }
   /* a checks row (field-checks.ts): a tick box and its letter, one after another in the value cell */
   /* the columns of a checks row sit on the point control's grid: one 52 px box (the number box of a point, Tweakpane's width)
      and its 2 px gap, one column per item, so each check is under the matching box of the Periodic row */
@@ -384,11 +403,6 @@
     flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   .style-pane .tp-fldv_b:has(> .dock-eye) { padding-right: 54px !important; }
-  /* the origin icon (origin-icons.ts): 12 px, muted, at the start of the summary */
-  .style-pane .tp-fldv_b > .dock-origin {
-    flex: none; display: flex; width: 12px; height: 12px; margin-left: 6px; color: var(--dock-muted);
-  }
-  .style-pane .tp-fldv_b > .dock-origin svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   /* a checkbox row with a long label (pane-model.ts roomy): a narrower value cell gives the label 40 px more. Its box sits
      at the right end, padded 108 px (the Periodic cell's 160 px less the a box's 52 px column), so the box's right edge is
      flush with Periodic's a box, which is the first of the Periodic row's three 52 px columns */
@@ -436,7 +450,7 @@
   /* ---- the message line (react/message-line.tsx): one line with a sign, attached under the toolbar island. The toolbar's
      column (react/toolbar.tsx, .tools-stack) holds both, so the line is as wide as the island and touches it. While a
      line is under it the island's bottom corners are square, and the stack's shadow outlines the two as one shape. The
-     live compile error and the follow note are info or error lines too; the most important one shows (ui/message.ts). ---- */
+     live compile error and the follow note are info or error lines too; the most important one shows (page/message.ts). ---- */
   .tools-stack {
     grid-area: center; justify-self: center; position: relative; z-index: var(--z-island); min-width: 0; max-width: 100%;
     width: max-content; display: flex; flex-direction: column; border-radius: var(--radius); box-shadow: var(--shadow);
@@ -475,7 +489,7 @@
     box-shadow: var(--shadow);
   }
 
-  /* ---- the start screen (the home tab, drawn by React: src/react/home.tsx). #home is the first item of the overlay's grid
+  /* ---- the start screen (the home tab, drawn by React: src/app/react/home.tsx). #home is the first item of the overlay's grid
      and spans the whole grid, so it covers the window, with the islands drawn over it. It scrolls. The first screen (the
      window's height) holds the Open card, centered; the gallery starts --peek above the first screen's bottom edge, so its
      top shows there, and the fade (.home-fade) at that edge follows the scroll. ---- */
@@ -594,8 +608,8 @@
     html[data-dock="open"] #corner-buttons { grid-row: 4; grid-column: 2; }
   }
   /* Phone: the top bar and the toolbar at the top, the readout across the width, and the bottom row (the lens row, bottom-left,
-     and the corner island, bottom-right: both fixed at the bottom inset). 640px is PHONE_MAX_WIDTH (web/src/ui/layout-modes.ts),
-     which tests/test_ui_breakpoints.py checks these literals against. */
+     and the corner island, bottom-right: both fixed at the bottom inset). 640px is PHONE_MAX_WIDTH (web/src/view/page/layout-modes.ts),
+     which tests/react/test_ui_breakpoints.py checks these literals against. */
   @media (max-width: 640px) {
     /* three 36 px controls, the island's two 2 px gaps and its padding */
     :root { --phone-corner-width: calc(3 * var(--control) + 2 * 2px + 2 * var(--island-pad)); }
@@ -610,7 +624,7 @@
     }
     #lens-column { right: calc(var(--inset-right) + var(--phone-corner-width) + var(--gap)); }
     /* the phone's sheets (.sheet: the details card, react/selection-card.tsx, and the dock's phone card, react/inspector/inspector.tsx)
-       take one box, a card inset by the gutter above the bottom row. One at a time (ui/panels.ts). Each one's content scrolls
+       take one box, a card inset by the gutter above the bottom row. One at a time (page/panels.ts). Each one's content scrolls
        inside a height cap, so the stage stays visible behind it. The details card's own scroll (#info) is its overflow-y. */
     .sheet {
       left: var(--inset-left); right: var(--inset-right); width: auto; height: auto;
@@ -630,8 +644,8 @@
     }
   }
 
-/* ---- capture mode (ui/capture.ts): the stage alone; the overlay is not mounted, this hides what is left ---- */
+/* ---- capture mode (page/capture.ts): the stage alone; the overlay is not mounted, this hides what is left ---- */
 :root.capture #ui, :root.capture #triad { display: none; }
 :root.capture main { transition: none; }
-/* the API's transparent background (ui/capture-api.ts): the canvas is cleared to alpha 0, so nothing shows behind it */
+/* the API's transparent background (shell/capture-api.ts): the canvas is cleared to alpha 0, so nothing shows behind it */
 :root.transparent body, :root.transparent main, :root.transparent #stage { background: transparent; }

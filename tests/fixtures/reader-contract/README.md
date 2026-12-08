@@ -1,8 +1,10 @@
 # Reader contract fixtures
 
-One folder per case. Each has one input file and `expected.json`, computed by hand from the design values (never
-produced by a reader). `expected.json` holds `types` (the config's map, when the case uses one), `lattice` (three rows,
-Å), `elements`, `style_keys` and `fractional` (rounded to 6 decimals), or `error` (a substring the error must contain).
+One folder per case. Each case has one input file and `expected.json`, computed by hand from the design values (never
+produced by a reader). `expected.json` has an optional `types` map (the config's, when the case uses one). It records a
+single-read result (`lattice` in Å, `elements`, `style_keys` and `fractional`, rounded to 6 decimals), an error substring
+or a `read` section for frame-level expectations. Single-read cases may also include partial sites and a note. Cases
+with scanner expectations include `scan.expect.json`.
 The rules are in docs/plans/reader-contract.md. Each case's name starts with the rule it tests.
 
 Cell: orthorhombic 4 Å unless the case says otherwise. "Atoms at (x, y, z)" below are the file's own coordinates.
@@ -15,18 +17,19 @@ The page reads each input as its raw bytes (a gzip file is gunzipped by the page
 - R1-data-rotated-triclinic: a general triclinic cell that has no restricted form: A = (2 2 0), B = (0 2 2), C = (2 0 2),
   origin (-1, 2, 0.5). Atom 1 at (-0.25, 3.5, 1.75) is fraction (0.25, 0.5, 0.125); atom 2 is (0.75, 0.25, 0.5).
 - R1-dump-origin: the same box as a tilted dump, whose BOX BOUNDS are the bounding box (xlo_bound -2, not the origin -1).
-- R2-data-image-flags: image flags 1 0 0 and 0 1 0; atom 1 is written at x = 5.0 and must read as 1.25, not wrapped
-  (0.25) nor unwrapped (2.25).
+- R2-data-image-flags: image flags 1 0 0 and 0 1 0; atom 1 is written at x = 5.0. Its exact x fraction is 2.25, stored
+  as fraction 0.25 and image flag 2.
 - R2-dump-image-flags: the same as a dump with ix iy iz columns.
 - R3-dump-column-precedence: a frame with x y z (1.0) and xs ys zs (0.5); the plain columns win (0.25).
 - R3-dump-frames-vary: two complete frames; the first has xs ys zs in a 0..4 box, the last has x y z in a 1..5 box.
-  The last frame is read with its own columns and origin.
+  The single read uses frame 1 and its scaled columns in the 0..4 box.
 - R3-dump-mixed-x-xs: x and y are present, z is not: the x y z triplet is incomplete, so xs ys zs (fractions, with the
   origin not subtracted) are used. The box origin is 1.
-- R4-truncated-tail: three frames, the last one with one atom row of two; the second frame is read.
+- R4-truncated-tail: three frames, the last one with one atom row of two. The scanner keeps frames 1 and 2 and drops
+  frame 3. The single read returns frame 1.
 - R4-cut-row: the last frame's second row stops mid-line with no newline; that frame is dropped, the first is read.
 - R4-single-frame-short: one frame, two atoms declared, one row: no complete frame (error).
-- R4-time-blocks: ITEM: TIME and ITEM: UNITS blocks in each frame; the last frame (time 0.5) is read.
+- R4-time-blocks: ITEM: TIME and ITEM: UNITS blocks in each frame; the single read returns frame 1, whose TIME block contains 0.0.
 - R5-literal-filename: `POSCAR@1` is a POSCAR named with an `@`, not frame 1 of a POSCAR.
 - R5-bom-crlf-dump: a dump with a UTF-8 byte order mark and CRLF line breaks; the BOM is not text, so the file is
   read as a dump (no types: elements X, keys 1 and 2).
@@ -50,8 +53,8 @@ The page reads each input as its raw bytes (a gzip file is gunzipped by the page
 - R10-poscar-vasp4-comment-no-element: the comment `Qq O` names no element: the error names `Qq`.
 - R10-poscar-no-element: a POSCAR species label `Qq` names no element; the error names it.
 - R11-extxyz-symbols: an extended XYZ with a Lattice header; keys are the symbols.
-- R11-extxyz-id-order: an extended XYZ with an id column, whose rows are in the order 2, 1: the atoms come out in
-  ascending id, Fe (id 1) then O (id 2).
+- R11-extxyz-id-order: an extended XYZ with an id column, whose rows are in the order 2, 1: the atoms stay in file
+  order, O (id 2) then Fe (id 1).
 - R11-extxyz-z-disagrees: the Fe atom's Z column says 8; the species Fe decides.
 - R12-cif-bom: NaCl-labels.cif with a UTF-8 byte order mark and CRLF line breaks; read as the plain CIF (same result).
 - R12-cif-labels: a CIF whose atom labels (`Na1`, `Cl1`) are dropped; the type symbols give the keys.
@@ -76,9 +79,9 @@ contain; the Python readers match the same texts.
 - U-A4-R-b-dump-bad-timestep-middle: `frame 2 has an ITEM: TIMESTEP block with no number` (a middle frame).
 - U-A4-R-c-xdatcar-own-count-short: `frame 2 is cut short, but only the last frame may be` (frame 2 has zero rows of two).
 - U-A4-R-c-xdatcar-surplus-row: `frame 1 has more atom rows than its counts line gives (2)`.
-- U-A4-R-c-xdatcar-blank-title-last: frame 2 is read, its blank title a header line; elements Fe O.
-- U-A4-R-c-xdatcar-vasp4-after-vasp5: frame 2 (a VASP 4 own header) is read; elements Fe O.
-- U-A4-R-c-xdatcar-six-blank-fixed: frame 2 is read after six blank lines; elements Fe O.
+- U-A4-R-c-xdatcar-blank-title-last: the scanner emits frame 2, its blank title a header line; the single read returns frame 1; elements Fe O.
+- U-A4-R-c-xdatcar-vasp4-after-vasp5: the scanner emits frame 2 (a VASP 4 own header); the single read returns frame 1; elements Fe O.
+- U-A4-R-c-xdatcar-six-blank-fixed: the scanner emits frame 2 after six blank lines; the single read returns frame 1; elements Fe O.
 - U-A4-R-d-dump-timestep-no-number: `frame 1 has an ITEM: TIMESTEP block with no number`.
 - U-A4-R-d-dump-time-after-short-row: `frame 2 is cut short, but only the last frame may be` (a TIME block opens frame 3).
 - U-A4-R-d-dump-zero-atoms: a complete frame with no atoms (lattice from the box, no elements).
@@ -91,13 +94,13 @@ contain; the Python readers match the same texts.
 - U-A4-R-d-dump-timestep-without-atoms: `frame 2 is cut short, but only the last frame may be` (a TIMESTEP block
   starts frame 3 before frame 2 reaches its ATOMS rows).
 
-Scanner audit 2 (web/src/scan/README.md, Decided 24, the unterminated last line). Each case is a file that ends
-without its final newline or in a cut line; `expected.json` is the read of the last complete frame.
+Scanner audit 2 (web/src/read/scan/README.md, Decided 24, the unterminated last line). Each case is a file that ends
+without its final newline or in a cut line; `expected.json` records the single read of the first complete frame.
 - F2-xdatcar-cut-direct-config: a configuration line cut to `Direct config` after one frame: frame 1 is read.
 - F2-xdatcar-cut-lattice-row: a lattice row cut to `4 0` after one frame: frame 1 is read.
 - F2-xdatcar-no-final-newline: the only frame has no final newline: it is read (the exception).
 - F2-dump-cut-item-opener: a complete frame, then `ITEM: TIMEST`: frame 1 is read.
-- F2-xdatcar-config-prefix-after-cut-frame: a fixed-cell frame with two of three rows, then an unterminated `  D` (rule D'): the cut-middle error at frame 2.
+- F2-xdatcar-config-prefix-after-cut-frame: a fixed-cell frame with one of two rows, then an unterminated `Direct conf`: Decided 25 applies. Frame 2 is dropped as a cut tail and frame 1 is read.
 - F2-dump-last-frame-no-final-newline: two frames, the second without its final newline: the second is dropped.
 - F2-extxyz-cut-clipped-row: two frames, the second's last field cut to `-`: the second is dropped.
 - F2-extxyz-no-final-newline: the only frame has no final newline: it is read (the exception).
@@ -109,10 +112,12 @@ without its final newline or in a cut line; `expected.json` is the read of the l
 - F2-dump-cut-item-prefix-after-frame: a complete frame, then an unterminated `I` (rule A of Decided 24): frame 1 is read,
   droppedTail set. The box bounds are 0 4 (the shrunk input has 0 0; the scanner never reads them).
 - F2-extxyz-cut-bare-vec-after-frame: frames 1 and 2 with VEC lines, frame 3 without, then an unterminated `V` (rule B):
-  frame 3 is dropped, frame 2 is read.
+  the scanner drops frame 3 and keeps frames 1 and 2. The single read returns frame 1.
 - F2-xdatcar-blank-unterminated-last-line: a complete frame, then an unterminated blank line (rule C): nothing changes.
-- F2-xdatcar-header-prefix-after-cut-frame: frame 2 has one of its rows, then a header prefix at the end (rule D of
-  Decided 24): the cut-middle error names frame 2.
+- F2-xdatcar-header-prefix-after-cut-frame: frame 2 has one of its rows, then a header prefix at the end. Decided 25
+  applies. Frame 2 is dropped as a cut tail and frame 1 is read.
+
+PDB and GRO (`docs/plans/reader-contract.md`, R26):
 - R26-pdb-cryst1: a PDB with a CRYST1 line (8 x 9 x 10 Å, right angles) and an element column (N, C, O); atoms at (1, 2, 3),
   (2.5, 2, 3) and (4, 4.5, 6).
 - R26-gro-box: a GRO water (OW, HW1, HW2: no element column, so the elements are O, H, H from the names) in a

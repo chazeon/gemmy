@@ -1,5 +1,6 @@
 """Inputs whose last line is clipped (no terminator) and sits where a block or row of a machine would raise. Rule 24
-(web/src/scan/README.md, Decided 24): an unterminated line raises no error and decides nothing. Each input here is one
+(web/src/read/scan/README.md, Decided 24): an unterminated line raises no error and decides nothing. Each input here is
+one
 complete frame, then a clipped line that the machine reads as the start of a row or block; the expectation is that frame
 1 is read and the tail is dropped. Shared by the Python and the TypeScript scanner tests."""
 

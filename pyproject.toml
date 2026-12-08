@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gemmy"
-version = "0.1.0"
+version = "0.2.0"
 description = "ASE-powered Blender scene builder for crystal structures."
 readme = "README.md"
 # Rendering needs Blender 4.2 LTS or newer (bundled Python 3.11).
@@ -28,20 +28,20 @@ fastatoms = { "cmake.define.FASTATOMS_WITH_SYMMETRY" = "OFF" }
 package-dir = {"" = "src"}
 
 [tool.setuptools.package-data]
-gemmy = ["viewer/*", "schemes/*.json", "element_radii.json", "render/fonts/*.ttf", "render/fonts/OFL.txt"]
+gemmy = ["viewer/*", "schemes/*.json", "element_radii.json", "defaults.json", "scene_version.json", "render/fonts/*.ttf", "render/fonts/OFL.txt"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
-# The browser suite (headless Chrome, ~20 s) and the slow tests (heavy examples, the site build) stay out of the default
-# run; scripts/check.sh --browser and --slow select them.
-addopts = ["-m", "not browser and not slow"]
+pythonpath = ["src", "tests"]
+# The slow tests (heavy examples, the site build) stay out of the default run; scripts/check.sh --slow selects them.
+# The browser suite is Playwright (web/e2e, npm --prefix web run e2e), not pytest.
+addopts = ["-m", "not slow"]
 markers = [
+    "viewer: needs the built viewer (src/gemmy/viewer, not committed): built on first use, skipped without node",
     "blender: drives the real Blender backend in-process (needs bpy; skipped when it is not importable)",
-    "browser: drives the viewer in headless Chrome (needs Chrome and Node 22+; skipped when either is missing)",
     "slow: compiles the heavy examples or builds the hosted site (about a second or more each; scripts/check.sh --slow)",
 ]
 
@@ -52,6 +52,9 @@ blender = [
 dev = [
     "hypothesis>=6.170.24",
     "pytest>=8",
+    "pytest-cov>=7.1.0",
+    "pytest-randomly>=3.16",
+    "pytest-xdist>=3.6",
     "ruff>=0.6",
 ]
 # The fastatoms Python reader (GEMMY_READER=fastatoms, `uv sync --group fastatoms`). A group, not an extra, so the wheel's

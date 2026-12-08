@@ -1,0 +1,38 @@
+{
+  "describes": "E§3.2, exact position first",
+  "read": {
+    "fractions": [
+      [
+        [
+          0.5,
+          0.5,
+          2.3
+        ]
+      ]
+    ],
+    "image_flags": [
+      [
+        [
+          0,
+          0,
+          0
+        ]
+      ]
+    ],
+    "unwrapped": [
+      [
+        [
+          0.5,
+          0.5,
+          2.3
+        ]
+      ]
+    ],
+    "cell_kind": "file",
+    "periodic": [
+      true,
+      true,
+      false
+    ]
+  }
+}

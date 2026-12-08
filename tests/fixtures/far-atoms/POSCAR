@@ -1,0 +1,17 @@
+Synthetic MgO slab with one atom far out along the open axis (test fixture)
+1.0
+4.2 0.0 0.0
+0.0 4.2 0.0
+0.0 0.0 4.2
+Ne Mg O
+1 4 4
+Direct
+0.25 0.25 100000000.0
+0.0 0.0 0.0
+0.0 0.5 0.5
+0.5 0.0 0.5
+0.5 0.5 0.0
+0.5 0.5 0.5
+0.5 0.0 0.0
+0.0 0.5 0.0
+0.0 0.0 0.5

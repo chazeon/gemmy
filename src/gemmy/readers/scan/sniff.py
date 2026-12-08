@@ -1,4 +1,5 @@
-"""Format by content (web/src/scan/README.md, Format by content): the first state of the driver. It reads lines until it
+"""Format by content (web/src/read/scan/README.md, Format by content): the first state of the driver. It reads lines
+until it
 decides, with no size limit: rule 1, a first non-blank line that starts ITEM: is a dump; rule 2, a header at line 0,
 at the blank line just before the first non-blank line, or at that first non-blank line (matchHeader yes, or prefix at
 the final push) is an XDATCAR; rule 3, a count line followed by a comment line, and not a POSCAR, is an extended XYZ;

@@ -1,0 +1,6 @@
+source: web/native/gzindex/gzindex.c, adapted from zlib's examples/zran.c (zlib license; the notice is in the file)
+source git blob: 6cd2a1e07d5f9977a29c2c1e51f19993ae74af35
+build: emcc gzindex.c -O3 -sUSE_ZLIB=1 -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createGzindex -sSINGLE_FILE=1 -sALLOW_MEMORY_GROWTH=1 -sENVIRONMENT=web,worker,node -sFILESYSTEM=0 -sEXPORTED_RUNTIME_METHODS=HEAPU8,UTF8ToString -sEXPORTED_FUNCTIONS=<the gz_* functions in the script> -o gzindex.mjs
+emscripten: emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 7.0.1 (ac0578743420bcbe9a4f77d0b6599c25f8d43702)
+zlib: 1.4 (Emscripten's port)
+gzindex.mjs: 47854 bytes raw, 23013 bytes gzip -9 (the wasm is embedded)

@@ -5,7 +5,7 @@
     "module": "esnext",
     "moduleResolution": "bundler",
     "target": "es2022",
-    "lib": ["es2022", "dom", "dom.iterable"],
+    "lib": ["es2023", "esnext.iterator", "esnext.collection", "esnext.object", "dom", "dom.iterable"],
     "jsx": "react-jsx",
     "noEmit": true,
     "skipLibCheck": true,
@@ -17,5 +17,5 @@
       "three/addons/*": ["./node_modules/@types/three/examples/jsm/*"]
     }
   },
-  "include": ["src", "test"]
+  "include": ["src", "test", "e2e", "playwright.config.ts"]
 }

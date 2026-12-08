@@ -1,10 +1,10 @@
-"""An extended XYZ's last complete frame as the reader backends take it (R11, R24 in docs/plans/reader-contract.md). The
-frame comes from the scanner (readers/scan). Its VEC lines (S2) are the cell, so they stay in the text the backends
-read; the species are checked here, in the frame that is read (R-m)."""
+"""An extended XYZ's first complete frame as the reader backends take it (R4, R11, R24 in
+docs/plans/reader-contract.md). The frame comes from the scanner (readers/scan). Its VEC lines (S2) are the cell, so
+they stay in the text the backends read; the species are checked here, in the frame that is read (R-m)."""
 
 from __future__ import annotations
 
-from .scan.driver import last_complete_frame
+from .scan.driver import first_complete_frame
 from .scan.extxyz import properties_names
 from .text import split_lines
 
@@ -12,10 +12,10 @@ from .text import split_lines
 SPECIES_NAME = "species"
 
 
-def last_frame(data: bytes, name: str) -> str:
-    """The text of the last complete frame alone: its count line, its comment line, its rows and its VEC lines."""
-    frame = last_complete_frame(data, name)
-    _require_species(split_lines(frame.text)[1], name, frame.frames)
+def first_frame(data: bytes, name: str) -> str:
+    """The text of the first complete frame alone: its count line, its comment line, its rows and its VEC lines."""
+    frame = first_complete_frame(data, name)
+    _require_species(split_lines(frame.text)[1], name, 1)
     return frame.text
 
 

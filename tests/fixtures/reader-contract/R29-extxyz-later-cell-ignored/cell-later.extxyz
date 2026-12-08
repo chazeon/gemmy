@@ -1,0 +1,8 @@
+2
+no lattice
+Fe 1.0 1.0 1.0
+Fe 3.0 3.0 3.0
+2
+Lattice="4 0 0 0 4 0 0 0 4" Properties=species:S:1:pos:R:3 pbc="T T T"
+Fe 1.2 1.0 1.0
+Fe 3.0 3.0 3.0

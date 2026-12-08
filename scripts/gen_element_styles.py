@@ -4,7 +4,7 @@ Each color scheme is src/gemmy/schemes/<id>.json: {"id", "name", "source", "colo
 schemes listed in SCHEMES are VESTA and Jmol, read from pymatgen's element color file,
 pymatgen/vis/ElementColorSchemes.yaml (pymatgen, MIT license). Its "VESTA" table is VESTA's elements.ini (K. Momma and
 F. Izumi, J. Appl. Crystallogr. 2011, 44, 1272-1276), and its "Jmol" table is the Jmol palette. A theme made by hand is
-one more JSON file in that folder and one line in the registry (src/gemmy/schemes/registry.ts); this script
+one more JSON file in that folder and one line in the registry (web/src/build/schemes/registry.ts); this script
 does not write it.
 
 src/gemmy/element_radii.json holds the radii, which every scheme shares: {"source", "radius_factor", "radii":

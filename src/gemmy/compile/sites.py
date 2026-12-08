@@ -4,14 +4,16 @@ and name matching. The arithmetic is in `lattice`."""
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 
 import numpy as np
 from ase import Atoms
 
 from ..config import RuleMatch
+from ..model.atoms import FarMask
+from ..model.wire import Vec3
 from ..readers.record import Structure
-from ..scene import Vec3
 from . import lattice
 
 
@@ -67,6 +69,24 @@ def rule_name_matches(match: RuleMatch, name: str, site: Site) -> bool:
     return name == (site.element if match == "elements" else site.label)
 
 
+def rule_names(match: RuleMatch, names: Iterable[str] | None, site: Site) -> bool:
+    """Whether any of a rule's names (its ligands, or its `except` list; none is no names) is this site's label or
+    element, as rule_name_matches reads each."""
+    return any(rule_name_matches(match, name, site) for name in names or ())
+
+
+def is_excepted(names: Iterable[str] | None, site: Site) -> bool:
+    """Whether a rule's `except` list leaves the site out: a name that is the site's label or its element does, whatever
+    the rule's own match (CSS's :not() takes any selector)."""
+    return any(name in (site.label, site.element) for name in names or ())
+
+
+def within_window(low: float, high: float, distance: float) -> bool:
+    """Whether a distance lies in a rule's window, bounds included. The bounds and the distance are compared at Float32
+    precision, as the trajectory bake compares them (web/src/build/motion-compile/connectivity.ts)."""
+    return float(np.float32(low)) <= float(np.float32(distance)) <= float(np.float32(high))
+
+
 def unit_cell_atoms(structure: Structure, periodic: tuple[bool, bool, bool]) -> Atoms:
     return Atoms(
         symbols=[atom.element for atom in structure.atoms],
@@ -76,13 +96,18 @@ def unit_cell_atoms(structure: Structure, periodic: tuple[bool, bool, bool]) -> 
     )
 
 
-def build_sites(structure: Structure, atoms: Atoms) -> list[Site]:
+def build_sites(structure: Structure, atoms: Atoms, far: FarMask) -> list[Site]:
+    """One site per unit-cell atom, except the far atoms (`far`: no site, so not drawn, centered, windowed, labeled or
+    displaced). A site's index is its atom's index in the file."""
+    masked = set(far.atoms.tolist())
     positions = np.asarray(atoms.get_positions(), dtype=float)
     scaled = np.asarray(atoms.get_scaled_positions(wrap=False), dtype=float)
     symbols = atoms.get_chemical_symbols()
     keys = [atom.style_key or atom.element for atom in structure.atoms]
     sites: list[Site] = []
     for i, (element, pos, frac) in enumerate(zip(symbols, positions, scaled, strict=True)):
+        if i in masked:
+            continue
         sites.append(
             Site(
                 index=i,

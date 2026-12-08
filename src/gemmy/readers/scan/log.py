@@ -1,4 +1,4 @@
-"""The frame log: the one place the cut policy lives (web/src/scan/README.md, Cut policy). A frame is opened, then
+"""The frame log: the one place the cut policy lives (web/src/read/scan/README.md, Cut policy). A frame is opened, then
 completed or left cut. Only the last frame may be cut; at the final push an open, incomplete frame is dropped."""
 
 from __future__ import annotations

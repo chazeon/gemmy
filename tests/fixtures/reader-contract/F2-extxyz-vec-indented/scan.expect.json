@@ -4,8 +4,7 @@
       "number": 1,
       "timestep": null,
       "start": 0,
-      "end": 50,
-      "canonical": "1\n\nFe 0 0 0\n  VEC1 4 0 0\n\tVEC2 0 4 0\n  VEC3 0 0 4\n"
+      "end": 50
     }
   ],
   "droppedTail": false

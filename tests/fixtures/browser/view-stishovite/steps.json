@@ -368,7 +368,7 @@
    "dark": false,
    "draws": {
     "clear": 2,
-    "draw": 22
+    "draw": 19
    },
    "files": 2,
    "info": null,
@@ -411,7 +411,7 @@
    "dark": false,
    "draws": {
     "clear": 12,
-    "draw": 87
+    "draw": 81
    },
    "files": 2,
    "info": null,
@@ -456,7 +456,7 @@
    "dark": false,
    "draws": {
     "clear": 4,
-    "draw": 44
+    "draw": 38
    },
    "files": 2,
    "info": null,
@@ -505,7 +505,7 @@
    "dark": true,
    "draws": {
     "clear": 2,
-    "draw": 22
+    "draw": 19
    },
    "files": 2,
    "info": null,
@@ -638,7 +638,7 @@
    "dock": true,
    "draws": {
     "clear": 4,
-    "draw": 44
+    "draw": 38
    },
    "files": 2,
    "focus": "inspector-tab",
@@ -684,7 +684,7 @@
    "dock": true,
    "draws": {
     "clear": 2,
-    "draw": 22
+    "draw": 19
    },
    "files": 2,
    "focus": "customize-button",
@@ -728,7 +728,7 @@
    "dark": true,
    "draws": {
     "clear": 2,
-    "draw": 22
+    "draw": 19
    },
    "files": 2,
    "info": null,
@@ -771,7 +771,7 @@
    "dark": true,
    "draws": {
     "clear": 2,
-    "draw": 22
+    "draw": 19
    },
    "files": 3,
    "info": "Click an atom, a bond or a polyhedron to see its distances.",
@@ -828,7 +828,7 @@
    "dark": true,
    "draws": {
     "clear": 4,
-    "draw": 44
+    "draw": 38
    },
    "file": "third-ice-ih.json",
    "files": 2,
@@ -994,6 +994,7 @@
      "Copy link",
      "PNG",
      "SVG",
+     "Scene (scene.json)",
      "Save as TOML",
      "Copy as TOML",
      "Save as JSON",

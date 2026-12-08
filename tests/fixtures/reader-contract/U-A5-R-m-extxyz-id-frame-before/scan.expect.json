@@ -4,15 +4,13 @@
       "number": 1,
       "timestep": null,
       "start": 0,
-      "end": 22,
-      "canonical": "1\nProperties=id:I:1\n7\n"
+      "end": 22
     },
     {
       "number": 2,
       "timestep": null,
       "start": 22,
-      "end": 91,
-      "canonical": "1\nLattice=\"4 0 0 0 4 0 0 0 4\" Properties=species:S:1:pos:R:3\nO 1 1 1\n"
+      "end": 91
     }
   ],
   "droppedTail": false

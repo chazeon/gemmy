@@ -1,12 +1,14 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.coverage
+.coverage.*
 .venv/
 .uv-cache/
 .DS_Store
 *.egg-info/
 dist/
-build/
+/build/
 PROMPT.md
 scene.json
 *.atom
@@ -22,5 +24,13 @@ examples/private/
 # Static site built by scripts/build_site.sh
 site/
 
-# Viewer dev tools (npm ci --prefix web); the built viewer is committed under src/gemmy/viewer
+# Viewer dev tools (npm ci --prefix web)
 web/node_modules/
+
+# Playwright Test (web/): run output and the HTML report, and the V8 coverage report (GEMMY_COVERAGE)
+web/test-results/
+web/playwright-report/
+coverage/
+
+# The built viewer (npm --prefix web run build): made by scripts/worktree-setup.sh, scripts/check.sh and the wheel build
+src/gemmy/viewer/

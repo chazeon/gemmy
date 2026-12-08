@@ -25,10 +25,20 @@ BINARY_PROBE_BYTES = 1024
 LAMMPS_FORMATS = ("lammps-data", "lammps-dump")
 # The formats the fastatoms binding must read (its names) for the fastatoms backend to be usable.
 FASTATOMS_FORMATS = ("vasp", "xyz", "extxyz", "cif", "lammps-data", "lammps-dump")
+# The formats only the ASE backend reads, whatever backend the process chose (R19.2): fastatoms rejects them.
+ASE_ONLY_FORMATS = ("pdb", "gro")
 # The three tilt labels of a restricted box's header line (xy xz yz), in the order the data reader puts them.
 TILT_LABELS = ("xy", "xz", "yz")
-# The suffixes that name their format, so a file with one is never LAMMPS, whatever its name starts with.
-_OTHER_FORMAT_BY_SUFFIX = {".xyz": "extxyz", ".extxyz": "extxyz", ".cif": "cif"}
+# The suffixes that name their format, so a file with one is never LAMMPS, whatever its name starts with. PDB and GRO
+# are read by ASE alone (the fastatoms binding reads neither).
+_OTHER_FORMAT_BY_SUFFIX = {
+    ".xyz": "extxyz",
+    ".extxyz": "extxyz",
+    ".cif": "cif",
+    ".pdb": "pdb",
+    ".ent": "pdb",
+    ".gro": "gro",
+}
 _LAMMPS_DATA_SUFFIXES = (".data", ".lmp")
 _LAMMPS_DUMP_SUFFIXES = (".dump", ".lammpstrj")
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import re
 
-# A line ends at CR LF, a lone CR or a lone LF: the page's rule (web/src/scan/lines.ts).
+# A line ends at CR LF, a lone CR or a lone LF: the page's rule (web/src/read/scan/lines.ts).
 LINE_BREAK = re.compile(r"\r\n|\r|\n")
 
 

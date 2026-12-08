@@ -1,0 +1,10 @@
+Half-open molecule center: a C-C pair whose center sits on the x = 0 face (test fixture)
+1.0
+4.0 0.0 0.0
+0.0 4.0 0.0
+0.0 0.0 4.0
+C
+2
+Direct
+0.175 0.5 0.5
+0.825 0.5 0.5

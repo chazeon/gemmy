@@ -1,4 +1,5 @@
-"""The line rule (web/src/scan/README.md, Shared rules). LF, CRLF or a lone CR ends a line. A CR that is the last byte
+"""The line rule (web/src/read/scan/README.md, Shared rules). LF, CRLF or a lone CR ends a line. A CR that is the last
+byte
 of a push waits for the next byte unless the push is final. The unterminated last line counts only at the final push,
 and there it is a cut line.
 A UTF-8 byte order mark is skipped and still counted in offsets. Nothing here uses str.splitlines."""

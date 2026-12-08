@@ -4,15 +4,13 @@
       "number": 1,
       "timestep": null,
       "start": 0,
-      "end": 88,
-      "canonical": "Fe O\n1.0\n  4.0 0.0 0.0\n  0.0 4.0 0.0\n  0.0 0.0 4.0\nFe O\n0 0\nDirect configuration=     1\n"
+      "end": 88
     },
     {
       "number": 2,
       "timestep": null,
       "start": 88,
-      "end": 206,
-      "canonical": "Fe O\n1.0\n  4.0 0.0 0.0\n  0.0 4.0 0.0\n  0.0 0.0 4.0\nFe O\n1 1\nDirect configuration=     2\n0.10 0.50 0.50\n0.50 0.50 0.50\n"
+      "end": 206
     }
   ],
   "droppedTail": false

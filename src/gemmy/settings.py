@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from .geom import direction_from_angles
+from .model.wire import Color, Strict, Vec3, from_dict
 from .render.looks import (
     BOLD_LABEL_FONT_CANDIDATES,
     DEFAULT_LENS,
@@ -28,7 +29,6 @@ from .render.looks import (
     label_font,
     resolved_for_background,
 )
-from .scene import Color, Strict, Vec3, from_dict
 
 
 def opt(default: Any, **meta: Any) -> Any:
@@ -206,6 +206,7 @@ class RenderSettings(Strict):
             show=look.cell_box if box.show is None else box.show,
             color=box.color if box.color is not None else (*look.outline_color, 1.0),
             width=look.outline_width if box.width is None else box.width,
+            explicit=box.show is not None,
         )
         window = self.display_box
         display_box = CellBoxStyle(
@@ -276,6 +277,7 @@ class CellBoxStyle:
     show: bool
     color: Color
     width: float  # fraction of image height
+    explicit: bool = False  # `show` was written by the user, not taken from the look (a made-up box shows only then)
 
 
 @dataclass(frozen=True, slots=True)

@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from .datafile import DataFileError, read_data
-from .view import CHEMFILES_FILE, VIEWER, read_scene, render_live_page, validate_scene_dict
+from .view import CHEMFILES_FILE, GZINDEX_FILE, VIEWER, PageSpec, read_scene, render_page, validate_scene_dict
 
 Stamp = tuple[tuple[str, int | None, int | None], ...]
 # The structure compiler and the motion worker, served beside the page: relative hrefs, so the /k/ previews reach them
@@ -52,6 +52,7 @@ ASSETS: dict[str, tuple[str, str]] = {
     f"/{COMPILER_FILE}": (COMPILER_FILE, "text/javascript; charset=utf-8"),
     f"/{MOTION_FILE}": (MOTION_FILE, "text/javascript; charset=utf-8"),
     f"/{CHEMFILES_FILE}": (CHEMFILES_FILE, "text/javascript; charset=utf-8"),
+    f"/{GZINDEX_FILE}": (GZINDEX_FILE, "text/javascript; charset=utf-8"),
 }
 
 
@@ -95,7 +96,7 @@ def compile_build(
 
     def build() -> dict[str, Any]:
         from .compile.pipeline import compile_scene_from_files
-        from .config import scene_to_dict
+        from .model.scene_file import scene_to_dict
 
         return scene_to_dict(compile_scene_from_files(config, poscar))
 
@@ -155,7 +156,7 @@ IDLE, RENDERING = "idle", "rendering"
 
 @dataclasses.dataclass(frozen=True)
 class RenderState:
-    """The render step as the status event reports it; the page reads these keys (web/src/ui/live.ts)."""
+    """The render step as the status event reports it; the page reads these keys (web/src/app/shell/live.ts)."""
 
     enabled: bool  # a Blender render is set up for this server
     state: str = IDLE  # RENDERING while Blender works
@@ -169,22 +170,19 @@ class Preview:
         self,
         build: Callable[[], dict[str, Any]],
         watch: Callable[[], list[Path]],
-        title: str,
-        subtitle: str = "",
+        *,
+        page: PageSpec,
         render: Callable[[Path], None] | None = None,
         render_output: str = "image",
-        scene_file: str = "scene.json",
         apply_view: Callable[[dict[str, Any]], None] | None = None,
         poll: float = 0.5,
-        tabs: Sequence[tuple[str, str]] = (),
-        tab: int = 0,
     ) -> None:
-        """`tabs` is (name, "k") for every preview the server holds (the k-th is served at /k/); this one is `tab`."""
+        """`page` gives the title and the tabs: its tabs are (name, "k") for every preview the server holds (the k-th is
+        served at /k/), and its `tab` is this one. The page is live: it follows this preview's events."""
         self._build, self._watch, self._render, self.poll = build, watch, render, poll
         self._apply_view = apply_view
-        self.page = render_live_page(
-            title, subtitle, scene_file, tabs, tab, compiler=COMPILER_FILE, motion=MOTION_FILE
-        ).encode("utf-8")
+        live = dataclasses.replace(page, mode="live", compiler=COMPILER_FILE, motion=MOTION_FILE)
+        self.page = render_page("", live).encode("utf-8")
         self.cond = threading.Condition()
         self.closed = False
         self.seq = 0

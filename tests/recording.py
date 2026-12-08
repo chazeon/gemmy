@@ -20,60 +20,92 @@ class RecordingBackend:
     def ensure_material(self, name, spec):
         self._rec("ensure_material", name, spec)
 
-    def add_atom(self, name, center, radius, material, *, segments, ring_count):
-        self._rec("add_atom", name, center, radius, material, segments=segments, ring_count=ring_count)
+    def add_cylinder(self, name, segment, style):
+        self._rec("add_cylinder", name, segment, style)
 
-    def add_atom_instances(self, name, centers, radius, material, *, segments, ring_count):
-        self._rec("add_atom_instances", name, list(centers), radius, material, segments=segments, ring_count=ring_count)
-
-    def add_cylinder(self, name, a, b, radius, material, *, outline):
-        self._rec("add_cylinder", name, a, b, radius, material, outline=outline)
-
-    def add_dot(self, name, center, radius, material):
-        self._rec("add_dot", name, center, radius, material)
-
-    def add_arrow(self, name, a, b, radius, material, *, head_radius_ratio, head_length_ratio):
+    def add_keyed_atom(self, name, key, *, center, radius, material, segments, ring_count):
         self._rec(
-            "add_arrow",
+            "add_keyed_atom",
             name,
-            a,
-            b,
-            radius,
-            material,
+            key,
+            center=center,
+            radius=radius,
+            material=material,
+            segments=segments,
+            ring_count=ring_count,
+        )
+
+    def add_keyed_atom_instances(self, name, keys, *, centers, radius, material, segments, ring_count):
+        self._rec(
+            "add_keyed_atom_instances",
+            name,
+            list(keys),
+            centers=list(centers),
+            radius=radius,
+            material=material,
+            segments=segments,
+            ring_count=ring_count,
+        )
+
+    def add_keyed_cylinder(self, name, key, *, a, b, radius, material, outline):
+        self._rec("add_keyed_cylinder", name, key, a=a, b=b, radius=radius, material=material, outline=outline)
+
+    def add_keyed_dot(self, name, key, *, center, radius, material):
+        self._rec("add_keyed_dot", name, key, center=center, radius=radius, material=material)
+
+    def add_keyed_arrow(self, name, key, *, a, b, radius, material, head_radius_ratio, head_length_ratio):
+        self._rec(
+            "add_keyed_arrow",
+            name,
+            key,
+            a=a,
+            b=b,
+            radius=radius,
+            material=material,
             head_radius_ratio=head_radius_ratio,
             head_length_ratio=head_length_ratio,
         )
 
-    def add_cylinder_batch(self, name, pieces, material, *, outline):
-        self._rec("add_cylinder_batch", name, list(pieces), material, outline=outline)
+    def add_keyed_cylinder_batch(self, name, keys, *, pieces, material, outline):
+        self._rec("add_keyed_cylinder_batch", name, list(keys), pieces=list(pieces), material=material, outline=outline)
 
-    def add_dot_batch(self, name, dots, material):
-        self._rec("add_dot_batch", name, list(dots), material)
+    def add_keyed_dot_batch(self, name, keys, *, dots, material):
+        self._rec("add_keyed_dot_batch", name, list(keys), dots=list(dots), material=material)
 
-    def add_arrow_batch(self, name, arrows, material, *, head_radius_ratio, head_length_ratio):
+    def add_keyed_arrow_batch(self, name, keys, *, arrows, material, head_radius_ratio, head_length_ratio):
         self._rec(
-            "add_arrow_batch",
+            "add_keyed_arrow_batch",
             name,
-            list(arrows),
-            material,
+            list(keys),
+            arrows=list(arrows),
+            material=material,
             head_radius_ratio=head_radius_ratio,
             head_length_ratio=head_length_ratio,
         )
 
-    def add_mesh_batch(self, name, parts, material, *, edge_material, edge_width, ghost):
+    def add_keyed_mesh(self, name, key, *, vertices, faces, material, edge_material, edge_width, ghost):
         self._rec(
-            "add_mesh_batch",
+            "add_keyed_mesh",
             name,
-            list(parts),
-            material,
+            key,
+            vertices=vertices,
+            faces=faces,
+            material=material,
             edge_material=edge_material,
             edge_width=edge_width,
             ghost=ghost,
         )
 
-    def add_mesh(self, name, vertices, faces, material, *, edge_material, edge_width, ghost):
+    def add_keyed_mesh_batch(self, name, keys, *, parts, material, edge_material, edge_width, ghost):
         self._rec(
-            "add_mesh", name, vertices, faces, material, edge_material=edge_material, edge_width=edge_width, ghost=ghost
+            "add_keyed_mesh_batch",
+            name,
+            list(keys),
+            parts=list(parts),
+            material=material,
+            edge_material=edge_material,
+            edge_width=edge_width,
+            ghost=ghost,
         )
 
     # Stage

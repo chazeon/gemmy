@@ -1,0 +1,70 @@
+{
+  "describes": "E§3.4, winding",
+  "compile": {
+    "infinite": [
+      0,
+      1
+    ],
+    "molecules": [],
+    "bond_shifts": [
+      {
+        "a": 0,
+        "b": 1,
+        "shift": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "a": 0,
+        "b": 1,
+        "shift": [
+          -1,
+          0,
+          0
+        ]
+      }
+    ],
+    "images": [
+      [
+        {
+          "atom": 0,
+          "shift": [
+            0,
+            0,
+            0
+          ],
+          "origin": "placed"
+        },
+        {
+          "atom": 0,
+          "shift": [
+            1,
+            0,
+            0
+          ],
+          "origin": "pulled"
+        },
+        {
+          "atom": 1,
+          "shift": [
+            -1,
+            0,
+            0
+          ],
+          "origin": "pulled"
+        },
+        {
+          "atom": 1,
+          "shift": [
+            0,
+            0,
+            0
+          ],
+          "origin": "placed"
+        }
+      ]
+    ]
+  }
+}

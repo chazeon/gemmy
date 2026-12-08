@@ -1,181 +1,178 @@
 # The viewer (web/)
 
-The page that `gemmy view` and `gemmy serve` write is built from here. It has three parts: the scene on a three.js canvas,
-drawn by plain TypeScript (`src/`); the floating controls over the canvas, drawn by React with shadcn/ui components on
-Tailwind v4 (`src/react/`, `src/components/ui/`, `tailwind.css`); and the page template and the page's own stylesheet
-(`page.html`, `style.css`). `npm --prefix web run build` writes the built files to `src/gemmy/viewer/`, which is what ships
-in the wheel; never edit those. Dev only, not in the wheel.
+The page that `gemmy view` and `gemmy serve` write is built from here. It has three parts: the Three.js scene, structure
+compiler, and trajectory runtime in plain TypeScript (`src/`); the floating controls over the canvas in React with
+shadcn/ui components on Tailwind v4 (`src/app/react/`, `src/app/react/ui/`, `tailwind.css`); and the page template and its
+own stylesheet (`page.html`, `style.css`). `npm --prefix web run build` writes the built files to `src/gemmy/viewer/`,
+which ships in the wheel; never edit or commit those outputs (`src/gemmy/viewer/` is gitignored, and
+`scripts/worktree-setup.sh`, `scripts/check.sh`, `scripts/build_site.sh`, and `setup.py` build it on demand). `web/`
+itself is dev-only and stays out of the wheel.
 
     npm --prefix web ci         # once
-    npm --prefix web run build  # after a change here: commit the built files too
+    npm --prefix web run build  # after a change here: writes to gitignored src/gemmy/viewer/
     npm --prefix web run check  # tsc
     npm --prefix web run lint   # Biome (biome.json): lint and format check; no writes
-    npm --prefix web run format # Biome: writes the formatting
+    npm --prefix web run format # Biome: writes formatting
 
-Biome's `noNonNullAssertion` is off: the viewer reads ids and points out of a scene that `gemmy` has already
-checked (`check_references`), so a Map lookup for one is known to hit, and a guard for each would hide a broken scene.
-Biome's import sorting (`organizeImports`) is off: the imports stay in the order the code is written.
+Biome's `noNonNullAssertion` is off: the viewer reads IDs and points out of a scene that `gemmy` has already checked
+(`validate_scene` / `validateScene`), so a `Map` lookup for one is expected to hit and per-lookup guards would hide a broken scene.
+Biome's `organizeImports` is on: `npm --prefix web run lint` reports imports out of order, and `biome check --write` sorts them.
 
-## Who draws what
+## Architecture and signals
 
-- **React** (`src/react/`) draws every control over the canvas: the top bar (the file island: the page's name or a dropdown of the open files, and the view toolbar), Export and the theme button, the lens and zoom row, the dock (its sections: View, and Atoms,
-  Bonds, Shapes and Cell for a structure) with its edge tab, the details card, the
-  corner buttons, the keyboard help and the start screen. `overlay.tsx` mounts them into `#overlay` in page.html
-  (`display: contents`, so each island is a grid item of `#ui`).
-- **Plain TypeScript** does the rest and never imports React: the scene's loading and framing (`scene/`), the camera and its
-  moves (`camera/`), the renderer, the frame loop and the triad (`render/`), the vector exports (`export/`, `trace/`), the
-  pure geometry (`geom/`) and the numbers the Blender render shares (`config.ts`). The `ui/` modules hold the viewer's state,
-  and the parts of the page that no component draws: the picking and the selection highlight, the stage's keys and pointer,
-  the tabs' loading, the start screen's state, the message line's state, the live page and the theme on `<html>`.
+`docs/architecture.md` defines the 14-layer DAG (`web/src/` layers `0`–`13`), enforced with no exceptions and no
+import cycles by `tests/always/test_ts_boundaries.py`.
 
-## Signals bridge the two
+- **React (`src/app/react/`, layer 12)** draws the floating overlay mounted by `src/app/react/overlay.tsx` into `#overlay` in
+  `page.html` (`display: contents`, so each island is a grid item of `#ui`): the top bar (file island and view
+  toolbar), Export menu and theme button, lens/zoom row, player bar, dock (`View`, plus `Cell`, `Atoms`, `Bonds`,
+  `Shapes`, and `Motion` for trajectories) with its edge tab or phone bottom sheet, details card, corner buttons,
+  keyboard help, message line, start screen, and asking cards (format, LAMMPS type map, label elements).
+- **Plain TypeScript (layers `0`–`10`)** never imports React. `src/main.ts` (layer 13) wires the pieces together:
+  mounting the overlay, wiring picking/keyboard/fly keys/stage, calling `startFrames(() => presentFrame(presenter))`, connecting live
+  status (`gemmy serve`) or file openers, handling capture mode (`?capture=1`), and revealing the page in one step once
+  the first tab and document fonts are ready, or when the reveal deadline expires.
+- **Signals bridge the two:** `@preact/signals-core` signals (`src/view/state.ts`, `src/view/playback/model.ts`, `src/view/page/`,
+  `src/app/stage/`, `src/app/tab/`, `src/app/shell/`, and the graph's signals engine in `src/core/graph/`) are the source of truth. React components subscribe through `useSignal` (`src/app/react/use-signal.ts`, via
+  `useSyncExternalStore`) and act by calling plain TypeScript functions. When a DOM step must wait for React to render,
+  a signal requests focus and React consumes it once drawn (`inspectorFocus` in `src/view/page/panels.ts`, address focus in
+  `src/app/shell/home.ts`); plain TypeScript never queries React elements by ID.
 
-The state is `@preact/signals-core` signals: `state.ts` (the loaded scene, the show flags, the camera) and the `ui/` modules
-(`inspector` in `panels.ts`, the `readout`, the theme, the start screen's `card`, the file island's `tabBar`). A signal is the
-source of truth. A component reads one with `useSignal(signal)` (`src/react/use-signal.ts`), a subscription through
-`useSyncExternalStore`, not a second store. A component acts by calling a plain function (`toggleInfo()`, `cycleTheme()`),
-which changes the signal.
+## Components and styles
 
-Where a DOM step has to wait until React has drawn a change, the module sets a request signal and the component takes it
-once drawn: `inspectorFocus` (`ui/panels.ts`, the focus after the dock opens or shuts) and the address box's focus
-(`ui/home.ts`). Plain TypeScript does not look up a React element by id.
+- `src/app/react/ui/` holds vendored shadcn/ui components (`new-york-v4`, MIT), importing `cn()` from
+  `src/core/lib/utils.ts` via `@/` (`tsconfig.json` `paths`). To add one, copy the component from the shadcn registry into
+  `src/app/react/ui/<name>.tsx`, keep its header, point imports at `@/`, and run `npm --prefix web run check` and
+  `build`.
+- `tailwind.css` provides Tailwind v4 preflight, theme, and utilities. `build.mjs` declares
+  `@layer theme, base, legacy, components, utilities;` and places `style.css` inside `legacy`, so `style.css` beats
+  preflight and yields to utilities.
+- `tailwind.css` maps shadcn color tokens (`--color-primary`, `--color-border`, etc.) onto the theme tokens in
+  `style.css` (`--accent`, `--rule`, etc.), with `.dark` on `<html>` toggled by `src/view/page/theme.ts`.
+- The phone/desktop breakpoint `PHONE_MAX_WIDTH` (`640`) lives in `src/view/page/layout-modes.ts`, is read in React via
+  `src/app/hooks/use-mobile.ts`, and is checked against `style.css` and `tailwind.css` by `tests/react/test_ui_breakpoints.py`.
 
-## Components (shadcn/ui)
+## Build and delivery modes
 
-- `src/components/ui/` holds the shadcn/ui components the overlay uses, as shadcn ships them (registry style new-york-v4,
-  MIT). Each keeps its header and imports its helpers from `@/` (tsconfig `paths`). `src/lib/utils.ts` is `cn()`.
-- To add one, copy its source from the registry (`https://ui.shadcn.com/r/styles/new-york-v4/<name>.json`, the `content`
-  of its `files`) into `src/components/ui/<name>.tsx`, keep the header, point its imports at `@/`, and run
-  `npm --prefix web run check` and the build. A change to a copy is a change to this repo's copy, not to shadcn.
-- The colors are the viewer's own. `tailwind.css` maps shadcn's color names (`--color-primary`, `--color-border`, ...)
-  onto the tokens in `style.css` (`--accent`, `--rule`, ...), so a component takes the light and dark colors with no second
-  palette. The `dark` class on `<html>`, set by `ui/theme.ts`, selects shadcn's dark variant.
+**Language and browser floor.** esbuild lowers syntax to `target: "es2022"`, but it does not polyfill library methods,
+so the standard library code may call is set by `tsconfig.json`'s `lib`: ES2023 plus iterator helpers
+(`map.values().filter(…).toArray()`), `Map.groupBy` and `Object.groupBy`, and the new `Set` methods. Every browser the
+viewer supports has these: Chrome 122, Firefox 131, Safari 18.4 and later. Node 22 or later runs the tests. Widen `lib`
+only to features those browsers ship.
 
-## Styles and the build
+`build.mjs` writes seven files into `src/gemmy/viewer/`:
 
-- `tailwind.css` is Tailwind v4: the preflight (the base reset, in the lowest layer), the theme and the utilities. `style.css`, in the
-  `legacy` layer, beats the preflight and loses to the utilities.
-- `style.css` is the page's own stylesheet, in the `legacy` layer: the tokens for both themes, the island grid, the start
-  screen's cards, the fade of a scrolling row and the phone rules. Its phone width must match `PHONE_MAX_WIDTH` in
-  `ui/panels.ts`.
-- `build.mjs` bundles `src/main.ts` with React into `viewer.js` (minified, `process.env.NODE_ENV` set to production, three.js
-  external), `src/compiler/entry.ts` into `compile.js` (the structure compiler, no externals, its own script) and
-  `src/motion/entry.ts` into `motion.js` (the trajectory worker, a module worker of its own). It compiles
-  `tailwind.css` with the Tailwind CLI, and writes the stylesheet as the Tailwind layers followed by `style.css` in
-  `legacy`. It copies `page.html` with a generated-file comment.
+- `viewer.js` (`src/main.ts`, minified ESM, `NODE_ENV="production"`, `three` and `three/*` external via importmap)
+- `compile.js` (`src/build/compiler/entry.ts`, self-contained structure compiler bundling vendored `fastatoms` WASM,
+  `node:module` stubbed, `charset: "utf8"`)
+- `motion.js` (`src/build/motion/entry.ts`, self-contained ES module worker for trajectory reading, parsing, and fragment compilation)
+- `chemfiles.mjs` (copied from `vendor/chemfiles/chemfiles.mjs`, dynamically imported beside `motion.js` only for binary
+  trajectories and PDB/GRO/TPR)
+- `gzindex.mjs` (copied from `vendor/gzindex/gzindex.mjs`, loaded by the motion worker for seekable gzip trajectories; built from `native/gzindex/gzindex.c` by `scripts/build_gzindex.sh`)
+- `style.css` (compiled Tailwind utilities plus `style.css` inside `@layer legacy`)
+- `page.html` (with `assets/favicon.svg` inlined as a data URL, `/*__STYLE__*/` and `//__SCRIPT__` markers, and a
+  generated-file header)
 
-## The single file
+`src/core/config.ts` holds `__CONSTANTS_JSON__` and `__AXIS_FONTS_JSON__` placeholders filled by `src/gemmy/view.py` so the
+viewer and Blender share render constants and axis font data.
 
-`gemmy view` writes one HTML file that opens from disk. `src/gemmy/view.py` puts the built `style.css` and `viewer.js` into
-page.html's `/*__STYLE__*/` and `//__SCRIPT__` markers. So the bundle is one script and the stylesheet is one file: no code
-splitting, no imports that esbuild would write out beside it (stylesheets, images, fonts), and no dynamic `import()`. The page
-loads only two things from elsewhere: the Google Fonts stylesheet and three.js (an importmap to a pinned CDN build). The
-single file has no compiler and no motion worker: `compile.js` is loaded only by a page with a `gemmy-compiler` meta, and
-`motion.js` only by a page with a `gemmy-motion` meta (the hosted site and `gemmy serve`). The hosted site
-(`gemmy view --hosted`) is the one place with separate files: the same viewer and stylesheet, the compiler and the motion
-worker, named by their hash.
+Three delivery modes consume those outputs:
+
+- **Single file (`gemmy view`):** `src/gemmy/view.py` inlines `style.css` and `viewer.js` directly into `page.html`. It
+  uses no code splitting, no dynamic `import()`, and no `compile.js` or `motion.js`; external loads are only Google
+  Fonts and the pinned CDN `three` build.
+- **Live preview (`gemmy serve`):** sets `gemmy-mode="live"`, `gemmy-compiler`, and `gemmy-motion` metas; updates
+  `scene.json` in place from server status events while the live tab is active.
+- **Hosted site (`gemmy view --hosted`, `scripts/build_site.sh`, `src/gemmy/site.py`):** writes root `index.html`,
+  content-hashed `viewer.<hash>.js`, `style.<hash>.css`, `compile.<hash>.js`, and `motion.<hash>.js` (first 10 hex
+  digits of SHA-256), unhashed `chemfiles.mjs` and `gzindex.mjs` beside them, and, when a gallery is requested, `examples.json` (each gallery example has a `--structure` and opens as a `page-structure` compiled in-browser; non-gallery scenes without a structure are kept as `scene.json.gz`).
 
 ## How a scene reaches the page
 
-Every scene the page shows is a tab, and a tab's scene has a source (`src/scene/source.ts`, `Source`). `src/main.ts`
-makes the page's tabs at startup and the first one is shown; then every way of adding a scene adds a tab (`src/ui/loader.ts`).
-The sources:
+Every open view is a tab backed by a `SceneSource` (`src/view/scene/source.ts`), loaded by `src/app/shell/loader.ts`. A load is a read of
+its tab's read graph (`src/app/tab/read-graph.ts`, owned by the tab runtime `src/app/tab/tab-runtime.ts`), so a stale read shows
+nothing:
 
-- **Embedded** (`gemmy view`): the scene is in `#scene-data`. Its link is the view only.
-- **Live** (`gemmy serve`, meta `gemmy-mode` = `live`): `scene.json` as the server holds it. While its tab is the one
-  shown, a new version (from the server's status events) is loaded in place; another tab pauses that, and choosing the
-  live tab again loads it. Its link is the page.
-- **URL** (`?scene=`, New tab…): `src/scene/fetch.ts` fetches it. `parseSources` parses the address
-  (`src/scene/source.ts`).
-- **Home** (no scene open, the file island's `+`, a loader page's start): the start screen. React draws it
-  (`src/react/home.tsx`) from the state in `src/ui/home.ts`: the Open card (a file, or one address box for a scene URL or a
-  gist) centered on the first screen, and below it the examples of a hosted site (`examples.json` beside the page:
-  `src/scene/examples.ts`), each with its thumbnail picture (pre-rendered by `scripts/render_thumbnails.sh`).
-  Choosing one there opens it as a tab in place of the home tab.
-- **Gist** (`?gist=`): the gist's file, fetched from its raw address.
-- **File** (dropped on the page, or Open local file…): read in the browser (`src/scene/read.ts`: gzip by its magic bytes, the
-  size cap, the schema check). Its link is the view only.
-- **Structure** (a structure file dropped or chosen on a page that compiles, with its sidecars): `src/scene/drop.ts`
-  (`sourcesOf`, which uses `groupFiles`) makes one structure tab per structure file, with the other dropped files as its
-  sidecars. A file whose name ends in .toml or .json (.gz too) is a sidecar, even when its name matches a structure
-  rule (POSCAR.toml). With no structure file, the drop is scene tabs as before. `ui/structure-load.ts` (`loadStructure`)
-  loads the compiler (`scene/compiler.ts`: `compile.js`, once, from the page's meta and only from its own site), reads the
-  file and its sidecars (each capped; a gzipped sidecar takes the name it has once gunzipped, and a scene among them is
-  refused), resolves the LAMMPS types (the tab's map, else the one saved preset that matches, else the card's form), picks
-  the config (`compile/files.ts`: a dropped config, else `configs/default.json` with the structure's element styles and
-  bonds filled in, `compiler/entry.ts`), checks the
-  expanded atom count against `MAX_ATOMS_IN_PAGE` before the neighbor search, and compiles. The tab keeps its
-  `StructureModel` (`ui/structure-model.ts`), and `activeModel` is the model the stage shows. Its link is the view only.
-  A page without a compiler (a single file, or a bad compiler meta) says so on the card.
-- **Attempts** (`ui/attempts.ts`): every load of a tab takes an attempt number. A load checks it after each await and
-  before its native work, and stops when it is no longer the tab's latest or the tab is closed, so a closed tab shows
-  nothing and the compile does not run for it.
-- **Type maps** (`ui/type-map-flow.ts`, `ui/types-needed.ts`, `react/type-map-form.tsx`): a LAMMPS file whose types have
-  no element asks the card for a label per type (`TypesNeeded`). Apply cuts the map to the unresolved types and reloads
-  the tab with it; a map that does not read keeps the form up with the user's draft and the reason (`TypeMapRejected`).
-  A map is kept as a preset (`ui/type-preset-store.ts`, in localStorage) only once its read succeeds. A saved preset is
-  applied on its own only when exactly one matches and the file's signature is informative (`isInformative`); otherwise
-  the form opens with the matches as suggestions. The signature is the type ids, with the masses and labels when the file
-  has them. A saved map that was used gets a note with Undo on the message line (`react/message-line.tsx`), which turns automatic matching off for
-  that tab. The form also lists, chooses, renames and deletes the presets, and exports or imports them as a JSON file
-  (`ui/type-presets-file.ts`). The pure parts are node-tested.
+- **Direct sources:** `embedded` (`#scene-data`), `live` (`gemmy serve`), `url` (`?scene=`), `gist` (`?gist=`), `file`
+  (dropped/picked scene JSON via `src/view/scene/read.ts`), and `home` (start screen plus hosted `examples.json` gallery with
+  thumbnails generated by `scripts/render_thumbnails.sh`).
+- **Compiled and trajectory sources:** `structure` (dropped/picked structure or trajectory with sidecars grouped by
+  `src/view/scene/drop.ts` and loaded by `src/app/tab/structure-load.ts` via `compile.js` and `motion.js`) and `page-structure`
+  (hosted gallery example folder).
+- **Asking cards (a question is a `NeedsInput`, `src/app/tab/read-input.ts`; the tab's read answers it):** format selection
+  (`src/app/shell/show-tab.ts` askCard, `src/app/react/format-form.tsx`), LAMMPS type mapping (`src/app/react/type-map-form.tsx`,
+  `src/app/tab/type-preset-store.ts` with auto-apply on unique informative signatures, Undo note, and JSON preset
+  import/export), and unknown label elements (`src/app/react/labels-form.tsx`).
+- Camera state in the URL hash (`#view=`) is encoded by `src/view/camera/viewhash.ts` and restored/copied via
+  `src/app/stage/share.ts`; `src/app/stage/stage.ts` mounts scenes onto the Three.js stage.
 
-`nameOf`, `fromOf` and `linkOf` (`source.ts`) give a tab's title, the line under it and its Copy link address.
+## Drawing
 
-`src/ui/share.ts` keeps the camera in the address as `#view=` (`src/camera/viewhash.ts` encodes and decodes it) and
-restores it once the first scene is shown; Copy link is there too. `src/ui/stage.ts` puts a scene on the stage.
+The browser's default atom and bond renderer uses [impostors](src/view/render/impostor.ts). Groups in
+[`slot-meshes.ts`](src/view/scene/slot-meshes.ts) instance a quad per sphere or cylinder. The fragment shader
+intersects the view ray with the surface and writes its depth, normal-based toon shading, and outline. The vertex
+shader places trajectory instances from the sampled frame textures. Polyhedra, clusters, and arrows use meshes.
+[The presenter design](../docs/design/presenter.md#drawing) describes the shared slot and sample path.
 
-## The hosted site
+## Directory map
 
-`gemmy view --hosted` (scripts/build_site.sh) writes one viewer, one stylesheet, the compiler and the motion worker at the
-site root, named by the first 10 hex digits of their SHA-256 (`viewer.<hash>.js`, `style.<hash>.css`, `compile.<hash>.js`,
-`motion.<hash>.js`). Every page references those names, so a new
-build never gets an old, cached file under the same name. The names are computed in one place
-(`gemmy.site`), and the page writers take them as hrefs. The scene files (`scene.json.gz`) are not hashed.
-The one page (`index.html`) is the viewer: a page with `examples.json` beside it opens the start screen (home), and
-no scene is open by default. A gallery card opens an example's structure, compiled in the page from its folder
-(examples.json's `structure`, through `structureOf`, a `page-structure` source). There is no per-example page and no
-`view/`: the page's address options (`?scene=`, `?gist=`) fill the viewer, as on any page.
+### Sub-areas with their own README
 
-## Where things are
+| Area                    | Layer | README                                                           | Scope                                                                                                 |
+| ----------------------- | ----- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `src/read/scan/`        | 1     | [src/read/scan/README.md](src/read/scan/README.md)               | Resumable text frame scanners (`extxyz`, LAMMPS dump, `XDATCAR`)                                      |
+| `src/read/structure/`   | 2     | [src/read/structure/README.md](src/read/structure/README.md)     | Structure readers (`fastatoms` WASM), type maps, unwrapping, neighbor search                          |
+| `src/build/compile/`    | 3     | [src/build/compile/README.md](src/build/compile/README.md)       | Static structure-to-scene compiler                                                                    |
+| `src/build/engine/`     | 4     | [src/build/engine/README.md](src/build/engine/README.md)         | One compile for a structure and a run: frame facts, run assembly, sampling                            |
+| `src/build/trajectory/` | 4     | [src/build/trajectory/README.md](src/build/trajectory/README.md) | Streaming trajectory read pipeline (`TrajectoryRead`, `FrameStore`)                                   |
+| `src/view/draw-data/`   | 5     | [src/view/draw-data/README.md](src/view/draw-data/README.md)     | Slot layout and update, polyhedron winding/edges, instance forms                                      |
+| `src/build/derived/`    | 5     | [docs/design/graph.md](../docs/design/graph.md)                  | A tab's derived values: the trajectory's nodes, config projections, and their effects                 |
+| `src/build/session/`    | 5     | [docs/design/session.md](../docs/design/session.md)              | The tab session's pure parts: config history and stable rule IDs                                      |
+| `src/app/stage/`        | 8     | [src/app/stage/README.md](src/app/stage/README.md)               | The shown tab: stage, presenter, picking, selection, readout, views, pivot, share                     |
+| `src/app/tab/`          | 9     | [src/app/tab/README.md](src/app/tab/README.md)                   | One tab and what it owns: runtime, read graph, load, structure model, trajectory session, panel state |
+| `src/app/shell/`        | 10    | [src/app/shell/README.md](src/app/shell/README.md)               | The page shell: loading and the tab list, keys, export, start screen, capture, live page              |
 
-- `react/`: one file per area of the overlay. `overlay.tsx` mounts them. `top-bar.tsx` (the file island and the island of the toolbar), `file-island.tsx` (the open files), `scroll-chevrons.tsx`, `toolbar.tsx` (the views and the
-  turn pad), `export-menu.tsx` (Export), `theme-button.tsx`, `lens-row.tsx`,
-  `corner-buttons.tsx` (the details, customize and ? buttons), `inspector-toggle.tsx` (the dock's edge tab), `selection-card.tsx` (the details card), `help.tsx` (the keyboard help), `home.tsx` (the start screen),
-  `tip.tsx` (a button with its tip), `inspector/` (the dock: `inspector.tsx` the column and its sections, `dock-section.tsx` the section frame with its fold)
-  and `style-panel/` (the structure sections: `pane-model.ts` describes each section's controls as plain data, `tweakpane-adapter.ts`
-  is the one module that draws them with Tweakpane, `pane.tsx` mounts the adapter, `sections.tsx` and `cell.tsx` are the sections). Hooks: `use-signal.ts` (reads a signal), `press.ts` (a button that repeats while held) and
-  `overflow.ts` (the fade of a scrolling row).
-- `components/ui/`, `lib/utils.ts`: the shadcn/ui components and `cn()` (see "Components" above). `input.tsx` and
-  `label.tsx` are the form's, copied from the registry the same way.
-- `react/type-map-form.tsx`: the LAMMPS type form on the card and the saved presets under it. `react/message-line.tsx`: the
-  message line under the toolbar, with a sign for its kind (info, warning, error) and the note's action button (Undo).
-- `ui/`: the state and the page's own DOM. `panels.ts` (the dock's open state and focus, the sections' folds, and the phone rule), `readout.ts` (the
-  selection's text, as data), `readout-center.ts` (the card's Center buttons, split out so
-  `readout.ts` runs in node), `picking.ts` (clicks and the selection highlight), `pivot.ts` (what a turn turns about),
-  `press.ts` (the hold-to-repeat controller), `keyboard.ts` (the keys), `stage.ts` (a scene on the stage, the show flags),
-  `views.ts` (the look-along views), `share.ts` (the view in the address, Copy link), `loader.ts` (the tabs and how each
-  source loads), `structure-load.ts` (a structure tab's load), `type-resolution.ts` (the map a structure reads with), `load-budgets.ts` (the atom and sidecar budgets), `type-map-flow.ts` (the type form's Apply and the saved-map
-  note), `types-needed.ts` (the errors a load throws for the card), `attempts.ts` (which load of a tab is current),
-  `tab-bar.ts` (the file island's state) and `tab-model.ts` (the tab list, as plain data), `home.ts` (the start
-  screen's state), `live.ts` (the gemmy serve page), `export.ts` (the Export actions), `message.ts` (the message line's notes and standing messages), `theme.ts`,
-  `outline-scale.ts`, `overflow.ts` (the edges of a scrolling row), `help.ts` (the keyboard help's open state), `storage.ts`
-  (remembered choices), `tooltip.ts` (the hover tips), `dom.ts` (`byId`, and the page's name), `structure-model.ts` (a
-  structure tab's model and the shown one), `structure-config.ts` (the style panel's config: the facts it offers, and the
-  recompile of the scene when the config changes) and `style-panel-model.ts` (the panel's pure helpers).
-- `scene/`: the scene document's loading (above), `load.ts` builds the three.js objects, `bounds.ts` the framing.
-- `camera/`: the view, the pivot, the fly and glide moves, the framing numbers (shared with the Blender render).
-- `render/`: the renderer, the frame loop, instancing and the triad.
-- `export/`, `geom/`, `trace/`: the vector exports (SVG and traced SVG).
-- `config.ts` and the placeholders: `__CONSTANTS_JSON__` and `__AXIS_FONTS_JSON__` are filled in by `gemmy.view` (the
-  numbers the Blender render uses), so the page and the render agree.
+### Other directories and top-level files
+
+| Path                                       | Layer | Role                                                                                                                                                 |
+| ------------------------------------------ | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/core/bytes/`                          | 0     | `ByteSource` for plain `Blob` slices and streaming `gzip` decompression                                                                              |
+| `src/core/geom/`                           | 0     | Vector, lattice, cell, flatness, and dash/dot math (shared logic with Blender)                                                                       |
+| `src/core/lib/`                            | 0     | Small pure helpers (`cn()`, `storage.ts`, `clone-json.ts`, `growable.ts`, `same-value.ts`, `task-queue.ts`)                                          |
+| `src/core/graph/`                          | 0     | The derived-value engine: spec, port, run, signals engine (`@preact/signals-core` only in `signals-engine.ts`); imports nothing above layer 0        |
+| `src/core/model/`                          | 0     | Shared data shapes and validators: `Scene`, atoms, frames, trajectory, config, session, elements, schema version                                     |
+| `src/read/binary/`                         | 2     | Lazy `chemfiles.mjs` wrapper for `DCD`/`XTC`/`TRR` and `PDB`/`GRO`/`TPR`                                                                             |
+| `src/build/schemes/`                       | 2     | Element color schemes from `src/gemmy/schemes/`, dropdown registry, color math, and Auto structure kind                                              |
+| `src/build/config/`                        | 3     | Compile config Zod schemas, defaults resolution, TOML/JSON export, sidecar lookup, and style-panel edits (`config-edit-*.ts`)                        |
+| `src/build/rules/`                         | 3     | Geometry and style rule book shared by `compile/` and `engine/` (sites, bonds, polyhedra, hulls, lattice, style resolution)                          |
+| `src/build/detect/`                        | 4     | Default bond, polyhedron, and ring rules, Detect lists, and style-panel pair distances                                                               |
+| `src/build/motion/`                        | 4     | `motion.js` worker entry, parse/compile pools, `RunDriver`, paced `RangeDelivery`, and worker protocols                                              |
+| `src/build/selection/`                     | 5     | Selection address encoding (`sel=`) and live entity lookup over a scene document                                                                     |
+| `src/build/compiler/`                      | 5     | `compile.js` worker/script entry registering `__gemmyCompiler`                                                                                       |
+| `src/view/camera/`                         | 5     | Orbit/trackball rig, fly/glide animation, framing bounds, `#view=` hash                                                                              |
+| `src/view/playback/`                       | 5     | `Playback` signals (`t`, `playing`, `speed`, `endMode`, buffer hold) and exact block coverage (`exact-blocks.ts`)                                    |
+| `src/view/page/`                           | 5     | Page-wide theme, `PHONE_MAX_WIDTH` layout mode, outline scale, `?capture=1`                                                                          |
+| `src/view/scene/`                          | 6     | Scene loading (fetch/gist/file/drop), framing bounds, `slot-meshes.ts`, `slot-pick.ts`, `gpu-buffers.ts`, `motion-client.ts`                         |
+| `src/view/render/`                         | 6     | WebGL renderer, frame loop, materials/toon shading, GPU placement shaders, triad, moving-quality controller                                          |
+| `src/view/trace/`, `src/view/export/`      | 7     | Analytic and traced SVG vector exports (`d3-contour`, `d3-polygon`, `fit-curve`)                                                                     |
+| `src/app/hooks/`                           | 11    | React `useIsMobile` breakpoint hook                                                                                                                  |
+| `src/app/react/`                           | 12    | Overlay islands, `inspector/` dock, `style-panel/` (`pane-model.ts`, `tweakpane-adapter.ts`), `ui/` (vendored shadcn/ui primitives)                  |
+| `src/main.ts`, `src/globals.d.ts`          | 13    | Page entrypoint; `globals.d.ts` holds the page's global types (the two injected constants, `__gemmyCompiler`)                                        |
+| `src/view/state.ts`                        | 5     | The viewer's shared state as signals (`loaded` the scene among them)                                                                                 |
+| `src/core/config.ts`, `src/core/errors.ts` | 0     | Constants shared by the viewer modules (`GEMMY`, `AXIS_FONT`, read from the injected placeholders); the error text the page shows                    |
+| `vendor/`, `native/`, `assets/`, `bench/`  | —     | Vendored `fastatoms`, `chemfiles`, and `gzindex`, native C source for `gzindex`, `favicon.svg`, scan/motion/gzip benchmarks                          |
+| `test/`                                    | —     | Vitest unit tests (`test/<area>/*.test.ts`), node parity entries (`test/entries/`), shared helpers (`test/support/`), binary fixtures, `scan-cli.ts` |
 
 ## Tests
 
-`test/entry.ts` re-exports the modules without a DOM. `tests/viewer_bundle.py` bundles it, and the `tests/test_view_*.py`
-files run the pure parts in node. The DOM is not tested here: the browser test (`tests/test_browser.py`, `--browser`)
-runs the page in headless Chrome, and a change to the overlay is checked there.
-The compile side's node tests (`tests/test_ts_*.py`) bundle `test/compile-entry.ts`, which also covers the sidecar lookup
-and the config pick (`tests/test_ts_files.py`). The viewer's pure load helpers (attempts, the budgets, the saved-map cut,
-the drop's sidecar names) are in `test/entry.ts` and run by `tests/test_ts_load.py`. The browser test drops files on the front page and on a single-file page
-(`tests/browser/driver.mjs`, the `drops` and `alert` scenarios), and its goldens for those pages are their own.
+Unit tests for TypeScript modules live under `test/<area>/*.test.ts` and run directly with Vitest (`npm --prefix web test`),
+sharing helpers via `test/support/`, binary fixtures in `test/fixtures/binary/`, and CLI helpers like `test/scan-cli.ts`.
+Python parity tests bundle area entries under `test/entries/` on demand:
+
+- **`ts_entry(...)` (`tests/ts_bundle.py`, 7 entries):** `binary`, `colors`, `compile`, `config`, `engine`, `geometry`, `structure`.
+- **`viewer_entry(...)` (`tests/viewer_bundle.py`, 1 entry):** `camera`.
+
+Each entry belongs to exactly one bundler; `tests/always/test_test_entries.py` checks the names against the entry files.
+
+Layer boundaries and layout breakpoints are verified in `tests/always/test_ts_boundaries.py` and `tests/react/test_ui_breakpoints.py`.
+DOM and end-to-end interactions run in headless Chrome via `scripts/check.sh --browser` (`web/e2e/`, the Playwright suite).

@@ -1,7 +1,13 @@
 """Far atoms: the atoms a neighbor list refuses per atom, by fastatoms' own rule (fastatoms' far_atoms, C++
 find_far_atoms in src/core/neighbor_list.cpp at wasm-core 4492c0b), in numpy, so that gemmy needs no fastatoms here.
-The page drops the same atoms with fastatoms' farAtoms, at the same cutoff (structure/far-atoms.ts); the test in
-tests/test_far_atoms.py holds this rule to fastatoms.far_atoms on synthetic cases.
+A far atom stays in the structure; the neighbor search leaves it out (far_mask) and the compile draws no site for it.
+The page leaves out the same atoms with fastatoms' farAtoms, at the same cutoff and on the same folded basis
+(NeighborSource.far, web/src/read/structure/neighbors.ts); tests/py-compile/test_far_atoms.py holds this rule to
+fastatoms.far_atoms on
+synthetic cases.
+
+The basis is the atoms' folded positions: wrapped into [0, 1) on a periodic axis, exact on an open one, so only an open
+axis (or a structure with no cell) has far atoms.
 
 The rules, in fastatoms' order:
   1. Per atom: a non-finite coordinate; a rounding error |x| * 2^-52 at or above 1e-3 of the cutoff.
@@ -17,8 +23,9 @@ from __future__ import annotations
 import math
 
 import numpy as np
+from ase import Atoms
 
-from ..readers.record import PartialSite, Structure
+from ..model.atoms import FarMask
 
 # The limits of fastatoms' neighbor_internal.hpp and neighbor_list.cpp.
 MAX_EXTENT_IN_CUTOFFS = 1e6
@@ -214,36 +221,23 @@ def _vesin_box(pos, cell, periodic, free_axes, cutoff):
 
 
 def far_note(count: int) -> str:
-    """The one line that says atoms were dropped as far outside the cell: the page's warning shows it, and so does
-    `gemmy compile`'s. The wording is web/src/structure/far-atoms.ts's farNote."""
+    """The one line that says atoms were left out as far outside the cell: the page's warning shows it, and so does
+    `gemmy compile`'s. The wording is web/src/read/structure/far-atoms.ts's farNote."""
     if count == 1:
         return "1 atom far outside the cell was left out."
     return f"{count} atoms far outside the cell were left out."
 
 
-def drop_far_atoms(structure: Structure, periodic: tuple[bool, bool, bool], cutoff: float):
-    """The structure without its far atoms, at this neighbor cutoff: (structure, kept, dropped). `kept` lists each
-    kept atom's index in the given structure (None when nothing is dropped). Partly occupied sites follow their atoms,
-    and a dropped atom's partial site goes with it. A cutoff of zero searches no neighbors, so nothing is dropped."""
-    if cutoff <= 0.0 or not structure.atoms:
-        return structure, None, 0
-    frac = np.array([atom.fractional for atom in structure.atoms], dtype=float)
-    cell = np.array(structure.lattice, dtype=float)
-    far = set(far_atom_indices(frac @ cell, cell, periodic, cutoff))
-    if not far:
-        return structure, None, 0
-    kept = [i for i in range(len(structure.atoms)) if i not in far]
-    new_index = {old: new for new, old in enumerate(kept)}
-    partial = [
-        PartialSite(index=new_index[site.index], occupants=site.occupants)
-        for site in structure.partial
-        if site.index in new_index
-    ]
-    trimmed = Structure(
-        comment=structure.comment,
-        lattice=structure.lattice,
-        pbc=structure.pbc,
-        atoms=[structure.atoms[i] for i in kept],
-        partial=partial,
-    )
-    return trimmed, kept, len(far)
+def far_mask(atoms: Atoms, cutoff: float) -> FarMask:
+    """The atoms the neighbor search leaves out at this cutoff, by file index, sorted (the twin of NeighborSource.far).
+    A cutoff of zero searches no neighbors, so the mask is empty."""
+    cell = np.asarray(atoms.cell.array, dtype=float)
+    periodic = (bool(atoms.pbc[0]), bool(atoms.pbc[1]), bool(atoms.pbc[2]))
+    if cutoff <= 0.0 or len(atoms) == 0:
+        return FarMask(cutoff=cutoff, atoms=np.zeros(0, dtype=np.int32))
+    folded = np.asarray(atoms.get_scaled_positions(wrap=False), dtype=float)
+    for axis in range(3):
+        if periodic[axis]:
+            folded[:, axis] -= np.floor(folded[:, axis])
+    far = far_atom_indices(folded @ cell, cell, periodic, cutoff)
+    return FarMask(cutoff=cutoff, atoms=np.array(far, dtype=np.int32))

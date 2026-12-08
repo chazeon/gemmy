@@ -1,0 +1,4 @@
+{
+  "bonds": [{"a": "C", "b": "C", "min": 0.9, "max": 1.1, "complete": "none"}],
+  "cells": {"periodic": [true, true, true], "whole_molecules": true, "box": {"a": [0, 0.5]}}
+}

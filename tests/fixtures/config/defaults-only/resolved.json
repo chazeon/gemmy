@@ -1,0 +1,135 @@
+{
+  "structure": null,
+  "types": {},
+  "elements": {},
+  "element_styles": {},
+  "scheme": {
+    "atoms": "auto",
+    "bonds": "atoms"
+  },
+  "materials": {
+    "matte": {
+      "type": "principled",
+      "base_color": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "roughness": 0.6,
+      "metallic": 0.0,
+      "alpha": 1.0
+    },
+    "bond": {
+      "type": "principled",
+      "base_color": [
+        0.85,
+        0.85,
+        0.85,
+        1.0
+      ],
+      "roughness": 0.4,
+      "metallic": 0.0,
+      "alpha": 1.0
+    },
+    "polyhedron": {
+      "type": "principled",
+      "base_color": [
+        0.2,
+        0.6,
+        1.0,
+        1.0
+      ],
+      "roughness": 0.2,
+      "metallic": 0.0,
+      "alpha": 1.0
+    },
+    "metal": {
+      "type": "principled",
+      "base_color": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "roughness": 0.15,
+      "metallic": 0.9,
+      "alpha": 1.0
+    },
+    "glass": {
+      "type": "principled",
+      "base_color": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "roughness": 0.05,
+      "metallic": 0.0,
+      "alpha": 0.2
+    }
+  },
+  "cell": {
+    "periodic": null,
+    "cartesian_limits": {
+      "x": [
+        -1000,
+        2000
+      ],
+      "y": [
+        -1000,
+        2000
+      ],
+      "z": [
+        -1000,
+        2000
+      ]
+    },
+    "eps": 0.0001,
+    "box": {},
+    "whole_molecules": null
+  },
+  "bonds": [],
+  "bond_styles": [],
+  "polyhedra": [],
+  "polyhedron_styles": [],
+  "clusters": [],
+  "displacements": {
+    "enabled": false,
+    "style": "arrow",
+    "scale": 1.0,
+    "data_file": null,
+    "include_hidden": false,
+    "shell_of": null,
+    "inward": "outside"
+  },
+  "labels": {
+    "file": null,
+    "labeler": null,
+    "elements": {}
+  },
+  "select": {
+    "labels": [],
+    "indices": [],
+    "shell_of": null
+  },
+  "highlight": {
+    "shell_of": null,
+    "ghost_opacity": 0.35,
+    "ghost_saturation": 0.3,
+    "ghost_value": 0.95
+  },
+  "motion": {
+    "hysteresis": 0.05,
+    "debounce": 3,
+    "window": 64,
+    "keep_centered": null
+  },
+  "input": {
+    "convention": null
+  },
+  "detection": {
+    "tolerance": 0.15,
+    "metal_pairs": false
+  }
+}

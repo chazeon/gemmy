@@ -1,13 +1,13 @@
 /**
  * The scanner test driver's loop (design docs/plans/trajectory-clean-design.md, §7.3): one request per line in, one
- * reply per line out, in request order. The protocol types are below. The scanner and the frame text function are passed in, so this file imports only the contract
- * types: the bundle that runs it (tests/scan_cli.py) names the scanner's modules, and it is absent until Track A has
- * written them.
+ * reply per line out, in request order. The protocol types are below. The scanner is passed in, so this file imports
+ * only the contract types: the bundle that runs it (tests/scan_cli.py) names the scanner's module.
  *
  * Request: the whole file as base64, its name, and the split points. The pushes are the slices between the splits, and
- * the last push is final. Reply: the frames, or the one framing error (frame and text), as FrameError carries them.
+ * the last push is final. Reply: the frames (number, timestep, start, end: a frame is its byte range), or the one
+ * framing error (frame and text), as FrameError carries them.
  */
-import type { CreateScanner, FrameError, FrameRef, FrameTextOf } from "../src/scan/types";
+import { type CreateScanner, type FrameError, type FrameRef } from "../src/read/scan/types";
 
 /** One request line. */
 export interface ScanRequest {
@@ -25,7 +25,6 @@ export interface ScanReplyFrame {
   readonly timestep: number | null;
   readonly start: number;
   readonly end: number;
-  readonly canonical: string;
 }
 
 /** The reply when the file scans. */
@@ -62,15 +61,16 @@ function isFrameError(error: unknown): error is FrameError {
 }
 
 /** Scans one request and builds its reply. The frames before a framing error are dropped, as the page drops them. */
-export function scanRequest(request: ScanRequest, create: CreateScanner, frameText: FrameTextOf): ScanReply {
+export function scanRequest(request: ScanRequest, create: CreateScanner): ScanReply {
   const bytes = decodeBase64(request.bytes);
   const pieces = pushesOf(bytes, request.splits ?? []);
   const scanner = create(request.name);
   const refs: FrameRef[] = [];
   try {
-    pieces.forEach((piece, index) => {
-      refs.push(...scanner.push(piece, index === pieces.length - 1));
+    pieces.forEach((piece) => {
+      refs.push(...scanner.push(piece));
     });
+    refs.push(...scanner.finish());
   } catch (error) {
     if (isFrameError(error)) return { error: { frame: error.frame, text: error.text } };
     throw error;
@@ -80,11 +80,6 @@ export function scanRequest(request: ScanRequest, create: CreateScanner, frameTe
     timestep: ref.timestep,
     start: ref.start,
     end: ref.end,
-    canonical: frameText(
-      bytes.subarray(ref.start, ref.end),
-      ref,
-      ref.header === null ? null : bytes.subarray(ref.header.start, ref.header.end),
-    ),
   }));
   return { frames, droppedTail: scanner.end?.droppedTail ?? false };
 }
@@ -95,12 +90,11 @@ export function scanRequest(request: ScanRequest, create: CreateScanner, frameTe
  */
 export function runScanLoop(
   create: CreateScanner,
-  frameText: FrameTextOf,
   onLine: (handle: (line: string) => void) => void,
   write: (text: string) => void,
 ): void {
   onLine((line) => {
-    const reply = scanRequest(JSON.parse(line) as ScanRequest, create, frameText);
+    const reply = scanRequest(JSON.parse(line) as ScanRequest, create);
     write(`${JSON.stringify(reply)}\n`);
   });
 }

@@ -1,4 +1,5 @@
-"""The XDATCAR machine (web/src/scan/README.md, Machine: XDATCAR). Lookahead 7: a header is recognized from the line
+"""The XDATCAR machine (web/src/read/scan/README.md, Machine: XDATCAR). Lookahead 7: a header is recognized from the
+line
 that starts it and the seven lines after it. A step consumes a whole header with its configuration line, so the
 machine returns how many lines it used."""
 
@@ -18,6 +19,7 @@ from .classify import (
 )
 from .lines import Line
 from .log import ByteRange, FrameLog
+from .machine import ScanStep
 
 LOOKAHEAD = 7
 MIN_ROW_FIELDS = 3
@@ -39,30 +41,32 @@ class State:
     governing_n: int = 0
 
 
-def step(state: State, window: list[Line], at_end: bool, log: FrameLog) -> int:
-    """Processes the first line of the window; returns how many lines it consumed. `at_end`: the window's last line is
+def step(state: State, scan: ScanStep) -> int:
+    """Processes the first line of the window; returns how many lines it consumed. `scan.end`: the window's last line is
     the last line of the input (README, Lookahead)."""
-    bodies = [item.body for item in window]
+    bodies = [item.body for item in scan.window]
     if state.mode == START:
-        return _start(state, window, bodies, at_end, log)
+        return _start(state, scan, bodies)
     if state.mode == ROWS:
-        _rows(state, window, bodies, at_end, log)
+        _rows(state, scan, bodies)
         return 1
     if state.mode == AFTER:
-        return _after(state, window, bodies, at_end, log)
+        return _after(state, scan, bodies)
     return 1
 
 
-def _start(state: State, window: list[Line], bodies: list[bytes], at_end: bool, log: FrameLog) -> int:
-    verdict = match_header(bodies, at_end, cut=not window[-1].terminated)
+def _start(state: State, scan: ScanStep, bodies: list[bytes]) -> int:
+    window = scan.window
+    verdict = match_header(bodies, scan.end, cut=not window[-1].terminated)
     if verdict is Match.YES:
-        return _begin_header(state, window, log)
+        return _begin_header(state, window, scan.log)
     if verdict is Match.PREFIX:
         state.mode = TAIL
     return 1
 
 
-def _rows(state: State, window: list[Line], bodies: list[bytes], at_end: bool, log: FrameLog) -> None:
+def _rows(state: State, scan: ScanStep, bodies: list[bytes]) -> None:
+    window, at_end, log = scan.window, scan.end, scan.log
     line = window[0]
     if not line.terminated and (is_configuration(line.body) or is_configuration_prefix(line.body)):
         # Decided 25: a configuration line where rows are expected is never an atom row. Unterminated, whole or cut
@@ -114,7 +118,8 @@ def _cut_row(state: State, line: Line, log: FrameLog) -> None:
         state.mode = TAIL
 
 
-def _after(state: State, window: list[Line], bodies: list[bytes], at_end: bool, log: FrameLog) -> int:
+def _after(state: State, scan: ScanStep, bodies: list[bytes]) -> int:
+    window, at_end, log = scan.window, scan.end, scan.log
     line = window[0]
     verdict = match_header(bodies, at_end, cut=not window[-1].terminated)
     if verdict is Match.YES:

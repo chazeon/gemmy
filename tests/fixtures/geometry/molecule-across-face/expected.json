@@ -1,0 +1,108 @@
+{
+  "describes": "E§3.4, member offsets",
+  "read": {
+    "fractions": [
+      [
+        [
+          0.92,
+          0.5,
+          0.5
+        ],
+        [
+          0.06,
+          0.5,
+          0.5
+        ]
+      ]
+    ],
+    "image_flags": [
+      [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ]
+      ]
+    ],
+    "unwrapped": [
+      [
+        [
+          0.92,
+          0.5,
+          0.5
+        ],
+        [
+          0.06,
+          0.5,
+          0.5
+        ]
+      ]
+    ],
+    "cell_kind": "file",
+    "periodic": [
+      true,
+      true,
+      true
+    ]
+  },
+  "compile": {
+    "bond_shifts": [
+      {
+        "a": 0,
+        "b": 1,
+        "shift": [
+          1,
+          0,
+          0
+        ]
+      }
+    ],
+    "molecules": [
+      {
+        "members": [
+          0,
+          1
+        ],
+        "offsets": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            0,
+            0
+          ]
+        ]
+      }
+    ],
+    "images": [
+      [
+        {
+          "atom": 0,
+          "shift": [
+            0,
+            0,
+            0
+          ],
+          "origin": "placed"
+        },
+        {
+          "atom": 1,
+          "shift": [
+            1,
+            0,
+            0
+          ],
+          "origin": "placed"
+        }
+      ]
+    ]
+  }
+}

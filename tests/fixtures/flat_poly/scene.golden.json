@@ -1,4 +1,98 @@
 {
+ "arrows": [],
+ "atoms": [
+  {
+   "key": "0@0,0,0",
+   "material": "matte|principled,0.13333333333333333,0.2784313725490196,0.8627450980392157,1,0.6,0,1",
+   "point": "0@0,0,0",
+   "radius": 0.66
+  },
+  {
+   "key": "10@0,0,0",
+   "material": "matte|principled,0.2980392156862745,0.2980392156862745,0.2980392156862745,1,0.6,0,1",
+   "point": "10@0,0,0",
+   "radius": 0.38
+  },
+  {
+   "key": "11@0,0,0",
+   "material": "matte|principled,0.2980392156862745,0.2980392156862745,0.2980392156862745,1,0.6,0,1",
+   "point": "11@0,0,0",
+   "radius": 0.38
+  },
+  {
+   "key": "12@0,0,0",
+   "material": "matte|principled,0.996078431372549,0.21568627450980393,0.7098039215686275,1,0.6,0,1",
+   "point": "12@0,0,0",
+   "radius": 0.29
+  },
+  {
+   "key": "13@0,0,0",
+   "material": "matte|principled,0.6901960784313725,0.7254901960784313,0.9019607843137255,1,0.6,0,1",
+   "point": "13@0,0,0",
+   "radius": 0.285
+  },
+  {
+   "key": "14@0,0,0",
+   "material": "matte|principled,0.6901960784313725,0.7254901960784313,0.9019607843137255,1,0.6,0,1",
+   "point": "14@0,0,0",
+   "radius": 0.285
+  },
+  {
+   "key": "1@0,0,0",
+   "material": "matte|principled,0.996078431372549,0.011764705882352941,0,1,0.6,0,1",
+   "point": "1@0,0,0",
+   "radius": 0.33
+  },
+  {
+   "key": "2@0,0,0",
+   "material": "matte|principled,0.996078431372549,0.011764705882352941,0,1,0.6,0,1",
+   "point": "2@0,0,0",
+   "radius": 0.33
+  },
+  {
+   "key": "3@0,0,0",
+   "material": "matte|principled,0.996078431372549,0.011764705882352941,0,1,0.6,0,1",
+   "point": "3@0,0,0",
+   "radius": 0.33
+  },
+  {
+   "key": "4@0,0,0",
+   "material": "matte|principled,0.996078431372549,0.011764705882352941,0,1,0.6,0,1",
+   "point": "4@0,0,0",
+   "radius": 0.33
+  },
+  {
+   "key": "5@0,0,0",
+   "material": "matte|principled,0.8,0.8,0.8,1,0.6,0,1",
+   "point": "5@0,0,0",
+   "radius": 0.3
+  },
+  {
+   "key": "6@0,0,0",
+   "material": "matte|principled,0.2980392156862745,0.2980392156862745,0.2980392156862745,1,0.6,0,1",
+   "point": "6@0,0,0",
+   "radius": 0.38
+  },
+  {
+   "key": "7@0,0,0",
+   "material": "matte|principled,0.2980392156862745,0.2980392156862745,0.2980392156862745,1,0.6,0,1",
+   "point": "7@0,0,0",
+   "radius": 0.38
+  },
+  {
+   "key": "8@0,0,0",
+   "material": "matte|principled,0.2980392156862745,0.2980392156862745,0.2980392156862745,1,0.6,0,1",
+   "point": "8@0,0,0",
+   "radius": 0.38
+  },
+  {
+   "key": "9@0,0,0",
+   "material": "matte|principled,0.2980392156862745,0.2980392156862745,0.2980392156862745,1,0.6,0,1",
+   "point": "9@0,0,0",
+   "radius": 0.38
+  }
+ ],
+ "bonds": [],
  "cell": {
   "origin": [
    0.0,
@@ -23,6 +117,7 @@
    ]
   ]
  },
+ "clusters": [],
  "display_box": {
   "origin": [
    0.0,
@@ -47,44 +142,9 @@
    ]
   ]
  },
+ "made_up_box": null,
  "materials": {
-  "bond": {
-   "alpha": 1.0,
-   "base_color": [
-    0.85,
-    0.85,
-    0.85,
-    1.0
-   ],
-   "metallic": 0.0,
-   "roughness": 0.4,
-   "type": "principled"
-  },
-  "glass": {
-   "alpha": 0.2,
-   "base_color": [
-    0.8,
-    0.8,
-    0.8,
-    1.0
-   ],
-   "metallic": 0.0,
-   "roughness": 0.05,
-   "type": "principled"
-  },
-  "matte": {
-   "alpha": 1.0,
-   "base_color": [
-    0.8,
-    0.8,
-    0.8,
-    1.0
-   ],
-   "metallic": 0.0,
-   "roughness": 0.6,
-   "type": "principled"
-  },
-  "matte_0p1333_0p2784_0p8627_1p0000": {
+  "matte|principled,0.13333333333333333,0.2784313725490196,0.8627450980392157,1,0.6,0,1": {
    "alpha": 1.0,
    "base_color": [
     0.133333,
@@ -96,7 +156,7 @@
    "roughness": 0.6,
    "type": "principled"
   },
-  "matte_0p2980_0p2980_0p2980_1p0000": {
+  "matte|principled,0.2980392156862745,0.2980392156862745,0.2980392156862745,1,0.6,0,1": {
    "alpha": 1.0,
    "base_color": [
     0.298039,
@@ -108,7 +168,7 @@
    "roughness": 0.6,
    "type": "principled"
   },
-  "matte_0p6902_0p7255_0p9020_1p0000": {
+  "matte|principled,0.6901960784313725,0.7254901960784313,0.9019607843137255,1,0.6,0,1": {
    "alpha": 1.0,
    "base_color": [
     0.690196,
@@ -120,7 +180,19 @@
    "roughness": 0.6,
    "type": "principled"
   },
-  "matte_0p9961_0p0118_0p0000_1p0000": {
+  "matte|principled,0.8,0.8,0.8,1,0.6,0,1": {
+   "alpha": 1.0,
+   "base_color": [
+    0.8,
+    0.8,
+    0.8,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6,
+   "type": "principled"
+  },
+  "matte|principled,0.996078431372549,0.011764705882352941,0,1,0.6,0,1": {
    "alpha": 1.0,
    "base_color": [
     0.996078,
@@ -132,7 +204,7 @@
    "roughness": 0.6,
    "type": "principled"
   },
-  "matte_0p9961_0p2157_0p7098_1p0000": {
+  "matte|principled,0.996078431372549,0.21568627450980393,0.7098039215686275,1,0.6,0,1": {
    "alpha": 1.0,
    "base_color": [
     0.996078,
@@ -144,31 +216,7 @@
    "roughness": 0.6,
    "type": "principled"
   },
-  "metal": {
-   "alpha": 1.0,
-   "base_color": [
-    0.8,
-    0.8,
-    0.8,
-    1.0
-   ],
-   "metallic": 0.9,
-   "roughness": 0.15,
-   "type": "principled"
-  },
-  "polyhedron": {
-   "alpha": 1.0,
-   "base_color": [
-    0.2,
-    0.6,
-    1.0,
-    1.0
-   ],
-   "metallic": 0.0,
-   "roughness": 0.2,
-   "type": "principled"
-  },
-  "polyhedron_0p1333_0p2784_0p8627_1p0000": {
+  "polyhedron|principled,0.13333333333333333,0.2784313725490196,0.8627450980392157,1,0.2,0,1": {
    "alpha": 1.0,
    "base_color": [
     0.133333,
@@ -180,7 +228,7 @@
    "roughness": 0.2,
    "type": "principled"
   },
-  "polyhedron_0p8000_0p8000_0p8000_1p0000": {
+  "polyhedron|principled,0.8,0.8,0.8,1,0.2,0,1": {
    "alpha": 1.0,
    "base_color": [
     0.8,
@@ -193,6 +241,11 @@
    "type": "principled"
   }
  },
+ "origin": [
+  0.0,
+  0.0,
+  0.0
+ ],
  "points": [
   {
    "element": "Cu",
@@ -201,7 +254,7 @@
     0.5,
     0.5
    ],
-   "id": "p0",
+   "key": "0@0,0,0",
    "label": "Cu",
    "position": [
     5.0,
@@ -211,157 +264,13 @@
    "ref": "0"
   },
   {
-   "element": "O",
-   "fractional": [
-    0.7,
-    0.5,
-    0.5
-   ],
-   "id": "p1",
-   "label": "O",
-   "position": [
-    7.0,
-    5.0,
-    5.0
-   ],
-   "ref": "1"
-  },
-  {
-   "element": "O",
-   "fractional": [
-    0.3,
-    0.5,
-    0.5
-   ],
-   "id": "p2",
-   "label": "O",
-   "position": [
-    3.0,
-    5.0,
-    5.0
-   ],
-   "ref": "2"
-  },
-  {
-   "element": "O",
-   "fractional": [
-    0.5,
-    0.7,
-    0.5
-   ],
-   "id": "p3",
-   "label": "O",
-   "position": [
-    5.0,
-    7.0,
-    5.0
-   ],
-   "ref": "3"
-  },
-  {
-   "element": "O",
-   "fractional": [
-    0.5,
-    0.3,
-    0.5
-   ],
-   "id": "p4",
-   "label": "O",
-   "position": [
-    5.0,
-    3.0,
-    5.0
-   ],
-   "ref": "4"
-  },
-  {
-   "element": "X",
-   "fractional": [
-    0.5,
-    0.5,
-    0.2
-   ],
-   "id": "p5",
-   "label": "X",
-   "position": [
-    5.0,
-    5.0,
-    2.0
-   ],
-   "ref": "5"
-  },
-  {
-   "element": "C",
-   "fractional": [
-    0.639,
-    0.5,
-    0.2
-   ],
-   "id": "p6",
-   "label": "C",
-   "position": [
-    6.39,
-    5.0,
-    2.0
-   ],
-   "ref": "6"
-  },
-  {
-   "element": "C",
-   "fractional": [
-    0.5695,
-    0.620378,
-    0.2
-   ],
-   "id": "p7",
-   "label": "C",
-   "position": [
-    5.695,
-    6.203775,
-    2.0
-   ],
-   "ref": "7"
-  },
-  {
-   "element": "C",
-   "fractional": [
-    0.4305,
-    0.620378,
-    0.2
-   ],
-   "id": "p8",
-   "label": "C",
-   "position": [
-    4.305,
-    6.203775,
-    2.0
-   ],
-   "ref": "8"
-  },
-  {
-   "element": "C",
-   "fractional": [
-    0.361,
-    0.5,
-    0.2
-   ],
-   "id": "p9",
-   "label": "C",
-   "position": [
-    3.61,
-    5.0,
-    2.0
-   ],
-   "ref": "9"
-  },
-  {
    "element": "C",
    "fractional": [
     0.4305,
     0.379622,
     0.2
    ],
-   "id": "p10",
+   "key": "10@0,0,0",
    "label": "C",
    "position": [
     4.305,
@@ -377,7 +286,7 @@
     0.379622,
     0.2
    ],
-   "id": "p11",
+   "key": "11@0,0,0",
    "label": "C",
    "position": [
     5.695,
@@ -393,7 +302,7 @@
     0.2,
     0.8
    ],
-   "id": "p12",
+   "key": "12@0,0,0",
    "label": "Ne",
    "position": [
     2.0,
@@ -409,7 +318,7 @@
     0.2,
     0.8
    ],
-   "id": "p13",
+   "key": "13@0,0,0",
    "label": "F",
    "position": [
     0.1,
@@ -425,7 +334,7 @@
     0.2,
     0.8
    ],
-   "id": "p14",
+   "key": "14@0,0,0",
    "label": "F",
    "position": [
     3.9,
@@ -433,173 +342,198 @@
     8.0
    ],
    "ref": "14"
+  },
+  {
+   "element": "O",
+   "fractional": [
+    0.7,
+    0.5,
+    0.5
+   ],
+   "key": "1@0,0,0",
+   "label": "O",
+   "position": [
+    7.0,
+    5.0,
+    5.0
+   ],
+   "ref": "1"
+  },
+  {
+   "element": "O",
+   "fractional": [
+    0.3,
+    0.5,
+    0.5
+   ],
+   "key": "2@0,0,0",
+   "label": "O",
+   "position": [
+    3.0,
+    5.0,
+    5.0
+   ],
+   "ref": "2"
+  },
+  {
+   "element": "O",
+   "fractional": [
+    0.5,
+    0.7,
+    0.5
+   ],
+   "key": "3@0,0,0",
+   "label": "O",
+   "position": [
+    5.0,
+    7.0,
+    5.0
+   ],
+   "ref": "3"
+  },
+  {
+   "element": "O",
+   "fractional": [
+    0.5,
+    0.3,
+    0.5
+   ],
+   "key": "4@0,0,0",
+   "label": "O",
+   "position": [
+    5.0,
+    3.0,
+    5.0
+   ],
+   "ref": "4"
+  },
+  {
+   "element": "X",
+   "fractional": [
+    0.5,
+    0.5,
+    0.2
+   ],
+   "key": "5@0,0,0",
+   "label": "X",
+   "position": [
+    5.0,
+    5.0,
+    2.0
+   ],
+   "ref": "5"
+  },
+  {
+   "element": "C",
+   "fractional": [
+    0.639,
+    0.5,
+    0.2
+   ],
+   "key": "6@0,0,0",
+   "label": "C",
+   "position": [
+    6.39,
+    5.0,
+    2.0
+   ],
+   "ref": "6"
+  },
+  {
+   "element": "C",
+   "fractional": [
+    0.5695,
+    0.620378,
+    0.2
+   ],
+   "key": "7@0,0,0",
+   "label": "C",
+   "position": [
+    5.695,
+    6.203775,
+    2.0
+   ],
+   "ref": "7"
+  },
+  {
+   "element": "C",
+   "fractional": [
+    0.4305,
+    0.620378,
+    0.2
+   ],
+   "key": "8@0,0,0",
+   "label": "C",
+   "position": [
+    4.305,
+    6.203775,
+    2.0
+   ],
+   "ref": "8"
+  },
+  {
+   "element": "C",
+   "fractional": [
+    0.361,
+    0.5,
+    0.2
+   ],
+   "key": "9@0,0,0",
+   "label": "C",
+   "position": [
+    3.61,
+    5.0,
+    2.0
+   ],
+   "ref": "9"
   }
  ],
- "primitives": {
-  "atoms": [
-   {
-    "element": "Cu",
-    "id": "atom_0_Cu",
-    "label": "Cu",
-    "material_id": "matte_0p1333_0p2784_0p8627_1p0000",
-    "point_id": "p0",
-    "radius": 0.66
-   },
-   {
-    "element": "O",
-    "id": "atom_1_O",
-    "label": "O",
-    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
-    "point_id": "p1",
-    "radius": 0.33
-   },
-   {
-    "element": "O",
-    "id": "atom_2_O",
-    "label": "O",
-    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
-    "point_id": "p2",
-    "radius": 0.33
-   },
-   {
-    "element": "O",
-    "id": "atom_3_O",
-    "label": "O",
-    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
-    "point_id": "p3",
-    "radius": 0.33
-   },
-   {
-    "element": "O",
-    "id": "atom_4_O",
-    "label": "O",
-    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
-    "point_id": "p4",
-    "radius": 0.33
-   },
-   {
-    "element": "X",
-    "id": "atom_5_X",
-    "label": "X",
-    "material_id": "matte",
-    "point_id": "p5",
-    "radius": 0.3
-   },
-   {
-    "element": "C",
-    "id": "atom_6_C",
-    "label": "C",
-    "material_id": "matte_0p2980_0p2980_0p2980_1p0000",
-    "point_id": "p6",
-    "radius": 0.38
-   },
-   {
-    "element": "C",
-    "id": "atom_7_C",
-    "label": "C",
-    "material_id": "matte_0p2980_0p2980_0p2980_1p0000",
-    "point_id": "p7",
-    "radius": 0.38
-   },
-   {
-    "element": "C",
-    "id": "atom_8_C",
-    "label": "C",
-    "material_id": "matte_0p2980_0p2980_0p2980_1p0000",
-    "point_id": "p8",
-    "radius": 0.38
-   },
-   {
-    "element": "C",
-    "id": "atom_9_C",
-    "label": "C",
-    "material_id": "matte_0p2980_0p2980_0p2980_1p0000",
-    "point_id": "p9",
-    "radius": 0.38
-   },
-   {
-    "element": "C",
-    "id": "atom_10_C",
-    "label": "C",
-    "material_id": "matte_0p2980_0p2980_0p2980_1p0000",
-    "point_id": "p10",
-    "radius": 0.38
-   },
-   {
-    "element": "C",
-    "id": "atom_11_C",
-    "label": "C",
-    "material_id": "matte_0p2980_0p2980_0p2980_1p0000",
-    "point_id": "p11",
-    "radius": 0.38
-   },
-   {
-    "element": "Ne",
-    "id": "atom_12_Ne",
-    "label": "Ne",
-    "material_id": "matte_0p9961_0p2157_0p7098_1p0000",
-    "point_id": "p12",
-    "radius": 0.29
-   },
-   {
-    "element": "F",
-    "id": "atom_13_F",
-    "label": "F",
-    "material_id": "matte_0p6902_0p7255_0p9020_1p0000",
-    "point_id": "p13",
-    "radius": 0.285
-   },
-   {
-    "element": "F",
-    "id": "atom_14_F",
-    "label": "F",
-    "material_id": "matte_0p6902_0p7255_0p9020_1p0000",
-    "point_id": "p14",
-    "radius": 0.285
-   }
-  ],
+ "polyhedra": [
+  {
+   "center": "0@0,0,0",
+   "entity": "0|0",
+   "key": "0@0,0,0|0|0|0",
+   "ligands": [
+    "1@0,0,0",
+    "2@0,0,0",
+    "3@0,0,0",
+    "4@0,0,0"
+   ],
+   "material": "polyhedron|principled,0.13333333333333333,0.2784313725490196,0.8627450980392157,1,0.2,0,1",
+   "mode": "topology_locked",
+   "name": "CuO4",
+   "rule": 0,
+   "topology": "t:0@0,0,0|0|0|0"
+  },
+  {
+   "center": "5@0,0,0",
+   "entity": "5|1",
+   "key": "5@0,0,0|1|0|0",
+   "ligands": [
+    "6@0,0,0",
+    "7@0,0,0",
+    "8@0,0,0",
+    "9@0,0,0",
+    "10@0,0,0",
+    "11@0,0,0"
+   ],
+   "material": "polyhedron|principled,0.8,0.8,0.8,1,0.2,0,1",
+   "mode": "topology_locked",
+   "name": "C6ring",
+   "rule": 1,
+   "topology": "t:5@0,0,0|1|0|0"
+  }
+ ],
+ "rules": {
   "bonds": [],
-  "displacements": [],
+  "clusters": [],
   "polyhedra": [
-   {
-    "center_point_id": "p0",
-    "id": "poly_0_CuO4",
-    "ligand_point_ids": [
-     "p1",
-     "p2",
-     "p3",
-     "p4"
-    ],
-    "material_id": "polyhedron_0p1333_0p2784_0p8627_1p0000",
-    "name": "CuO4",
-    "per_frame_topology": {
-     "0": "topo_0"
-    },
-    "topology_id": "topo_0",
-    "topology_mode": "topology_locked"
-   },
-   {
-    "center_point_id": "p5",
-    "id": "poly_1_C6ring",
-    "ligand_point_ids": [
-     "p6",
-     "p7",
-     "p8",
-     "p9",
-     "p10",
-     "p11"
-    ],
-    "material_id": "polyhedron_0p8000_0p8000_0p8000_1p0000",
-    "name": "C6ring",
-    "per_frame_topology": {
-     "0": "topo_1"
-    },
-    "topology_id": "topo_1",
-    "topology_mode": "topology_locked"
-   }
+   "CuO4",
+   "C6ring",
+   "NeF2"
   ]
  },
- "schema_version": 5,
+ "schema_version": 6,
  "source_comment": "POSCAR",
  "topologies": [
   {
@@ -625,12 +559,13 @@
      1
     ]
    ],
-   "id": "topo_0",
-   "point_ids": [
-    "p1",
-    "p2",
-    "p3",
-    "p4"
+   "key": "t:0@0,0,0|0|0|0",
+   "kind": "hull",
+   "points": [
+    "1@0,0,0",
+    "2@0,0,0",
+    "3@0,0,0",
+    "4@0,0,0"
    ]
   },
   {
@@ -676,14 +611,15 @@
      4
     ]
    ],
-   "id": "topo_1",
-   "point_ids": [
-    "p6",
-    "p7",
-    "p8",
-    "p9",
-    "p10",
-    "p11"
+   "key": "t:5@0,0,0|1|0|0",
+   "kind": "hull",
+   "points": [
+    "6@0,0,0",
+    "7@0,0,0",
+    "8@0,0,0",
+    "9@0,0,0",
+    "10@0,0,0",
+    "11@0,0,0"
    ]
   }
  ]

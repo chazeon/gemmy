@@ -9,10 +9,11 @@ from __future__ import annotations
 import os
 import warnings
 from collections.abc import Callable
+from pathlib import Path
 
 from .ase_reader import AseReader
 from .fastatoms_reader import FastatomsReader
-from .formats import FASTATOMS_FORMATS
+from .formats import ASE_ONLY_FORMATS, FASTATOMS_FORMATS, format_by_name
 
 READER_ENV = "GEMMY_READER"
 READERS = {"ase": AseReader(), "fastatoms": FastatomsReader()}
@@ -42,6 +43,13 @@ def active_reader_name() -> str:
                 STACKLEVEL_OF_LOADER_CALLER,
             )
     return _chosen
+
+
+def backend_for(path: Path) -> str:
+    """The backend a read of `path` uses: ASE for a PDB or GRO (ASE_ONLY_FORMATS, whatever the process chose), else the
+    process's choice. A PDB or GRO is told by its name, which reads no file, so the reader's own checks (ASE's presence)
+    come first."""
+    return "ase" if format_by_name(path) in ASE_ONLY_FORMATS else active_reader_name()
 
 
 def reset_reader_choice() -> None:

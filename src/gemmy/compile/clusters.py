@@ -6,7 +6,7 @@ Each cluster is found once, as a periodic pattern, from the whole unit cell (not
 then placed with the display-box rule of sites.base_box, applied to its centroid: one copy for every lattice translation
 that puts the centroid in the box, so a cluster the box crops still shows, and a centroid on a box face gives two
 clusters, as a polyhedron center on a face gives two polyhedra. The c60 example (examples/c60) gives its 63
-cages in a window of [0, 2] on each axis (tests/test_clusters.py).
+cages in a window of [0, 2] on each axis (tests/py-compile/test_clusters.py).
 
 A walk keeps the image shift of every atom it reaches. A molecule walk that reaches an atom again with another shift is
 a periodic network, not a molecule: it is dropped, with a warning. A ring is a cycle of such images, closed within the
@@ -14,7 +14,7 @@ rule's max_size. Every search runs on a step budget (MAX_CLUSTER_SEARCH_STEPS): 
 a warning that says the search was cut short.
 
 Order: rules in config order; within a rule, base atoms in index order and neighbors in graph order, then copies in
-box_shifts order. web/src/compile/clusters.ts findClusters agrees item for item.
+box_shifts order. web/src/build/compile/clusters.ts findClusters agrees item for item.
 """
 
 from __future__ import annotations
@@ -25,22 +25,22 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..config import ClusterRule
-from ..scene import Vec3
+from ..model.wire import Vec3
 from .bonds import NeighborGraph, add_shifts
 from .lattice import MIN_POLYGON_CORNERS, Line, box_shifts, convex_hull_faces, is_planar, shape_of
 from .polyhedra import with_back_faces
-from .sites import PointKey, Site, rule_name_matches
+from .sites import PointKey, Site, is_excepted, rule_names, within_window
 
 # The most steps one rule's searches may take: each neighbor a search looks at, and each node it writes into a path.
 # The largest structure measured (its ring rule) takes about 70 thousand steps; the budget is
-# about 14 times that. The same value as MAX_CLUSTER_SEARCH_STEPS in web/src/compile/clusters.ts
-# (tests/test_ts_clusters.py checks they match).
+# about 14 times that. The same value as MAX_CLUSTER_SEARCH_STEPS in web/src/build/compile/clusters.ts
+# (tests/compile/test_ts_clusters.py checks they match).
 MAX_CLUSTER_SEARCH_STEPS = 1_000_000
 
 # A flat ring (a rule with flat = true) has every atom within this distance (A) of its plane: the plane through the
 # centroid whose normal is the ring's area vector (Newell's method). Benzene and the aromatic rings of proteins are flat
 # to a few hundredths of an A; the chair of cyclohexane puckers by a quarter of an A. The same value as
-# RING_FLAT_TOLERANCE in web/src/compile/clusters.ts (tests/test_shared_constants.py checks they match).
+# RING_FLAT_TOLERANCE in web/src/build/compile/clusters.ts (tests/py-config/test_shared_constants.py checks they match).
 RING_FLAT_TOLERANCE = 0.1
 
 
@@ -173,7 +173,7 @@ def _walk_group(start: int, rule: ClusterRule, hood: Neighborhood, budget: _Budg
 
 def _molecule_faces(members: list[Site]) -> list[tuple[int, int, int]]:
     positions = [m.position for m in members]
-    faces = convex_hull_faces(positions)
+    faces = convex_hull_faces(positions, [m.index for m in members])
     if faces and is_planar(positions):
         # A flat polygon has no inside: each triangle is drawn from both sides, as compile/polyhedra.py does.
         faces = with_back_faces(faces)
@@ -327,14 +327,15 @@ def _ring_faces(members: list[Site]) -> list[tuple[int, int, int]]:
 
 
 def matching_atoms(rule: ClusterRule, site: Site) -> bool:
-    return any(rule_name_matches(rule.match, name, site) for name in rule.atoms)
+    """Whether the site is one of the rule's atom names and not one it leaves out (`except`)."""
+    return rule_names(rule.match, rule.atoms, site) and not is_excepted(rule.excluded, site)
 
 
 def is_flat_ring(positions: Sequence[Vec3]) -> bool:
     """Whether every corner lies within RING_FLAT_TOLERANCE of the ring's plane (Newell's normal through the centroid).
     A ring with no area has no plane, so it is not flat. The corners are first moved by the first corner, so the area
     and the offsets are sums of small differences: a ring far from the origin is as flat as one at it (the TypeScript
-    twin, web/src/compile/clusters.ts isFlatRing, does the same)."""
+    twin, web/src/build/compile/clusters.ts isFlatRing, does the same)."""
     corners = np.asarray(positions, dtype=float)
     corners = corners - corners[0]
     area = np.zeros(3)
@@ -352,7 +353,7 @@ def in_size_window(rule: ClusterRule, members: int) -> bool:
 
 
 def in_distance_window(rule: ClusterRule, distance: float) -> bool:
-    return rule.min_distance <= distance <= rule.max_distance
+    return within_window(rule.min_distance, rule.max_distance, distance)
 
 
 def max_members(rule: ClusterRule) -> int:

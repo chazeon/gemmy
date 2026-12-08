@@ -1,5 +1,5 @@
 # NaCl rock salt: plain spheres, Na larger than Cl, no bonds or polyhedra.
-# Same content as config.json (tests/test_examples.py checks they agree).
+# Same content as config.json (tests/cli/test_examples.py checks they agree).
 structure = "POSCAR"  # relative to this file
 bonds = []
 polyhedra = []

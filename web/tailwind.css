@@ -1,4 +1,4 @@
-/* Tailwind v4 for the React overlay (src/react) and its shadcn/ui components (src/components/ui). The preflight (the
+/* Tailwind v4 for the React overlay (src/app/react) and its shadcn/ui components (src/app/react/ui). The preflight (the
    base reset) is imported into the `base` layer, the theme and the utilities alongside it. build.mjs declares the
    layers as `theme, base, legacy, components, utilities`: the preflight is lowest, style.css is the `legacy` layer,
    which beats the preflight, and these utilities override both.
@@ -11,9 +11,9 @@
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @import "tw-animate-css";
 
-/* shadcn's dark variant: the class on <html> that ui/theme.ts sets when the page is dark (Dark, or Auto with a dark system) */
+/* shadcn's dark variant: the class on <html> that page/theme.ts sets when the page is dark (Dark, or Auto with a dark system) */
 @custom-variant dark (&:is(.dark *));
-/* the start screen (no scene: html[data-scene="none"], ui/layout-modes.ts): the scene's own controls hide with `no-scene:hidden` */
+/* the start screen (no scene: html[data-scene="none"], page/layout-modes.ts): the scene's own controls hide with `no-scene:hidden` */
 @custom-variant no-scene (html[data-scene="none"] &);
 
 @source "./src";
@@ -65,7 +65,7 @@
   --font-sans: var(--ui);
   --font-mono: var(--num);
 
-  /* the desktop layout (the dock as the stock Sidebar): one width above the phone's 640 px (ui/layout-modes.ts PHONE_MAX_WIDTH) */
+  /* the desktop layout (the dock as the stock Sidebar): one width above the phone's 640 px (page/layout-modes.ts PHONE_MAX_WIDTH) */
   --breakpoint-wide: 641px;
 
   --color-background: var(--bar);
@@ -84,7 +84,7 @@
   --color-accent-foreground: var(--fg);
   --color-destructive: var(--err);
 
-  /* shadcn's sidebar colors (components/ui/sidebar.tsx, the dock): the page's own tokens, as the rest above */
+  /* shadcn's sidebar colors (ui/sidebar.tsx, the dock): the page's own tokens, as the rest above */
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);

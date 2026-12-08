@@ -1,0 +1,333 @@
+# The test map: which areas a change touches, what each area depends on, and which tests prove it.
+#
+# Read by scripts/affected.py (check.sh --affected) and by tests/always/test_affected.py. Every path is relative to the repo
+# root. A glob: `*` matches within one path segment, `**` across segments, `?` one character.
+#
+# - [shared]: a changed file matching one of these runs the FULL check (contracts, build, infrastructure, vendor code).
+# - [always]: tests every affected run includes (static checks that cost nothing).
+# - [area.<name>]: `sources` are the files the area owns (every file under web/src and src/gemmy belongs to one area or
+#   to [shared]); `depends_on` lists the areas it imports directly (a Python-TypeScript parity test counts as an import:
+#   the TS area lists the Python area it is compared with); `pytest` (tests/<area>/) and `vitest` (web/test/<area>/) list
+#   the folder that holds the area's tests, and `e2e` (web/e2e) the specs that prove it. A test sits in the area that
+#   imports everything the test exercises, so it runs whenever any of those areas changes (directly or through a
+#   dependency). A file two areas share sits in one folder and the other area lists it by path.
+# Layers: docs/architecture.md. Areas named `py-*` are Python's; the rest are the viewer's.
+# This file is the only place the map lives. A new test file goes in its area's folder and needs no row: the folder
+# glob covers it (docs/testing.md, "Where tests live"). tests/always/test_affected.py fails if a file is in no area's list.
+
+[shared]
+globs = [
+  "tests/areas.toml", "scripts/**", "examples/**", "pyproject.toml", "setup.py", "uv.lock", ".gitignore",
+  "src/gemmy/model/**", "src/gemmy/settings.py", "src/gemmy/view.py", "src/gemmy/schemes/**", "src/gemmy/element_radii.json", "src/gemmy/defaults.json",
+  "src/gemmy/scene_version.json",
+  "tests/conftest.py", "tests/strict.py", "tests/golden.py", "tests/recording.py",
+  "tests/scan_cli.py", "tests/scan_clipped.py", "tests/scan_compare.py", "tests/scan_strategies.py",
+  "tests/slow_examples.py", "tests/cluster_structures.py",
+  "tests/ts_bundle.py", "tests/viewer_bundle.py", "tests/node_coverage.py", "tests/fixtures/**",
+  "tests/compile_parity.py", "tests/reader_rounding.py",
+  "web/vendor/**", "web/src/globals.d.ts", "web/src/build/motion/protocol.ts", "web/src/build/motion/pool-protocol.ts",
+  "web/src/build/schemes/registry.ts", "web/page.html", "web/style.css", "web/tailwind.css", "web/package.json",
+  "web/package-lock.json", "web/tsconfig.json", "web/vitest.config.ts", "web/playwright.config.ts", "web/biome.json",
+  "web/build.mjs", "web/test/entries/**", "web/test/support/**", "web/test/fixtures/**", "web/e2e/support/**",
+  "web/e2e/chrome.ts", "web/e2e/global-setup.ts", "web/e2e/global-teardown.ts", "web/e2e/run-state.ts",
+]
+
+[always]
+pytest = ["tests/always/**"]
+vitest = ["web/test/always/**"]
+
+# Files no test reads (a doc, a benchmark): a change here runs only the always list.
+[area.docs]
+sources = [
+  "docs/**", "README.md", "CLAUDE.md", "web/README.md", "src/gemmy/**/README.md", "web/src/**/README.md",
+  "web/bench/**", "web/assets/**", "web/e2e/MIGRATED.md",
+]
+depends_on = []
+
+# ---- The viewer (web/src), by layer: a lower area never imports a higher one (tests/always/test_ts_boundaries.py) ----
+
+[area.base]
+sources = [
+  "web/src/core/model/**", "web/src/core/errors.ts", "web/src/core/config.ts", "web/src/core/lib/**", "web/src/core/bytes/**", "web/src/core/geom/**",
+]
+depends_on = ["py-config"]
+pytest = ["tests/base/**"]
+vitest = ["web/test/base/**"]
+e2e = []
+
+[area.scan]
+sources = ["web/src/read/scan/**", "src/gemmy/readers/scan/**"]
+depends_on = ["base"]
+pytest = ["tests/scan/**"]
+vitest = ["web/test/scan/**"]
+e2e = []
+
+[area.gzip]
+sources = ["web/src/read/gzip/**", "web/native/gzindex/**", "web/vendor/gzindex/**"]
+depends_on = ["base"]
+pytest = []
+vitest = ["web/test/gzip/**"]
+e2e = []
+
+[area.structure]
+sources = ["web/src/read/structure/**"]
+depends_on = ["base", "scan", "py-readers"]
+pytest = ["tests/structure/**", "tests/readers/test_reader_contract.py"]
+vitest = ["web/test/structure/**"]
+e2e = []
+
+[area.binary]
+sources = ["web/src/read/binary/**"]
+depends_on = ["base", "structure"]
+pytest = ["tests/binary/**"]
+vitest = ["web/test/binary/**"]
+e2e = []
+
+[area.config]
+sources = ["web/src/build/config/**"]
+depends_on = ["base", "schemes", "structure", "py-config"]
+pytest = ["tests/config/**"]
+vitest = ["web/test/config/**"]
+e2e = []
+
+[area.detect]
+sources = ["web/src/build/detect/**"]
+depends_on = ["base", "compile", "config", "rules", "schemes", "structure"]
+pytest = ["tests/detect/**"]
+vitest = ["web/test/detect/**"]
+e2e = []
+
+[area.compile]
+sources = ["web/src/build/compile/**"]
+depends_on = ["base", "config", "rules", "schemes", "structure", "py-compile", "py-config"]
+pytest = ["tests/compile/**", "tests/py-compile/test_golden.py"]
+vitest = ["web/test/compile/**"]
+e2e = []
+
+# The rule book (layer 3, beside config and compile): the sites, bonds, polyhedra and styles the static and the motion
+# compile share. Its parity tests are the Python stages' (compile/sites.py, bonds.py, polyhedra.py, materials.py).
+[area.rules]
+sources = ["web/src/build/rules/**"]
+depends_on = ["base", "config", "schemes", "structure", "py-compile", "py-config"]
+pytest = ["tests/rules/**"]
+vitest = ["web/test/rules/**"]
+e2e = []
+
+# The element color schemes and Auto's rule (layer 2): the JSON schemes, their table and the structure's kind.
+[area.schemes]
+sources = ["web/src/build/schemes/**"]
+depends_on = ["base", "structure", "py-compile"]
+pytest = ["tests/schemes/**"]
+e2e = []
+
+[area.trajectory]
+sources = ["web/src/build/trajectory/**"]
+depends_on = ["base", "binary", "gzip", "motion", "scan", "structure"]
+pytest = []
+vitest = ["web/test/trajectory/**"]
+e2e = []
+
+[area.motion]
+sources = ["web/src/build/motion/**"]
+depends_on = ["base", "binary", "structure", "trajectory"]
+pytest = ["tests/motion/**"]
+vitest = ["web/test/motion/**"]
+e2e = []
+
+[area.engine]
+sources = ["web/src/build/engine/**"]
+depends_on = ["base"]
+pytest = []
+vitest = ["web/test/engine/**"]
+e2e = []
+
+[area.session]
+sources = ["web/src/build/session/**", "web/src/core/lib/same-value.ts"]
+depends_on = ["base", "compile"]
+pytest = []
+vitest = ["web/test/session/**"]
+e2e = []
+
+[area.graph]
+sources = ["web/src/core/graph/**"]
+depends_on = ["base"]
+pytest = []
+vitest = ["web/test/graph/**"]
+e2e = []
+
+[area.derived]
+sources = ["web/src/build/derived/**"]
+depends_on = ["base", "compile", "config", "graph", "session", "structure", "trajectory"]
+pytest = []
+vitest = ["web/test/derived/**"]
+e2e = []
+
+[area.selection]
+sources = ["web/src/build/selection/**"]
+depends_on = ["base"]
+pytest = []
+vitest = ["web/test/selection/**"]
+e2e = []
+
+[area.compiler]
+sources = ["web/src/build/compiler/**"]
+depends_on = ["compile", "config", "detect", "schemes", "structure"]
+pytest = []
+e2e = []
+
+[area.camera]
+sources = ["web/src/view/camera/**"]
+depends_on = ["base", "state", "py-geom", "py-render"]
+pytest = ["tests/camera/**"]
+vitest = ["web/test/camera/**"]
+e2e = []
+
+[area.playback]
+sources = ["web/src/view/playback/**"]
+depends_on = ["base", "state", "trajectory"]
+pytest = []
+vitest = ["web/test/playback/**"]
+e2e = []
+
+[area.page]
+sources = ["web/src/view/page/**"]
+depends_on = ["base"]
+pytest = []
+vitest = ["web/test/page/**"]
+e2e = []
+
+[area.draw-data]
+sources = ["web/src/view/draw-data/**"]
+depends_on = ["base", "compile", "trajectory"]
+pytest = []
+vitest = ["web/test/draw-data/**"]
+e2e = []
+
+[area.state]
+sources = ["web/src/view/state.ts"]
+depends_on = ["base", "draw-data"]
+pytest = []
+e2e = []
+
+[area.scene]
+sources = ["web/src/view/scene/**"]
+depends_on = [
+  "base", "binary", "camera", "compile", "compiler", "draw-data", "render", "state", "structure", "trajectory",
+]
+pytest = []
+vitest = ["web/test/scene/**"]
+e2e = ["web/e2e/placement.spec.ts", "web/e2e/draw-bench.spec.ts"]
+
+[area.render]
+sources = ["web/src/view/render/**"]
+depends_on = ["base", "camera", "draw-data", "page", "playback", "state"]
+pytest = ["tests/py-compile/test_flat_cloud.py"]
+vitest = ["web/test/render/**"]
+e2e = []
+
+[area.trace]
+sources = ["web/src/view/trace/**"]
+depends_on = ["base", "compile", "draw-data", "export", "render", "scene", "state"]
+pytest = []
+vitest = ["web/test/trace/**"]
+e2e = []
+
+[area.export]
+sources = ["web/src/view/export/**"]
+depends_on = ["base", "camera", "scene"]
+pytest = []
+vitest = ["web/test/export/**"]
+e2e = ["web/e2e/capture.spec.ts"]
+
+[area.stage]
+sources = ["web/src/app/stage/**"]
+depends_on = [
+  "base", "camera", "config", "draw-data", "page", "playback", "render", "rules", "scene", "state", "trajectory",
+]
+pytest = []
+vitest = ["web/test/stage/**"]
+e2e = ["web/e2e/keep-centered.spec.ts"]
+
+[area.tab]
+sources = ["web/src/app/tab/**"]
+depends_on = [
+  "base", "binary", "compile", "config", "derived", "draw-data", "graph", "motion", "page", "playback", "render",
+  "scene", "schemes", "session", "stage", "state", "structure", "trajectory",
+]
+pytest = []
+vitest = ["web/test/tab/**"]
+e2e = []
+
+[area.shell]
+sources = ["web/src/app/shell/**"]
+depends_on = [
+  "base", "camera", "config", "draw-data", "export", "motion", "page", "playback", "render", "scene", "stage", "state",
+  "structure", "tab", "trace",
+]
+pytest = []
+vitest = ["web/test/shell/**"]
+e2e = [
+  "web/e2e/binary.spec.ts", "web/e2e/format.spec.ts", "web/e2e/load-progress.spec.ts", "web/e2e/pdb.spec.ts", "web/e2e/trace.spec.ts",
+]
+
+[area.hooks]
+sources = ["web/src/app/hooks/**"]
+depends_on = ["page"]
+pytest = []
+e2e = []
+
+[area.react]
+sources = ["web/src/app/react/**"]
+depends_on = [
+  "base", "camera", "compile", "config", "detect", "hooks", "page", "playback", "render", "scene", "shell", "stage", "state", "structure", "tab",
+]
+pytest = ["tests/react/**"]
+vitest = ["web/test/react/**"]
+e2e = [
+  "web/e2e/cell.spec.ts", "web/e2e/followview.spec.ts", "web/e2e/labels.spec.ts", "web/e2e/moving-quality.spec.ts",
+  "web/e2e/player-exact-blocks.spec.ts", "web/e2e/player.spec.ts", "web/e2e/scheme.spec.ts", "web/e2e/show.spec.ts", "web/e2e/trajectory.spec.ts",
+]
+
+[area.main]
+sources = ["web/src/main.ts"]
+depends_on = ["base", "camera", "page", "react", "render", "scene", "shell", "stage"]
+pytest = []
+vitest = ["web/test/main/**"]
+e2e = ["web/e2e/drops.spec.ts", "web/e2e/panel.spec.ts", "web/e2e/single-file.spec.ts", "web/e2e/smoke.spec.ts"]
+
+# ---- Python (src/gemmy), the same layers as CLAUDE.md's module map ----
+
+[area.py-geom]
+sources = ["src/gemmy/geom.py"]
+depends_on = []
+pytest = []
+
+[area.py-config]
+sources = ["src/gemmy/config.py", "src/gemmy/config_types.py", "src/gemmy/datafile.py", "src/gemmy/elements.py"]
+depends_on = ["py-compile"]
+pytest = ["tests/py-config/**"]
+
+[area.py-readers]
+sources = ["src/gemmy/readers/*.py"]
+depends_on = ["py-config", "scan"]
+pytest = ["tests/readers/**"]
+
+[area.py-compile]
+sources = ["src/gemmy/compile/**", "src/gemmy/color_schemes.py"]
+depends_on = ["py-config", "py-readers"]
+pytest = ["tests/py-compile/**"]
+
+[area.py-render]
+sources = ["src/gemmy/render/**"]
+depends_on = ["py-geom"]
+pytest = ["tests/py-render/**"]
+
+[area.py-cli]
+sources = ["src/gemmy/cli.py", "src/gemmy/cli_args.py", "src/gemmy/__init__.py"]
+depends_on = ["py-compile", "py-config", "py-render", "py-serve"]
+pytest = ["tests/cli/**"]
+
+[area.py-serve]
+sources = ["src/gemmy/serve.py", "src/gemmy/site.py"]
+depends_on = ["py-compile", "py-config", "py-render"]
+pytest = ["tests/serve/**"]

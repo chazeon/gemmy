@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from ...geom import arrow_parts, cylinder_pose, place_mesh, unit_cone, unit_cylinder, unit_sphere
+from ...geom import arrow_parts, cylinder_pose, unit_cone, unit_cylinder, unit_sphere
+from ..protocols import CylinderStyle
 
 
 class PrimitivesMixin:
@@ -76,14 +77,15 @@ class PrimitivesMixin:
         self._link(obj)
         return obj
 
-    def add_cylinder(self, name: str, a, b, radius: float, material: str, *, outline: bool) -> None:
-        pose = cylinder_pose(a, b)
+    def add_cylinder(self, name: str, segment, style: CylinderStyle) -> None:
+        pose = cylinder_pose(*segment)
         if pose is None:
             return
+        radius = style.radius
         obj = self._add_unit_object(
-            name, "cylinder", pose.center, pose.rotation, (radius, radius, pose.length), material
+            name, "cylinder", pose.center, pose.rotation, (radius, radius, pose.length), style.material
         )
-        if not outline:
+        if not style.outline:
             self._exclude_from_outline(obj)
 
     def add_dot(self, name: str, center, radius: float, material: str) -> None:
@@ -138,37 +140,6 @@ class PrimitivesMixin:
         if not outline:
             self._exclude_from_outline(obj)
 
-    def add_cylinder_batch(self, name: str, pieces, material: str, *, outline: bool) -> None:
-        vertices, faces = [], []
-        unit = unit_cylinder()
-        for a, b, radius in pieces:
-            pose = cylinder_pose(a, b)
-            if pose is not None:
-                place_mesh(unit, pose.center, pose.rotation, (radius, radius, pose.length), vertices, faces)
-        self._add_merged(name, vertices, faces, material, outline=outline)
-
-    def add_dot_batch(self, name: str, dots, material: str) -> None:
-        vertices, faces = [], []
-        unit = unit_sphere()
-        for center, radius in dots:
-            place_mesh(unit, center, (1.0, 0.0, 0.0, 0.0), (radius,) * 3, vertices, faces)
-        self._add_merged(name, vertices, faces, material, outline=False, smooth=True)
-
-    def add_arrow_batch(
-        self, name: str, arrows, material: str, *, head_radius_ratio: float, head_length_ratio: float
-    ) -> None:
-        vertices, faces = [], []
-        cylinder, cone = unit_cylinder(), unit_cone()
-        for a, b, radius in arrows:
-            parts = arrow_parts(a, b, radius, head_length_ratio)
-            if parts is None:
-                continue
-            shaft = cylinder_pose(a, parts.shaft_end)
-            place_mesh(cylinder, shaft.center, shaft.rotation, (radius, radius, shaft.length), vertices, faces)
-            head = radius * head_radius_ratio
-            place_mesh(cone, parts.head_center, parts.rotation, (head, head, parts.head_length), vertices, faces)
-        self._add_merged(name, vertices, faces, material, outline=False)
-
     def add_mesh(
         self,
         name: str,
@@ -200,24 +171,6 @@ class PrimitivesMixin:
             mod.use_replace = False
             mod.offset = 0.0
             mod.material_offset = 1
-
-    def add_mesh_batch(
-        self,
-        name: str,
-        parts,
-        material: str,
-        *,
-        edge_material: str | None,
-        edge_width: float,
-        ghost: bool,
-    ) -> None:
-        """Many polyhedra of one material as one flat-shaded mesh (large scenes), edges drawn the same way."""
-        vertices, faces = [], []
-        for part_vertices, part_faces in parts:
-            base = len(vertices)
-            vertices.extend(part_vertices)
-            faces.extend(tuple(base + i for i in face) for face in part_faces)
-        self.add_mesh(name, vertices, faces, material, edge_material=edge_material, edge_width=edge_width, ghost=ghost)
 
     def _move_to_collection(self, obj) -> None:
         for col in list(obj.users_collection):

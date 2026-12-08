@@ -2,10 +2,10 @@
 // folder (scripts/build_site.sh, with the repo's .venv gemmy), serves it, opens the front page, opens the stishovite
 // example's card and drops its POSCAR and config.toml, so the dock has the structure sections. Then it opens the dock,
 // expands the Atoms section, one bond folder, one shape folder and the Cell section, and captures, for each theme (the
-// system's color scheme set through CDP, as tests/browser/driver.mjs does), the dock at 2x device scale and the whole
-// viewport. Chrome is the one tests/test_browser.py uses (GEMMY_CHROME overrides it).
+// system's color scheme set through CDP, as the old driver (deleted, git history) does), the dock at 2x device scale and the whole
+// viewport. Chrome is the one the Playwright browser suite (web/e2e) uses (GEMMY_CHROME overrides it).
 //
-// Run `npm --prefix web run build` first: the site is built from src/gemmy/viewer.
+// scripts/build_site.sh builds the viewer first (npm --prefix web run build).
 //
 // Usage: node scripts/dock_screenshots.mjs [outDir]
 // Writes <outDir>/{light,dark}.png (the dock) and {light,dark}-full.png (the viewport). outDir defaults to

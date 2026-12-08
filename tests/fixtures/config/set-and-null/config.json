@@ -1,0 +1,15 @@
+{
+  "structure": "POSCAR",
+  "scheme": { "bonds": "white" },
+  "materials": { "bond": { "roughness": 0.2 }, "other": { "alpha": 0.5 } },
+  "cells": { "eps": 0.001, "limits": { "x": [0, 10] }, "periodic": null },
+  "bonds": [{ "a": "Si", "b": "O", "min": 1.4, "max": 1.8, "radius": 0.1 }],
+  "polyhedra": [
+    { "center": "Si", "ligands": ["O"], "min": 1.4, "max": 1.8, "hide_covered_bonds": false, "color": null },
+    { "center": "Al", "ligands": ["O"], "min": 1.6, "max": 2.0 }
+  ],
+  "clusters": [{ "kind": "ring", "atoms": ["C"], "min": 1.3, "max": 1.5 }],
+  "motion": { "debounce": 5, "keep_centered": null },
+  "detection": { "tolerance": 0.2, "metal_pairs": true },
+  "elements": { "O": { "radius": 0.5, "color": null } }
+}

@@ -85,6 +85,7 @@
      "Copy link",
      "PNG",
      "SVG",
+     "Scene (scene.json)",
      "Save as TOML",
      "Copy as TOML",
      "Save as JSON",

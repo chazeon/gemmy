@@ -18,15 +18,33 @@
     "rules": {
       "preset": "recommended",
       "style": {
-        "noNonNullAssertion": "off"
+        "noNonNullAssertion": "off",
+        "useImportType": {
+          "level": "error",
+          "options": { "style": "inlineType" }
+        }
       }
     }
   },
   "assist": {
     "actions": {
       "source": {
-        "organizeImports": "off"
+        "organizeImports": "on"
       }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["src/**", "test/**"],
+      "linter": {
+        "domains": { "playwright": "none" }
+      }
+    },
+    {
+      "includes": ["src/**"],
+      "linter": {
+        "domains": { "test": "none" }
+      }
+    }
+  ]
 }

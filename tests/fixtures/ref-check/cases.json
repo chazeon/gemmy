@@ -1,0 +1,68 @@
+{
+  "about": "Change 19: each case is a config (its JSON keys), the file's pbc, whether the file is a made-up box, and the error check_refs gives (null when it passes). Python (tests/py-compile/test_check_refs.py) and TS (web/test/compile/check-refs.test.ts) read these cases and must give the same error text.",
+  "cases": [
+    {
+      "name": "a shift on an open axis in a highlight list names the item",
+      "config": {"highlight": {"shell_of": [0, "5+1_0_0"]}},
+      "pbc": [false, false, false],
+      "made_up": false,
+      "error": "highlight.shell_of[1]: '5+1_0_0' shifts along a, an open axis"
+    },
+    {
+      "name": "a shift along a periodic axis passes",
+      "config": {"highlight": {"shell_of": "3+1_0_0"}},
+      "pbc": [true, false, false],
+      "made_up": false,
+      "error": null
+    },
+    {
+      "name": "a select shell's shift names select.shell_of",
+      "config": {"select": {"shell_of": "3+0_0_1"}},
+      "pbc": [true, true, false],
+      "made_up": false,
+      "error": "select.shell_of: '3+0_0_1' shifts along c, an open axis"
+    },
+    {
+      "name": "a displacement list names its item",
+      "config": {"displacements": {"shell_of": ["1", "2+0_1_0"]}},
+      "pbc": [true, false, true],
+      "made_up": false,
+      "error": "displacements.shell_of[1]: '2+0_1_0' shifts along b, an open axis"
+    },
+    {
+      "name": "a label is never a ref, so it is not checked",
+      "config": {"select": {"labels": ["C+1_0_0"]}},
+      "pbc": [false, false, false],
+      "made_up": false,
+      "error": null
+    },
+    {
+      "name": "a malformed ref names its field",
+      "config": {"highlight": {"shell_of": [0, "5+1_0"]}},
+      "pbc": [true, true, true],
+      "made_up": false,
+      "error": "highlight.shell_of[1]: bad atom reference '5+1_0'; use an index like 5 or an image like '5+1_0_0'"
+    },
+    {
+      "name": "a made-up box cannot have a periodic axis (cells.periodic)",
+      "config": {"cells": {"periodic": [false, true, false]}},
+      "pbc": [false, false, false],
+      "made_up": true,
+      "error": "cells.periodic: a made-up box has open axes, so axis b cannot be periodic"
+    },
+    {
+      "name": "a made-up box's shifted ref is an open-axis error",
+      "config": {"cells": {"periodic": [false, false, false]}, "highlight": {"shell_of": "0+1_0_0"}},
+      "pbc": [false, false, false],
+      "made_up": true,
+      "error": "highlight.shell_of: '0+1_0_0' shifts along a, an open axis"
+    },
+    {
+      "name": "a made-up box with no periodic axis and no shifts passes",
+      "config": {"highlight": {"shell_of": "0"}},
+      "pbc": [false, false, false],
+      "made_up": true,
+      "error": null
+    }
+  ]
+}

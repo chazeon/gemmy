@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from ..color_schemes import ElementEntry
 from ..config import ElementStyle, SceneConfig
-from ..scene import Color, MaterialStyle
+from ..model.wire import Color, MaterialStyle
 from .sites import Site
 
 # Two alphas closer than this are the same alpha: a base material keeps its id when only rounding differs.
@@ -32,7 +32,7 @@ def resolve_style(config: SceneConfig, label: str, element: str, table: dict[str
     """The style of an atom with this label and element, field by field: the label's own entry (`elements`), else the
     element's (`element_styles`), else the scheme's table (color and radius), else the "default" entry, else the
     built-in style. `table` is the element table of the scheme the structure takes (color_schemes.element_table).
-    web/src/compile/materials.ts styleOf is the same rule."""
+    web/src/build/rules/style-resolve.ts styleOf is the same rule."""
     scheme = table.get(element)
     layers = [
         config.elements.get(label),
@@ -69,7 +69,7 @@ def is_hidden(style: ResolvedStyle) -> bool:
 
 def _variant_id(base_material: str, color: Color) -> str:
     # -0.0 is written as 0.0: a JSON -0 reads as the integer 0 here, and the TypeScript side reads it as -0 (both must
-    # give one id; web/src/compile/materials.ts does the same).
+    # give one id; web/src/build/rules/material-table.ts does the same).
     values = [0.0 if c == 0 else c for c in color]
     parts = "_".join(f"{value:.4f}" for value in values)
     return f"{base_material}_{parts}".replace("-", "m").replace(".", "p")

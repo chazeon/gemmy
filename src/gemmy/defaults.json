@@ -1,0 +1,101 @@
+{
+  "_about": "Every default the page and the CLI fill in when a config leaves a key out, read by src/gemmy/config.py and bundled into the page by web/src/build/config/config-resolve.ts. A config holds only what its author wrote; resolution fills the rest from here. A null is a default that means 'not set'.",
+  "scene": {
+    "structure": null,
+    "types": {},
+    "elements": {},
+    "element_styles": {},
+    "bonds": [],
+    "polyhedra": [],
+    "clusters": []
+  },
+  "materials": {
+    "matte": { "roughness": 0.6 },
+    "bond": { "base_color": [0.85, 0.85, 0.85, 1.0] },
+    "polyhedron": { "base_color": [0.2, 0.6, 1.0, 1.0], "roughness": 0.2, "alpha": 1.0 },
+    "metal": { "roughness": 0.15, "metallic": 0.9 },
+    "glass": { "roughness": 0.05, "alpha": 0.2 }
+  },
+  "material": {
+    "type": "principled",
+    "base_color": [0.8, 0.8, 0.8, 1.0],
+    "roughness": 0.4,
+    "metallic": 0.0,
+    "alpha": 1.0
+  },
+  "bond_white": [1.0, 1.0, 1.0, 1.0],
+  "element_style": {
+    "visible": true,
+    "representation": "sphere",
+    "radius": 0.35,
+    "color": [0.8, 0.8, 0.8, 1.0],
+    "material": "matte"
+  },
+  "element_entry": {
+    "visible": null,
+    "representation": null,
+    "radius": null,
+    "color": null,
+    "material": null
+  },
+  "bond": {
+    "min_distance": null,
+    "max_distance": null,
+    "match": "labels",
+    "radius": 0.08,
+    "color": null,
+    "material": "bond",
+    "visible": true,
+    "style": "solid",
+    "complete": "ends"
+  },
+  "polyhedron": {
+    "min_distance": null,
+    "max_distance": null,
+    "match": "labels",
+    "min_coordination": 4,
+    "max_coordination": null,
+    "visible": true,
+    "color": null,
+    "material": "polyhedron",
+    "name": null,
+    "topology_mode": "topology_locked",
+    "image_centers": false,
+    "hide_covered_bonds": false
+  },
+  "cluster": {
+    "match": "labels",
+    "flat": false,
+    "visible": true,
+    "color": null,
+    "material": "polyhedron",
+    "name": null
+  },
+  "cluster_sizes": {
+    "molecule": { "min_size": 4, "max_size": null },
+    "ring": { "min_size": 5, "max_size": 7 }
+  },
+  "cells": {
+    "periodic": null,
+    "limits": { "x": [-1000, 2000], "y": [-1000, 2000], "z": [-1000, 2000] },
+    "eps": 0.0001,
+    "box": {},
+    "whole_molecules": null
+  },
+  "displacements": {
+    "enabled": false,
+    "style": "arrow",
+    "scale": 1.0,
+    "data_file": null,
+    "include_hidden": false,
+    "shell_of": null,
+    "inward": "outside"
+  },
+  "labels": { "file": null, "labeler": null, "elements": {} },
+  "select": { "labels": [], "indices": [], "shell_of": null },
+  "highlight": { "shell_of": null, "ghost_opacity": 0.35, "ghost_saturation": 0.3, "ghost_value": 0.95 },
+  "motion": { "hysteresis": 0.05, "debounce": 3, "window": 64, "keep_centered": null },
+  "input": { "convention": null },
+  "scheme": { "atoms": "auto", "bonds": "atoms" },
+  "detection": { "tolerance": 0.15, "metal_pairs": false }
+}

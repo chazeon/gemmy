@@ -1,4 +1,87 @@
 {
+ "arrows": [],
+ "atoms": [
+  {
+   "key": "0@0,0,0",
+   "material": "matte|principled,0.5058823529411764,0.6980392156862745,0.8392156862745098,1,0.6,0,1",
+   "point": "0@0,0,0",
+   "radius": 0.605
+  },
+  {
+   "key": "1@0,0,0",
+   "material": "matte|principled,0.996078431372549,0.011764705882352941,0,1,0.6,0,1",
+   "point": "1@0,0,0",
+   "radius": 0.33
+  },
+  {
+   "key": "2@0,0,0",
+   "material": "matte|principled,0.996078431372549,0.011764705882352941,0,1,0.6,0,1",
+   "point": "2@0,0,0",
+   "radius": 0.33
+  },
+  {
+   "key": "3@0,0,0",
+   "material": "matte|principled,0.996078431372549,0.011764705882352941,0,1,0.6,0,1",
+   "point": "3@0,0,0",
+   "radius": 0.33
+  },
+  {
+   "key": "4@0,0,0",
+   "material": "matte|principled,1,0.2,0.2,1,0.6,0,1",
+   "point": "4@0,0,0",
+   "radius": 0.2
+  },
+  {
+   "key": "5@0,0,0",
+   "material": "matte|principled,0.2,0.2,1,1,0.6,0,1",
+   "point": "5@0,0,0",
+   "radius": 0.1
+  },
+  {
+   "key": "6@0,0,0",
+   "material": "matte|principled,0.2,0.2,1,1,0.6,0,1",
+   "point": "6@0,0,0",
+   "radius": 0.1
+  }
+ ],
+ "bonds": [
+  {
+   "entity": "2|5|0,0,0|0",
+   "key": "2@0,0,0|5@0,0,0|0",
+   "line_style": "solid",
+   "material": "bond|principled,0.5,0.5,0.5,1,0.4,0,1",
+   "points": [
+    "2@0,0,0",
+    "5@0,0,0"
+   ],
+   "radius": 0.04,
+   "rule": 0
+  },
+  {
+   "entity": "3|6|0,0,0|0",
+   "key": "3@0,0,0|6@0,0,0|0",
+   "line_style": "solid",
+   "material": "bond|principled,0.5,0.5,0.5,1,0.4,0,1",
+   "points": [
+    "3@0,0,0",
+    "6@0,0,0"
+   ],
+   "radius": 0.04,
+   "rule": 0
+  },
+  {
+   "entity": "1|4|0,0,0|1",
+   "key": "1@0,0,0|4@0,0,0|1",
+   "line_style": "solid",
+   "material": "bond|principled,1,0.2,0.2,1,0.4,0,1",
+   "points": [
+    "1@0,0,0",
+    "4@0,0,0"
+   ],
+   "radius": 0.06,
+   "rule": 1
+  }
+ ],
  "cell": {
   "origin": [
    0.0,
@@ -23,6 +106,7 @@
    ]
   ]
  },
+ "clusters": [],
  "display_box": {
   "origin": [
    0.0,
@@ -47,20 +131,9 @@
    ]
   ]
  },
+ "made_up_box": null,
  "materials": {
-  "bond": {
-   "alpha": 1.0,
-   "base_color": [
-    0.85,
-    0.85,
-    0.85,
-    1.0
-   ],
-   "metallic": 0.0,
-   "roughness": 0.4,
-   "type": "principled"
-  },
-  "bond_0p5000_0p5000_0p5000_1p0000": {
+  "bond|principled,0.5,0.5,0.5,1,0.4,0,1": {
    "alpha": 1.0,
    "base_color": [
     0.5,
@@ -72,7 +145,7 @@
    "roughness": 0.4,
    "type": "principled"
   },
-  "bond_1p0000_0p2000_0p2000_1p0000": {
+  "bond|principled,1,0.2,0.2,1,0.4,0,1": {
    "alpha": 1.0,
    "base_color": [
     1.0,
@@ -84,31 +157,7 @@
    "roughness": 0.4,
    "type": "principled"
   },
-  "glass": {
-   "alpha": 0.2,
-   "base_color": [
-    0.8,
-    0.8,
-    0.8,
-    1.0
-   ],
-   "metallic": 0.0,
-   "roughness": 0.05,
-   "type": "principled"
-  },
-  "matte": {
-   "alpha": 1.0,
-   "base_color": [
-    0.8,
-    0.8,
-    0.8,
-    1.0
-   ],
-   "metallic": 0.0,
-   "roughness": 0.6,
-   "type": "principled"
-  },
-  "matte_0p2000_0p2000_1p0000_1p0000": {
+  "matte|principled,0.2,0.2,1,1,0.6,0,1": {
    "alpha": 1.0,
    "base_color": [
     0.2,
@@ -120,7 +169,7 @@
    "roughness": 0.6,
    "type": "principled"
   },
-  "matte_0p5059_0p6980_0p8392_1p0000": {
+  "matte|principled,0.5058823529411764,0.6980392156862745,0.8392156862745098,1,0.6,0,1": {
    "alpha": 1.0,
    "base_color": [
     0.505882,
@@ -132,7 +181,7 @@
    "roughness": 0.6,
    "type": "principled"
   },
-  "matte_0p9961_0p0118_0p0000_1p0000": {
+  "matte|principled,0.996078431372549,0.011764705882352941,0,1,0.6,0,1": {
    "alpha": 1.0,
    "base_color": [
     0.996078,
@@ -144,7 +193,7 @@
    "roughness": 0.6,
    "type": "principled"
   },
-  "matte_1p0000_0p2000_0p2000_1p0000": {
+  "matte|principled,1,0.2,0.2,1,0.6,0,1": {
    "alpha": 1.0,
    "base_color": [
     1.0,
@@ -155,32 +204,13 @@
    "metallic": 0.0,
    "roughness": 0.6,
    "type": "principled"
-  },
-  "metal": {
-   "alpha": 1.0,
-   "base_color": [
-    0.8,
-    0.8,
-    0.8,
-    1.0
-   ],
-   "metallic": 0.9,
-   "roughness": 0.15,
-   "type": "principled"
-  },
-  "polyhedron": {
-   "alpha": 1.0,
-   "base_color": [
-    0.2,
-    0.6,
-    1.0,
-    1.0
-   ],
-   "metallic": 0.0,
-   "roughness": 0.2,
-   "type": "principled"
   }
  },
+ "origin": [
+  0.0,
+  0.0,
+  0.0
+ ],
  "points": [
   {
    "element": "Al",
@@ -189,7 +219,7 @@
     0.1,
     0.1
    ],
-   "id": "p0",
+   "key": "0@0,0,0",
    "label": "Al",
    "position": [
     0.4,
@@ -205,7 +235,7 @@
     0.1,
     0.1
    ],
-   "id": "p1",
+   "key": "1@0,0,0",
    "label": "O",
    "position": [
     1.4,
@@ -221,7 +251,7 @@
     0.35,
     0.1
    ],
-   "id": "p2",
+   "key": "2@0,0,0",
    "label": "O",
    "position": [
     0.4,
@@ -237,7 +267,7 @@
     0.1,
     0.35
    ],
-   "id": "p3",
+   "key": "3@0,0,0",
    "label": "O",
    "position": [
     0.4,
@@ -253,7 +283,7 @@
     0.1,
     0.1
    ],
-   "id": "p4",
+   "key": "4@0,0,0",
    "label": "H1",
    "position": [
     2.4,
@@ -269,7 +299,7 @@
     0.6,
     0.1
    ],
-   "id": "p5",
+   "key": "5@0,0,0",
    "label": "H2",
    "position": [
     0.4,
@@ -285,7 +315,7 @@
     0.1,
     0.6
    ],
-   "id": "p6",
+   "key": "6@0,0,0",
    "label": "H2",
    "position": [
     0.4,
@@ -295,110 +325,16 @@
    "ref": "6"
   }
  ],
- "primitives": {
-  "atoms": [
-   {
-    "element": "Al",
-    "id": "atom_0_Al",
-    "label": "Al",
-    "material_id": "matte_0p5059_0p6980_0p8392_1p0000",
-    "point_id": "p0",
-    "radius": 0.605
-   },
-   {
-    "element": "O",
-    "id": "atom_1_O",
-    "label": "O",
-    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
-    "point_id": "p1",
-    "radius": 0.33
-   },
-   {
-    "element": "O",
-    "id": "atom_2_O",
-    "label": "O",
-    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
-    "point_id": "p2",
-    "radius": 0.33
-   },
-   {
-    "element": "O",
-    "id": "atom_3_O",
-    "label": "O",
-    "material_id": "matte_0p9961_0p0118_0p0000_1p0000",
-    "point_id": "p3",
-    "radius": 0.33
-   },
-   {
-    "element": "H",
-    "id": "atom_4_H",
-    "label": "H1",
-    "material_id": "matte_1p0000_0p2000_0p2000_1p0000",
-    "point_id": "p4",
-    "radius": 0.2
-   },
-   {
-    "element": "H",
-    "id": "atom_5_H",
-    "label": "H2",
-    "material_id": "matte_0p2000_0p2000_1p0000_1p0000",
-    "point_id": "p5",
-    "radius": 0.1
-   },
-   {
-    "element": "H",
-    "id": "atom_6_H",
-    "label": "H2",
-    "material_id": "matte_0p2000_0p2000_1p0000_1p0000",
-    "point_id": "p6",
-    "radius": 0.1
-   }
-  ],
+ "polyhedra": [],
+ "rules": {
   "bonds": [
-   {
-    "a_element": "O",
-    "a_label": "O",
-    "a_point_id": "p1",
-    "b_element": "H",
-    "b_label": "H1",
-    "b_material_id": null,
-    "b_point_id": "p4",
-    "id": "bond_0_O_H1",
-    "material_id": "bond_1p0000_0p2000_0p2000_1p0000",
-    "radius": 0.06,
-    "style": "solid"
-   },
-   {
-    "a_element": "O",
-    "a_label": "O",
-    "a_point_id": "p2",
-    "b_element": "H",
-    "b_label": "H2",
-    "b_material_id": null,
-    "b_point_id": "p5",
-    "id": "bond_1_O_H2",
-    "material_id": "bond_0p5000_0p5000_0p5000_1p0000",
-    "radius": 0.04,
-    "style": "solid"
-   },
-   {
-    "a_element": "O",
-    "a_label": "O",
-    "a_point_id": "p3",
-    "b_element": "H",
-    "b_label": "H2",
-    "b_material_id": null,
-    "b_point_id": "p6",
-    "id": "bond_2_O_H2",
-    "material_id": "bond_0p5000_0p5000_0p5000_1p0000",
-    "radius": 0.04,
-    "style": "solid"
-   }
+   "O-H2",
+   "O-H1"
   ],
-  "displacements": [],
+  "clusters": [],
   "polyhedra": []
  },
- "schema_version": 5,
+ "schema_version": 6,
  "source_comment": "POSCAR",
  "topologies": []
 }

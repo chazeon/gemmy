@@ -1,33 +1,38 @@
 // Startup: the page's scenes become its tabs and the first is shown; with none, the start screen (the home tab). A live
 // page (gemmy serve) also follows the server, through its status events. After that the viewer runs on its own. Each
 // part of the page is wired here, in order.
-import { mountOverlay } from "./react/overlay";
-import "./render/draw";
-import "./render/triad";
-import { wireFlyKeys } from "./camera/fly";
-import { wireKeyboard } from "./ui/keyboard";
-import { wirePicking } from "./ui/picking";
-import { releasePivot } from "./ui/pivot";
-import { wireStage } from "./ui/stage";
-import { openServed, openSources, startTabs } from "./ui/loader";
-import { attachOpeners } from "./ui/openers";
-import { captureMode } from "./ui/capture";
-import { installCaptureApi } from "./ui/capture-api";
-import { startLive } from "./ui/live";
-import { byId, pageName } from "./ui/dom";
-import { errorText } from "./errors";
-import { STAY, note } from "./ui/message";
-import { type Source, parseSources } from "./scene/source";
-import type { Scene } from "./types";
+import { mountOverlay } from "@/app/react/overlay";
+import "@/view/render/draw";
+import { startFrames } from "@/view/render/loop";
+import "@/view/render/triad";
+import { installCaptureApi } from "@/app/shell/capture-api";
+import { wireKeyboard } from "@/app/shell/keyboard";
+import { startLive } from "@/app/shell/live";
+import { openServed, openSources, startTabs } from "@/app/shell/loader";
+import { attachOpeners } from "@/app/shell/openers";
+import { wirePicking } from "@/app/stage/picking";
+import { releasePivot } from "@/app/stage/pivot";
+import { createPresenterState, presentFrame } from "@/app/stage/presenter";
+import { wireStage } from "@/app/stage/stage";
+import { errorText } from "@/core/errors";
+import { type Source } from "@/core/model/session";
+import { wireFlyKeys } from "@/view/camera/fly";
+import { captureMode } from "@/view/page/capture";
+import { byId, pageName } from "@/view/page/dom";
+import { note, STAY } from "@/view/page/message";
+import { warmTrajectory } from "@/view/scene/motion-client";
+import { checkScene } from "@/view/scene/read";
+import { parseSources } from "@/view/scene/source";
 
 const embedded = document.getElementById("scene-data")!.textContent!.trim();
 const mode = document.querySelector<HTMLMetaElement>('meta[name="gemmy-mode"]')?.content;
 const page = pageName.peek();
 
-// The scenes the page opens: its own (embedded in the page, or live from gemmy serve), else what the address asks for
-// (?scene= or ?gist=), else none, and the start screen shows (the home tab).
+// The scenes the page opens: its own (embedded in the page, checked here, or live from gemmy serve), else what the address asks for
+// (?scene= or ?gist=), else none, and the start screen shows (the home tab). A scene of another schema version is refused with its
+// reason, which the start screen shows (app/shell/loader.ts startTabs).
 function pageSources(): Source[] {
-  if (embedded) return [{ kind: "embedded", doc: JSON.parse(embedded) as Scene, page }];
+  if (embedded) return [{ kind: "embedded", doc: checkScene(JSON.parse(embedded)), page }];
   if (mode === "live") return [{ kind: "live", page }];
   return parseSources(location.search, location.href);
 }
@@ -46,14 +51,17 @@ async function revealWhenReady(firstTab: Promise<void>): Promise<void> {
   document.documentElement.setAttribute("data-ready", "");
 }
 
-// Capture mode (ui/capture.ts) is the stage alone: no overlay, and none of the page's inputs.
+// Capture mode (view/page/capture.ts) is the stage alone: no overlay, and none of the page's inputs.
 if (!captureMode) {
+  warmTrajectory();
   mountOverlay(byId("overlay"));
   wirePicking(releasePivot);
   wireKeyboard();
   wireFlyKeys();
 }
 wireStage();
+const presenter = createPresenterState();
+startFrames(() => presentFrame(presenter));
 // The live page's own status comes first, so its follow note hears the first tab shown.
 if (mode === "live") startLive(page);
 // The openers ask whether the page can compile. That answer never throws, but a failure while the openers are set up
@@ -67,4 +75,6 @@ if (!captureMode) {
 }
 const firstTab = startTabs(pageSources);
 const revealed = revealWhenReady(firstTab);
-if (captureMode) installCaptureApi(revealed);
+if (captureMode) {
+  installCaptureApi(revealed);
+}

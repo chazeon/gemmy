@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
-from ..scene import Color, MaterialStyle
+from ..model.wire import Color, MaterialStyle
 from ..settings import PolyhedronStyle
 
 

@@ -26,16 +26,16 @@ def resolve_settings(command):
 def run_plan(plan_path: str) -> int:
     """Inside Blender: stdlib only, no pydantic."""
     from .render.blender import BlenderBackend
-    from .render.runner import render_plan
+    from .render.walk import render_plan
     from .settings import load_plan
 
     plan = load_plan(plan_path)
     backend = BlenderBackend()
     scene = render_plan(plan, backend)
     print(
-        f"Rendered scene from {plan.scene} (points={len(scene.points)}, atoms={len(scene.primitives.atoms)}, "
-        f"bonds={len(scene.primitives.bonds)}, polyhedra={len(scene.primitives.polyhedra)}, "
-        f"displacements={len(scene.primitives.displacements)})"
+        f"Rendered scene from {plan.scene} (points={len(scene.points)}, atoms={len(scene.atoms)}, "
+        f"bonds={len(scene.bonds)}, polyhedra={len(scene.polyhedra)}, clusters={len(scene.clusters)}, "
+        f"arrows={len(scene.arrows)})"
     )
     print("Render settings:", backend.get_render_settings())
     for shot in plan.shots:
@@ -47,7 +47,13 @@ def run_plan(plan_path: str) -> int:
 def run_serve(args) -> int:
     """`gemmy serve`: check the arguments and Blender first, so a mistake fails at startup, not on the first change."""
     from .serve import BlenderRender, Preview, compile_build, scene_file_build, serve
+    from .view import PageSpec, built
 
+    try:
+        built("page.html")
+    except FileNotFoundError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     if args.scene is not None and (args.poscar is not None or args.configs):
         print("error: give configs, or --scene, not both.", file=sys.stderr)
         return 2
@@ -77,13 +83,12 @@ def run_serve(args) -> int:
         Preview(
             build,
             watch,
-            names[k],
+            page=PageSpec(
+                names[k], scene_file=scene_file, tabs=[(name, str(j)) for j, name in enumerate(names)], tab=k
+            ),
             render=render,
             render_output=str(args.render or ""),
-            scene_file=scene_file,
             apply_view=render.use_view if render is not None else None,
-            tabs=[(name, str(j)) for j, name in enumerate(names)],
-            tab=k,
         )
         for k, (build, watch, _, scene_file) in enumerate(builds)
     ]
@@ -105,9 +110,9 @@ def run_compile(args) -> int:
         return 2
     print(
         f"Compiled scene -> {args.out} "
-        f"(points={len(scene.points)}, atoms={len(scene.primitives.atoms)}, "
-        f"bonds={len(scene.primitives.bonds)}, polyhedra={len(scene.primitives.polyhedra)}, "
-        f"displacements={len(scene.primitives.displacements)})"
+        f"(points={len(scene.points)}, atoms={len(scene.atoms)}, "
+        f"bonds={len(scene.bonds)}, polyhedra={len(scene.polyhedra)}, clusters={len(scene.clusters)}, "
+        f"arrows={len(scene.arrows)})"
     )
     return 0
 
@@ -115,8 +120,8 @@ def run_compile(args) -> int:
 def _view_argument_error(args) -> str | None:
     """The reason `gemmy view` cannot run with these arguments, or None. The gallery's pairing (--gallery and
     --thumbnails go together) is checked by write_hosted_site, which takes both."""
-    if not args.scenes:
-        return "give a scene (gemmy view scene.json --out page.html)."
+    if not args.scenes and not args.structure:
+        return "give a scene (gemmy view scene.json --out page.html), or with --hosted a --structure NAME=CONFIG."
     if len(args.scenes) > 1 and args.title is not None:
         return "--title takes one scene; with several, each page is named after its file."
     if (args.gallery is not None or args.thumbnails is not None) and not args.hosted:

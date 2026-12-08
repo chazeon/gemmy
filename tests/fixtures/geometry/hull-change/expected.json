@@ -1,0 +1,13 @@
+{
+  "describes": "E§4.2, polyhedron topology",
+  "compile": {
+    "hulls": [
+      [
+        0
+      ],
+      [
+        1
+      ]
+    ]
+  }
+}

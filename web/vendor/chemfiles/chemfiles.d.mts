@@ -72,7 +72,7 @@ export interface FileSystem {
 	close(stream: FileSystemStream): void;
 	llseek(stream: FileSystemStream, offset: number, whence: 0 | 1 | 2): void;
 	read(stream: FileSystemStream, buffer: Uint8Array, offset: number, length: number, position?: number): void;
-	write(stream: FileSystemStream, buffer: Uint8Array, offset: number, length: number, position?: number): void;
+	write(stream: FileSystemStream, buffer: Uint8Array, offset: number, length: number, position?: number): number;
 	readFile(path: string, opts?: {
 		flags?: OpenFlags;
 	}): Uint8Array;
@@ -2942,7 +2942,6 @@ export declare class Trajectory extends Pointer<CHFL_TRAJECTORY, {
 	delete(): void;
 }
 declare class MemoryTrajectory extends Trajectory {
-	protected constructor(path: string, mode: string, format: string);
 	/**
 	 * Get the current content of the file as an array of bytes.
 	 *
@@ -2951,15 +2950,22 @@ declare class MemoryTrajectory extends Trajectory {
 	 */
 	asUint8Array(): Uint8Array;
 	/**
-	 * Release the memory (in browser) or drive space (in node) used by this
-	 * file.
+	 * Release the memory used by this trajectory. For a {@link MemoryWriter}, this
+	 * closes it and removes its file from the Emscripten filesystem (MEMFS in the
+	 * browser, a real file in node). For a {@link MemoryReader}, this closes it,
+	 * which releases its content (see {@link MemoryReader.remove}).
 	 */
 	remove(): void;
 	/**
-	 * Get the path used to open this in-memory {@link Trajectory}
+	 * Get the path used to open this in-memory {@link Trajectory}.
+	 *
+	 * For a {@link MemoryReader}, this is the `filename` given to the
+	 * constructor, as given (an empty string when no filename was given). For a
+	 * {@link MemoryWriter}, this is the path of the file in the Emscripten
+	 * filesystem.
 	 *
 	 * ```typescript
-	 * const trajectory = new chemfiles.MemoryReader('path/to/file.tng');
+	 * const trajectory = new chemfiles.MemoryReader(data, '', 'path/to/file.tng');
 	 * assert.equal(trajectory.path, 'path/to/file.tng');
 	 * trajectory.close();
 	 * ```
@@ -2968,6 +2974,13 @@ declare class MemoryTrajectory extends Trajectory {
 }
 /**
  * Read a memory buffer as though it were a formatted file.
+ *
+ * For formats supporting in-memory I/O, chemfiles reads the data from a copy of
+ * `data` in WASM memory, which is freed when the reader is closed. Other formats
+ * (Molden, Amber NetCDF, TNG, ...) are read from a private temporary file, which is removed
+ * when the reader is closed: in the browser it is in the Emscripten filesystem,
+ * and with node it is in a new directory in the temporary directory of the
+ * system.
  *
  * The data is copied into memory before being read. Inside a web worker, use
  * {@link BlobReader} to read large `File` or `Blob` objects without copying
@@ -2987,11 +3000,35 @@ export declare class MemoryReader extends MemoryTrajectory {
 	 * The data might come from HTTP requests, user file upload or any other
 	 * sources.
 	 *
+	 * The `filename` is not used to access any file: it is only returned by
+	 * {@link MemoryReader.path}, and used to guess the format.
+	 *
 	 * @param data      buffer containing the file content
 	 * @param format    format to use when reading the file
 	 * @param filename  name of the file that is being read
 	 */
 	constructor(data: Uint8Array, format?: string, filename?: string);
+	/**
+	 * Get the content of the file, as an array of bytes. This is a copy of the
+	 * `data` given to the constructor.
+	 *
+	 * This throws once the reader is closed.
+	 */
+	asUint8Array(): Uint8Array;
+	/**
+	 * Close this trajectory, and release the copy of the data in WASM memory, or
+	 * the private file holding it: in the browser the file is in the Emscripten
+	 * filesystem (MEMFS), and with node it is a real file in a new temporary
+	 * directory. Calling this function multiple times is allowed.
+	 */
+	delete(): void;
+	/**
+	 * Release the content of this reader: this closes the trajectory, and is
+	 * safe to call after {@link MemoryReader.close}, even multiple times. If the
+	 * private file could not be removed before, this tries again, and throws
+	 * if it still fails.
+	 */
+	remove(): void;
 }
 /**
  * Read a `File` or `Blob` as though it were a formatted file, without copying

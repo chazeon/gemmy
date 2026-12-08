@@ -4,15 +4,13 @@
       "number": 1,
       "timestep": 0,
       "start": 0,
-      "end": 185,
-      "canonical": "ITEM: TIMESTEP\n0\nITEM: TIME\n0.0\nITEM: NUMBER OF ATOMS\n2\nITEM: UNITS\nmetal\nITEM: BOX BOUNDS pp pp pp\n0.0 4.0\n0.0 4.0\n0.0 4.0\nITEM: ATOMS id type xs ys zs\n1 1 0.1 0.1 0.1\n2 1 0.2 0.2 0.2\n"
+      "end": 185
     },
     {
       "number": 2,
       "timestep": 1,
       "start": 185,
-      "end": 376,
-      "canonical": "ITEM: TIMESTEP\n1\nITEM: TIME\n0.5\nITEM: NUMBER OF ATOMS\n2\nITEM: UNITS\nmetal\nITEM: BOX BOUNDS pp pp pp\n0.0 4.0\n0.0 4.0\n0.0 4.0\nITEM: ATOMS id type xs ys zs\n1 1 0.25 0.25 0.25\n2 1 0.75 0.75 0.75\n"
+      "end": 376
     }
   ],
   "droppedTail": false

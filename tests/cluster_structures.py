@@ -1,4 +1,5 @@
-"""Shared builders for the cluster tests (tests/test_clusters.py and tests/test_ts_clusters.py): synthetic structures
+"""Shared builders for the cluster tests (tests/py-compile/test_clusters.py and tests/compile/test_ts_clusters.py):
+synthetic structures
 written as POSCAR text, the rules the tests name, and the stages compile_structure runs before the clusters stage.
 The structures are synthetic (no fixture directory); the C60 cages are read from the c60 example.
 """
@@ -11,6 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from gemmy.compile.bonds import build_neighbor_graph, cell_array
+from gemmy.compile.far_atoms import far_mask
 from gemmy.compile.sites import base_box, build_sites, snap_sites, unit_cell_atoms, wrap_sites
 from gemmy.config import ClusterRule
 from gemmy.readers import load_structure
@@ -196,13 +198,14 @@ def c60_poscar() -> str:
 
 
 def stages(tmp_path: Path, text: str, periodic=PERIODIC, box=None, eps=1e-4, cutoff=1.5):
-    """Sites in the display box, sites by index, the neighbor graph and the cell, as compile_structure builds them."""
+    """Sites in the display box, sites by index, the neighbor graph and the cell, as compile_structure builds
+    them."""
     path = tmp_path / "POSCAR"
     path.write_text(text, encoding="utf-8")
     structure = load_structure(path)
     atoms = unit_cell_atoms(structure, periodic)
     cell = cell_array(atoms)
-    base = snap_sites(build_sites(structure, atoms), cell, eps, periodic)
+    base = snap_sites(build_sites(structure, atoms, far_mask(atoms, 0.0)), cell, eps, periodic)
     by_index = {s.index: s for s in base}
     wrapped = wrap_sites(base, cell, periodic)
     in_box = base_box(wrapped, cell, box or {}, periodic, eps)

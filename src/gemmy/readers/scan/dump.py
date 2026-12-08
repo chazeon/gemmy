@@ -1,4 +1,5 @@
-"""The LAMMPS dump machine (web/src/scan/README.md, Machine: LAMMPS dump). Lookahead 0. A frame's blocks are its ITEM
+"""The LAMMPS dump machine (web/src/read/scan/README.md, Machine: LAMMPS dump). Lookahead 0. A frame's blocks are its
+ITEM
 lines and their bodies; a frame is emitted at the line that completes it (Decided here, 1)."""
 
 from __future__ import annotations
@@ -8,6 +9,7 @@ from dataclasses import dataclass
 from .classify import count_value, dump_header, fields, is_blank, is_integer
 from .lines import Line
 from .log import FrameError, FrameLog
+from .machine import ScanStep
 
 LOOKAHEAD = 0
 BOX_LINES = 3
@@ -50,9 +52,10 @@ class State:
     cur: Bookkeeping | None = None
 
 
-def step(state: State, window: list[Line], at_end: bool, log: FrameLog) -> int:
+def step(state: State, scan: ScanStep) -> int:
     """Processes the first line of the window; returns how many lines it consumed (always 1 here)."""
-    line = window[0]
+    line = scan.window[0]
+    log = scan.log
     text = line.body.strip(b" \t")
     item = dump_header(text.decode("utf-8", errors="replace")) if text.startswith(b"ITEM:") else None
     if not line.terminated:

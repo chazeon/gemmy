@@ -19,7 +19,7 @@ browser.
 | | Formats |
 |---|---|
 | **Structures** | POSCAR / CONTCAR · CIF · extended XYZ · LAMMPS data · PDB · GRO · GROMACS TPR |
-| **Trajectories** | XDATCAR · extended XYZ · LAMMPS dump · multi-frame PDB and GRO · DCD, XTC and TRR with a structure file (PDB, GRO or TPR) |
+| **Trajectories** | XDATCAR · extended XYZ · LAMMPS dump · multi-frame PDB and GRO · DCD, XTC and TRR with a structure file (POSCAR, XYZ, CIF, LAMMPS data, PDB, GRO or TPR) |
 | **Scenes** | a gemmy `scene.json`, or a `config.toml` / `config.json` with its structure |
 
 - **Big files stream.** Frame 1 shows at once, the player bar appears, and frames keep arriving while you watch. A
@@ -52,7 +52,7 @@ distortion Δ. Every control has a tooltip, and `?` lists the keys.
 | Space · `,` `.` | play or pause a trajectory · previous and next frame |
 | Shift + arrows | move the structure |
 | W S · A D · Q E | fly in/out (in perspective, through the structure) · left/right · down/up, as in Blender's fly mode (hold; keys combine) |
-| Shift + W S | fly up, down |
+| Shift + W A S D Q E | fly faster |
 | `+` `−` · `0` | zoom · fit to window |
 | double-click | rotate around this atom or polyhedron, while it stays selected |
 | `i` · `?` · `t` | details · shortcuts · theme (auto, light, dark) |
@@ -68,19 +68,19 @@ instancing, a few draw calls in total: a 5,000-atom scene turns smoothly.
 
 ### The style panel
 
-Every change recompiles at once and keeps the camera where it was.
+View controls update the viewer directly. Config edits update only the affected compile or paint steps and keep the camera where it was.
 
 - **View:** outlines and their width, axes, **Visible boxes** (the unit cell, the display box) and **Visible objects**
   (atoms, bonds, shapes).
 - **Cell:** which axes are periodic; the **display box**, the window of the structure that is shown, in fractions of the
   unit cell (0 to 2 shows two periods); and **Whole molecules**, which keeps each molecule in one piece at a face.
 - **Atoms:** the color scheme (Auto: VESTA for crystals, Jmol for molecules; or VESTA, Jmol, Modern and others), and
-  each element or label's color, radius and visibility. **Reset colors to scheme** clears every hand-set color.
+  each element or label's color, radius and visibility. **Reset colors to scheme** clears the colors set on elements, element styles, bonds, polyhedra and clusters.
 - **Bonds:** rules by element or label pair and distance window. Bonds are colored by their atoms (two halves), gray or
   white. Rules are detected from covalent radii, or added by hand.
 - **Shapes:** coordination polyhedra and rings, detected or added by hand. A shape with no color of its own takes its
   center atom's.
-- **Motion** (trajectories): Loop, and **Bonds over time**: how far a bond must stretch before it breaks, and how short
+- **Motion** (trajectories): Loop, Smooth playback, Keep centered, and **Bonds over time**: how far a bond must stretch before it breaks, and how short
   a flicker is ignored.
 
 Labels are kept apart from elements: HW1 and HW2 are both hydrogen, and each can still have its own color. The
@@ -136,7 +136,7 @@ The viewer frames a scene exactly as Blender does, so a view chosen in the brows
 ```bash
 git clone https://github.com/chazeon/gemmy.git
 cd gemmy
-uv sync            # or: pip install -e '.[dev]'
+uv sync
 ```
 
 - **Compile and the web viewer** need Python 3.11+ with numpy, scipy, ASE, pydantic and tyro, all installed with
@@ -166,8 +166,7 @@ the browser renders the same in Blender.
 
 ## Examples
 
-`examples/` has three small structures (NaCl and ice are synthetic, stishovite uses its measured cell). Each has a
-`POSCAR`, the config as `config.toml` (with a `config.json` copy), a README and a `render.sh` that compiles and renders.
+`examples/` has 12 structures, with POSCAR or extended XYZ inputs. The three illustrated below are NaCl, ice Ih and stishovite (NaCl and ice are synthetic, stishovite uses its measured cell). Each has its config as `config.toml` (with a `config.json` copy), a README and a `render.sh` that compiles and renders.
 
 | Example | Shows |
 |---|---|
@@ -220,7 +219,7 @@ The Export menu saves what is on screen:
   or line it lies on in the scene; a boundary that matches none of them is a fitted Bézier. The drawing holds:
   - atoms (exact discs, with a dark toon band), polyhedra, bonds, arrows and the cell box;
   - the triad, as editable text with the font embedded.
-- **Config** (a structure tab only, TOML or JSON, Save or Copy): what the style panel edits, for the CLI and Blender.
+- **Config** (a structure tab only, exported as TOML or JSON): what the style panel edits, for the CLI and Blender.
 - **Render settings** (TOML or JSON, Save or Copy) and **Render command** (Copy): the view as `gemmy render`
   settings, so Blender renders it as framed on screen. They hold the look preset, camera projection, lens,
   direction, up, zoom and target, the cell-box toggle, and a resolution with the window's aspect ratio:
@@ -254,8 +253,8 @@ examples (a card opens one), and which opens with no scene. These are the ways t
 - **Gists.** A secret gist works by its id. The first `.json` or `.json.gz` file is shown unless `file=` names one.
 - **Files.** Drop a `.json` or `.json.gz` anywhere on the page, or use + in the file tabs, then Choose a file…. The file is read in the browser
   and never uploaded.
-- **Trajectories.** Drop a DCD, XTC or TRR file with the structure file of the same atoms (POSCAR, XYZ, CIF, LAMMPS data, PDB
-  or GRO). The binary file has no atom names, so the structure gives them. A gzipped DCD, XTC or TRR is not read.
+- **Trajectories.** Drop a DCD, XTC or TRR file with the structure file of the same atoms (POSCAR, XYZ, CIF, LAMMPS data, PDB,
+  GRO or TPR). The binary file has no atom names, so the structure gives them. A gzipped DCD, XTC or TRR is not read.
 - **The view.** The camera is in the address too: `#view=persp;lens=50;eye=…;at=…;up=…` (or `ortho;zoom=…`), to four
   significant figures. Export → Copy link copies the scene's address with this view. An embedded or a local scene cannot go
   in a link, so the link then has the view only and opens the page at it.
@@ -268,7 +267,8 @@ the viewer whose start screen lists the examples, with the viewer, its styleshee
 worker beside it, named `viewer.<hash>.js`, `style.<hash>.css`, `compile.<hash>.js` and `motion.<hash>.js` (the hash is of their content, so an update is never
 served from a cache as the old file). Each `<example>/` folder holds only data: its structure file and `config.toml` (with
 the files it names, such as labels), which the gallery's card compiles in the browser, so its style panel works, and its
-`thumbnail.png`. A scene without a structure is kept as `scene.json.gz`. `index.html` carries the head metadata: the title,
+`thumbnail.png`. A scene without a structure is kept as `scene.json.gz`; `--structure NAME=CONFIG` alone (no scene files)
+makes the site from configs, which is how `build_site.sh` builds it. `index.html` carries the head metadata: the title,
 description, canonical address, and Open Graph and Twitter card tags, with the first example's thumbnail as the picture.
 The canonical address and the absolute tags need the site's address: `--site-url URL` (`SITE_URL` in
 `scripts/build_site.sh`, default https://chazeon.github.io/gemmy/); without one they are left out. `scripts/build_site.sh`
@@ -341,11 +341,11 @@ good GPU for those.
 
 Configs (and settings, label and displacement files) can be TOML (`.toml`) or JSON (any other extension). TOML is
 easier to edit by hand. [examples/ice-ih/config.toml](examples/ice-ih/config.toml) shows most keys, and
-[configs/default.json](configs/default.json) shows the shared materials, cell and displacement keys. Unknown keys are
+[src/gemmy/defaults.json](src/gemmy/defaults.json) lists every default (materials, cells, displacements, rule keys, detection) that a config leaves out. Unknown keys are
 errors, and the error names the key.
 
 The config holds only choices. The color of an atom and its sphere radius come from the color scheme, one JSON file per
-scheme in `src/gemmy/schemes/` (read by the viewer, `gemmy compile` and the Blender render) and a radius of half the
+scheme in `src/gemmy/schemes/` (read by the viewer and by `gemmy compile`; Blender uses the resolved materials in the scene) and a radius of half the
 covalent radius (`src/gemmy/element_radii.json`), both from `scripts/gen_element_styles.py`; `elements` and `element_styles`
 only override what the scheme gives. `[scheme]` picks the schemes: `atoms` is `auto` (VESTA for a crystal, Jmol for a molecule;
 the default) or a scheme id such as `vesta`, and `bonds` is `atoms` (the default: each bond is two halves in its end atoms'
@@ -369,29 +369,28 @@ styles or rules put them in their own config.
 | `labels` | a sidecar label `file`, a Python `labeler` hook, and `elements` (label to element) |
 | `select` | show only some atoms: `labels`, `indices`, `shell_of` |
 | `highlight` | keep some polyhedra solid and draw the rest as ghosts |
-| `motion` | trajectories in the viewer: `hysteresis` (0.05: a bond breaks only past max × 1.05) `debounce` (3: a form or break undone within 3 frames is ignored) |
+| `motion` | trajectories in the viewer: `hysteresis` (0.05: a bond breaks only past max × 1.05 while inside `window`), `debounce` (3: a form or break undone within 3 frames is ignored), `window` (64: frames over which a distance in the hold band keeps its prior state), `keep_centered` (each frame is moved so the mean position of the largest molecule's atoms, or of all atoms if there is no molecule of two or more atoms, sits at the display box's center; left out: on for a molecule, off for a crystal) |
 
 - **Colors** are RGB or RGBA lists of floats in 0–1.
 - **Distance windows** are inclusive on both ends.
 - **Structure files:**
   - POSCAR, CONTCAR and `*.vasp` keep their species labels (`H1`, `O_oct`, ...).
-  - Any other format ASE reads (extxyz, cif, ...) is picked by its extension.
-  - The structure needs a cell with volume, because gemmy works in fractional coordinates.
+  - Gemmy identifies its formats by content first and file name second. Other formats are read by ASE's format guess.
+  - Fractional-coordinate files (POSCAR, XDATCAR, CIF) need a cell with volume. Cartesian inputs with atoms and no usable cell get a nonperiodic box.
   - LAMMPS data and dump files number their atoms' types, so `types` says what each type is. A label names its element
     as a POSCAR species label does (`Fe1` is iron, `Xc` the X dummy), and the label is the atom's style key, so
     `elements.Fe1` styles that type. Every type in the file needs a label: a type the map does not name is an error.
 
 ### Which atoms are shown
 
-This is the tricky part of drawing a periodic crystal. Compile always applies these steps in the same order:
-wrap → window → limits/selection → bonds → bond-end completion → polyhedra → bond closing → visibility.
+This is the tricky part of drawing a periodic crystal. Compile always applies these steps in the same order: check refs, resolve periodic axes, build the neighbor graph, far mask and placement groups on the positions as read, build sites, apply labels, snap sites, place images through the window and limits, apply selection, resolve highlights and hulls, add sites and clusters, add bonds and their ends, add polyhedra and displacement arrows, then close bonds. Visibility is applied as each primitive is added.
 
-- **Far atoms.** An atom far outside the cell is left out before the neighbor search: fastatoms' rule (more than 1e6
-  cells out along a periodic axis, or more than 1e6 search cutoffs out along an open one, and the rounding cases). The
-  search uses the bond cutoff of the config (the longest visible bond, polyhedron or cluster rule, widened a little); the
-  rest of the structure is kept. `gemmy compile` and the viewer say how many went: "N atoms far outside the cell were
-  left out." A trajectory drops the same atoms from every frame, decided from frame 1. Known limit: an atom that is far
-  only in a later frame is not left out, and the neighbor search refuses that frame.
+- **Far atoms.** An atom far outside the cell is left out of the neighbor search and the scene. Periodic axes are
+  folded into the cell first, so an atom is far there only when its position is not finite or too large to resolve
+  (fastatoms' rule). The search uses the bond cutoff of the config (the longest visible bond, polyhedron or cluster
+  rule, widened a little); the rest of the structure is kept. `gemmy compile` and the viewer say how many went: "N atoms
+  far outside the cell were left out." A trajectory keeps every atom's frame data. An atom far on frame 1 has no site.
+  An atom that first becomes far later is left out of that frame's pair search, and the viewer gives one note.
 - **The window.** The box is a window, and each frame shows what lies inside it. `cells.box` gives the window as a range
   per axis in fractions of the unit cell, `{ a = [0, 2], c = [0, 0.5] }` (the keys are the cell vectors; Cartesian `limits` keep `x`, `y`, `z`). An axis
   left out is `[0, 1]` if it is periodic; an open axis left out is not cut (a slab or a made-up box shows all its
@@ -408,8 +407,9 @@ wrap → window → limits/selection → bonds → bond-end completion → polyh
   the viewer (reader contract R25).
 - **Keep molecules whole.** `cells.whole_molecules = true` places each molecule by its center (the mean of its unwrapped
   positions) instead of each atom on its own, so a molecule on a face shows whole on the side its center is on. A molecule
-  is a residue when the file gives residues (a PDB, a GRO, a trajectory's topology; the viewer only), else a group of atoms
-  joined by the bond rules, else a single atom. In a trajectory the window scans place molecules by their centers on
+  is a group of atoms joined by the bond rules (a protein chain is one molecule), else, when no bond joins any atoms, a
+  residue the file gives (a PDB or GRO, or a trajectory's topology in the viewer), else a single atom. Left out, it is
+  on for a molecule (a file with no periodic axis, or with residues: a PDB or GRO is a molecule even with a box) and off for a crystal. In a trajectory the window scans place molecules by their centers on
   every frame.
 - **Wrap.** On periodic axes, fractional coordinates within `cells.eps` (default `1e-4`) of an integer snap to it, then
   wrap into [0, 1). `0.99999` and `0.0` are the same site.
@@ -430,10 +430,10 @@ wrap → window → limits/selection → bonds → bond-end completion → polyh
 
 ### Labels
 
-Each atom has a label: its POSCAR species label, or its element. Element styles, bond rules, polyhedron
-centers/ligands, clusters and selections match the label exactly, and nothing else: `"C"` does not match `C_dna`,
-and `"H"` does not match `H1`. A field a label does not set is taken from its element's `element_styles` entry, then the scheme's table (color and radius), then `elements.default`. A bond between
-`O` and `H1` needs its own rule, `"O"-"H1"`. When several rules name a pair and hold its distance, the first one in the list draws it.
+Each atom has a label: its POSCAR species label, or its element. Element styles and selections match the label exactly,
+and nothing else: `"C"` does not match `C_dna`, and `"H"` does not match `H1`. Bond, polyhedron and cluster rules match
+labels by default and can use `match = "elements"` to match element symbols. A field a label does not set is taken from its element's `element_styles` entry, then the scheme's table (color and radius), then `elements.default`. With label matching, a bond between
+`O` and `H1` needs its own rule, `"O"-"H1"`. Every rule that names a pair and holds its distance draws its own bond.
 
 Later sources override earlier ones: the POSCAR species line (VASP5 labels such as `H1` or `O_oct`), then
 `labels.file`, then `labels.labeler`.
@@ -510,22 +510,22 @@ max = 1.5
 ## Development
 
 ```bash
-scripts/check.sh            # ruff format --check, ruff check, pytest; with node, also the viewer's tsc and build check
+scripts/check.sh            # ruff format --check, ruff check, pytest; with node, also builds the viewer and runs tsc, Biome and Vitest
 scripts/check.sh --blender  # also the real-Blender suite (bpy 5.2.3 in .venv-blender)
 ```
 
 The viewer page is TypeScript in `web/` (dev only, not in the wheel). With node installed:
 
 ```bash
-npm --prefix web ci         # once: esbuild, typescript and @types/three, exact versions
-npm --prefix web run build  # after any change under web/: writes src/gemmy/viewer/ (commit those files too)
+npm --prefix web ci         # once: install viewer dependencies and dev tools from web/package-lock.json
+npm --prefix web run build  # after any change under web/: writes the gitignored files in src/gemmy/viewer/
 npm --prefix web run check  # tsc, strict
 ```
 
 Never edit the built files in `src/gemmy/viewer/`.
 
 - **`src/gemmy/`** has these parts:
-  - plain dataclasses and math, importable inside Blender: `scene.py` (the scene contract),
+  - plain dataclasses and math, importable inside Blender: `model/scene.py` (the scene contract),
     `settings.py` (render settings) and `geom.py` (shared vector math);
   - `config.py`, the compile config with pydantic validation;
   - `compile/`, structure → scene;
@@ -543,11 +543,8 @@ Never edit the built files in `src/gemmy/viewer/`.
 - A molecule that drifts during a long run (a protein in water) can leave the display box, or come apart at its faces.
 - Opening a large binary trajectory loads every frame. A frame range or stride is planned.
 - PSF topologies are not read; use a PDB, GRO or TPR with DCD, XTC or TRR.
-- In a trajectory, a pair with two bond rules (say an O–H covalent bond and an O···H hydrogen bond) is drawn in the style of the rule whose distance range it was in when the bond first formed. A bond that later moves into the other rule's range, as in a proton transfer, keeps that first style.
+- In a trajectory, each bond rule keeps its own link to a pair. A pair that two rules' distance windows hold (say an O–H covalent bond and an O···H hydrogen bond) is drawn by both, and each link forms and breaks on its own hysteresis and debounce.
 - No helper to build displacement files (e.g. HS − LS with minimum image); write the JSON yourself.
 - Arrows cannot be filtered by element.
 - Polyhedra cannot yet be colored by distortion.
-- `polyhedra[].topology_mode` does not change the picture. In a trajectory both modes behave the same: a polyhedron
-  keeps the faces it was built with while its set of ligands holds, moving its corners with the atoms. When a bond to a
-  ligand forms or breaks, a new polyhedron is drawn, with faces built on the first frame of the new set. Only
-  `topology_locked` (the default) also writes `per_frame_topology`, and no renderer reads the mode.
+- `polyhedra[].topology_mode` has no effect on a single static frame. In a trajectory, `topology_locked` (the default) keeps a polyhedron's faces anchored per `motion.window` block while its ligand set holds, and `topology_adaptive` recomputes the hull when ligand motion can change a face.

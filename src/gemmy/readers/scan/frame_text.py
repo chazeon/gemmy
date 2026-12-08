@@ -1,4 +1,5 @@
-"""The canonical text of one frame (the rules of FrameTextOf in web/src/scan/types.ts): each kept line is its content
+"""The canonical text of one frame (the rules of FrameTextOf in web/src/read/scan/types.ts): each kept line is its
+content
 and one LF. Blank lines are dropped, except the extxyz comment line and the XDATCAR title line, which may be blank. An
 XDATCAR frame is its governing header followed by its body; a variable-cell frame's header lies in its span."""
 

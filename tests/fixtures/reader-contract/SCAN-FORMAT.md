@@ -1,7 +1,7 @@
 # Scanner expectations (scan.expect.json)
 
-The scanner-level expectation of a case, for the frame grammar in `web/src/scan/README.md` (design section 7.1). It
-sits next to the case's input file. `expected.json` (the reader-level contract, read by `tests/test_reader_contract.py`)
+The scanner-level expectation of a case, for the frame grammar in `web/src/read/scan/README.md` (design section 7.1). It
+sits next to the case's input file. `expected.json` (the reader-level contract, read by `tests/readers/test_reader_contract.py`)
 is not changed by it.
 
 ## Where it lives
@@ -34,7 +34,7 @@ Fields:
 - `number`: from 1, the `FrameRef.number`.
 - `timestep`: the dump TIMESTEP integer, or `null` for extxyz and xdatcar.
 - `start`, `end`: file offsets (bytes, a BOM counted), `end` exclusive. Both are line boundaries.
-- `canonical`: the canonical frame text, as `FrameTextOf` in `web/src/scan/types.ts` defines it. Written as a JSON
+- `canonical`: the canonical frame text, as `FrameTextOf` in `web/src/read/scan/types.ts` defines it. Written as a JSON
   string with `\n` escapes.
 - `droppedTail`: `true` when the last frame was cut and dropped (`ScanEnd.droppedTail`).
 - `error.frame`: the frame the error names, or `null` when no frame is named (the no-complete-frame case).

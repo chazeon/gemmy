@@ -29,7 +29,7 @@ def element_of_label(label: str) -> str:
 
 def element_symbol(text: str) -> str:
     """The chemical symbol `text` spells in any case (`ca` is Ca), as the config writes it. Raises ValueError when it
-    spells none. The TS twin is symbolOf in web/src/structure/elements.ts."""
+    spells none. The TS twin is symbolOf in web/src/read/binary/element-guess.ts."""
     from ase.data import chemical_symbols  # type: ignore
 
     symbol = text.capitalize()

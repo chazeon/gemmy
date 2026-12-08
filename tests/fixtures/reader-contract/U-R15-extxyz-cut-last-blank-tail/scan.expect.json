@@ -4,8 +4,7 @@
       "number": 1,
       "timestep": null,
       "start": 0,
-      "end": 88,
-      "canonical": "1\nLattice=\"4 0 0 0 4 0 0 0 4\" Properties=species:S:1:pos:R:3 pbc=\"T T T\"\nFe 1.0 2.0 2.0\n"
+      "end": 88
     }
   ],
   "droppedTail": true

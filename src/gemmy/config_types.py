@@ -11,7 +11,7 @@ from pydantic import Field
 from .elements import element_of_label
 
 # The largest type number: fastatoms keys its types as int32, so the reader cannot take a larger one. The TypeScript
-# schema (web/src/compile/config-types.ts) uses the same bound.
+# schema (web/src/build/config/config-types.ts) uses the same bound.
 MAX_TYPE = 2147483647
 
 

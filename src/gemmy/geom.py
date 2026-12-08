@@ -243,7 +243,7 @@ def lerp(a: Vec3, b: Vec3, t: float) -> Vec3:
 
 
 def _round_half_up(x: float) -> int:
-    """The piece counts' rounding, the same as the viewer's (web/src/geom/dashes.ts): a tie goes up."""
+    """The piece counts' rounding, the same as the viewer's (web/src/core/geom/dashes.ts): a tie goes up."""
     return math.floor(x + 0.5)
 
 

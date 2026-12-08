@@ -12,20 +12,29 @@ from __future__ import annotations
 import base64
 import html
 import json
+import os
 import re
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
+from .model.scene import SCENE_SCHEMA_VERSION, validate_scene
 from .render import looks
-from .scene import SCENE_SCHEMA_VERSION, SceneDocument, check_references, check_version, from_dict
 from .settings import Axes
 
-VIEWER = Path(__file__).with_name("viewer")
+# GEMMY_VIEWER_DIR names another build of the viewer's files: the coverage build the Playwright coverage run makes
+# (docs/testing.md "Coverage"). Unset, the viewer is the one built into this package.
+VIEWER = (
+    Path(os.environ["GEMMY_VIEWER_DIR"]) if os.environ.get("GEMMY_VIEWER_DIR") else Path(__file__).with_name("viewer")
+)
+BUILD_COMMAND = "npm --prefix web run build"
 # The binary trajectory reader (chemfiles.js's browser module). A worker imports it from beside its own script, so a
 # hosted site and the live server serve it under this name next to the scripts.
 CHEMFILES_FILE = "chemfiles.mjs"
+# The gzip index and restart module (web/native/gzindex): loaded the same way, only when a gzip file is read.
+GZINDEX_FILE = "gzindex.mjs"
 # The placeholders of page.html and viewer.js (`__NAME__`), filled by render_page and shared_script. The constants are
 # the ones both fill, so they are listed once and both patterns are built from that list.
 _CONSTANT_PLACEHOLDERS = ("CONSTANTS_JSON", "AXIS_FONTS_JSON")
@@ -117,14 +126,25 @@ def _tabs(tabs: Sequence[tuple[str, str]], current: int) -> str:
     return f'<nav class="tabs" aria-label="Structures">{links}</nav>'
 
 
+def built(name: str) -> Path:
+    """A built viewer file. They are not committed: a source checkout makes them with `npm --prefix web run build`
+    (scripts/worktree-setup.sh does), and the wheel ships them."""
+    path = VIEWER / name
+    if not path.exists():
+        raise FileNotFoundError(
+            f"the viewer is not built ({path} is missing): run `{BUILD_COMMAND}` in the gemmy checkout"
+        )
+    return path
+
+
 def _template(assets: tuple[str, str] | None) -> str:
     """The built page with its stylesheet and script inserted, or (with `assets`, the hrefs of the site's shared
     style and viewer) referenced. This runs before the placeholders are filled, so scene text that contains a
     placeholder name is never mistaken for a marker."""
-    page = (VIEWER / "page.html").read_text(encoding="utf-8")
+    page = built("page.html").read_text(encoding="utf-8")
     if assets is None:
-        style = (VIEWER / "style.css").read_text(encoding="utf-8")
-        script = (VIEWER / "viewer.js").read_text(encoding="utf-8")
+        style = built("style.css").read_text(encoding="utf-8")
+        script = built("viewer.js").read_text(encoding="utf-8")
         return page.replace(_STYLE_MARK, style).replace(_SCRIPT_MARK, script)
     style_href, script_href = (html.escape(href) for href in assets)
     return page.replace(_INLINE_STYLE, f'<link rel="stylesheet" href="{style_href}">').replace(
@@ -137,106 +157,60 @@ def _script_meta(name: str, href: str | None) -> str:
     return "" if href is None else f'<meta name="{name}" content="{html.escape(href)}">'
 
 
-def render_page(
-    scene_text: str,
-    title: str,
-    subtitle: str,
-    scene_file: str = "scene.json",
-    tabs: Sequence[tuple[str, str]] = (),
-    tab: int = 0,
-    mode: str = "scene",
-    assets: tuple[str, str] | None = None,
-    compiler: str | None = None,
-    motion: str | None = None,
-    open_files: bool = False,
-    head: str | None = None,
-) -> str:
-    """The page with its placeholders filled. `mode` tells the viewer what to do when no scene is embedded: "live"
-    (follow gemmy serve) or "load" (the loader). An embedded scene is always shown. `assets` (the hrefs of the
-    shared style and viewer) makes the page use the site's shared files instead of carrying its own (see _template).
-    `compiler` is the href of compile.js, when the page can compile structures (its meta; none otherwise), and `motion`
-    the href of motion.js, the trajectory worker, under the same rule. `open_files` turns on the viewer's
-    open-other-files behavior by default (web/src/ui/open-files.ts): the hosted site's pages do. `head` is the page's
-    head metadata (its <title>, description and social tags, see gemmy.site); without it the title is
-    "gemmy preview (title)"."""
-    compiler_meta = _script_meta("gemmy-compiler", compiler)
-    motion_meta = _script_meta("gemmy-motion", motion)
-    open_meta = '<meta name="gemmy-open" content="1">' if open_files else ""
+@dataclass(frozen=True, slots=True)
+class PageSpec:
+    """What a page says of itself. `tabs` are the sibling pages it links to (one (label, folder) each) and `tab` is
+    this one. `mode` tells the viewer what to do when no scene is embedded: "live" (follow gemmy serve) or "load" (the
+    loader); an embedded scene is always shown. `assets` (the hrefs of the shared style and viewer) makes the page use
+    the site's shared files instead of carrying its own (see _template). `compiler` is the href of compile.js, when the
+    page can compile structures (its meta; none otherwise), and `motion` the href of motion.js, the trajectory worker,
+    under the same rule. `open_files` turns on the viewer's open-other-files behavior by default
+    (web/src/app/shell/open-files.ts): the hosted site's pages do. `head` is the page's head metadata (its <title>,
+    description and social tags, see gemmy.site); without it the title is "gemmy preview (title)"."""
+
+    title: str
+    subtitle: str = ""
+    scene_file: str = "scene.json"  # how the copied `gemmy render` command names the scene
+    tabs: Sequence[tuple[str, str]] = ()
+    tab: int = 0
+    mode: str = "scene"
+    assets: tuple[str, str] | None = None
+    compiler: str | None = None
+    motion: str | None = None
+    open_files: bool = False
+    head: str | None = None
+
+
+def render_page(scene_text: str, page: PageSpec) -> str:
+    """The page with its placeholders filled, the scene text embedded as it is (empty for a page with no scene)."""
     values = {
         **_constant_values(),
-        "TITLE": html.escape(title),
-        "HEAD": head if head is not None else f"<title>gemmy preview ({html.escape(title)})</title>",
-        "SUBTITLE": html.escape(subtitle),
+        "TITLE": html.escape(page.title),
+        "HEAD": page.head if page.head is not None else f"<title>gemmy preview ({html.escape(page.title)})</title>",
+        "SUBTITLE": html.escape(page.subtitle),
         "SCENE_JSON": scene_text,
-        "SCENE_FILE": html.escape(scene_file),
-        "MODE": mode,
-        "COMPILER": compiler_meta,
-        "MOTION": motion_meta,
-        "OPEN": open_meta,
-        "TABS": _tabs(tabs, tab),
+        "SCENE_FILE": html.escape(page.scene_file),
+        "MODE": page.mode,
+        "COMPILER": _script_meta("gemmy-compiler", page.compiler),
+        "MOTION": _script_meta("gemmy-motion", page.motion),
+        "OPEN": '<meta name="gemmy-open" content="1">' if page.open_files else "",
+        "TABS": _tabs(page.tabs, page.tab),
     }
     # One pass, so text inside the scene or the title is never mistaken for a placeholder.
-    return _PAGE_PLACEHOLDER.sub(lambda m: values[m.group(1)], _template(assets))
+    return _PAGE_PLACEHOLDER.sub(lambda m: values[m.group(1)], _template(page.assets))
 
 
 def validate_scene_dict(scene: Mapping[str, Any]) -> None:
-    """Raise ValueError (or TypeError for unknown keys) if `scene` is not a valid scene document."""
-    check_version(scene.get("schema_version", SCENE_SCHEMA_VERSION))
-    check_references(from_dict(SceneDocument, scene))
+    """Raise ValueError, naming every problem, if `scene` is not a valid scene document."""
+    errors = validate_scene(dict(scene))
+    if errors:
+        raise ValueError("The scene is not a valid scene:\n" + "\n".join(errors))
 
 
-def render_viewer(
-    scene: Mapping[str, Any],
-    title: str,
-    subtitle: str = "",
-    scene_file: str = "scene.json",
-    tabs: Sequence[tuple[str, str]] = (),
-    tab: int = 0,
-) -> str:
-    """The page text for a scene dict; raises ValueError (or TypeError for unknown keys) if it is not valid.
-
-    `scene_file` is how the copied `gemmy render` command names the scene; `tabs` link to sibling pages."""
+def render_viewer(scene: Mapping[str, Any], page: PageSpec) -> str:
+    """The page text for a scene dict; raises ValueError (or TypeError for unknown keys) if it is not valid."""
     validate_scene_dict(scene)
-    return render_page(scene_json_for_html(scene), title, subtitle, scene_file, tabs, tab, "scene")
-
-
-def render_live_page(
-    title: str,
-    subtitle: str = "",
-    scene_file: str = "scene.json",
-    tabs: Sequence[tuple[str, str]] = (),
-    tab: int = 0,
-    compiler: str | None = None,
-    motion: str | None = None,
-) -> str:
-    """A page with no scene embedded: it fetches scene.json and follows events, relative to its own URL (see
-    `gemmy.serve`). With several `tabs` it links to the others. `compiler` is compile.js's href and `motion` is
-    motion.js's, if served."""
-    return render_page("", title, subtitle, scene_file, tabs, tab, "live", compiler=compiler, motion=motion)
-
-
-def render_loader_page(
-    title: str = "Scene viewer",
-    assets: tuple[str, str] | None = None,
-    compiler: str | None = None,
-    motion: str | None = None,
-    open_files: bool = False,
-    head: str | None = None,
-) -> str:
-    """A page with no scene: it opens one from the address (?scene=, ?gist=), a URL typed in, or a dropped file (see
-    web/src/ui/loader.ts). With no `assets` it needs no server and no other file than the viewer's own. With `compiler`
-    (compile.js's href) it also opens a dropped structure file, and with `motion` (motion.js's href) a trajectory."""
-    return render_page(
-        "",
-        title,
-        "",
-        mode="load",
-        assets=assets,
-        compiler=compiler,
-        motion=motion,
-        open_files=open_files,
-        head=head,
-    )
+    return render_page(scene_json_for_html(scene), page)
 
 
 def read_scene(path: str | Path) -> dict[str, Any]:
@@ -259,7 +233,7 @@ def write_viewer(
         scene_file = "scene.json"
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(render_viewer(data, title, subtitle, scene_file), encoding="utf-8")
+    out.write_text(render_viewer(data, PageSpec(title, subtitle, scene_file)), encoding="utf-8")
     return out
 
 
@@ -279,7 +253,7 @@ def write_site(scenes: Sequence[str | Path], out: str | Path, subtitle: str = ""
     names = scene_names(paths)
     tabs = [(name, name) for name in names]
     pages = [
-        render_viewer(read_scene(path), name, subtitle, path.name, tabs, k)
+        render_viewer(read_scene(path), PageSpec(name, subtitle, path.name, tabs, k))
         for k, (path, name) in enumerate(zip(paths, names, strict=True))
     ]
     out = Path(out)
@@ -298,7 +272,7 @@ def write_site(scenes: Sequence[str | Path], out: str | Path, subtitle: str = ""
 
 def shared_script() -> str:
     """viewer.js for a hosted site: the text every page of the build would inline, its two placeholders filled."""
-    script = (VIEWER / "viewer.js").read_text(encoding="utf-8")
+    script = built("viewer.js").read_text(encoding="utf-8")
     values = _constant_values()
     return _CONSTANT_PLACEHOLDER.sub(lambda m: values[m.group(1)], script)
 
@@ -306,10 +280,10 @@ def shared_script() -> str:
 def shared_compiler() -> str:
     """compile.js: the structure compiler, a script of its own (no placeholders). Only pages with a compiler meta load
     it."""
-    return (VIEWER / "compile.js").read_text(encoding="utf-8")
+    return built("compile.js").read_text(encoding="utf-8")
 
 
 def shared_motion() -> str:
     """motion.js: the trajectory worker, a script of its own (no placeholders). Only pages with a motion meta load
     it."""
-    return (VIEWER / "motion.js").read_text(encoding="utf-8")
+    return built("motion.js").read_text(encoding="utf-8")

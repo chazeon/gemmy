@@ -11,7 +11,8 @@ from typing import NamedTuple
 import numpy as np
 from scipy.spatial import ConvexHull
 
-from ..scene import Vec3
+from ..model.wire import Vec3
+from .canonical_faces import canonical_faces
 
 Box = tuple[tuple[float, float], tuple[float, float], tuple[float, float]]
 AXES = ("x", "y", "z")  # the Cartesian axes (the limits)
@@ -84,10 +85,10 @@ def cell_box(cell: np.ndarray, box: dict[str, tuple[float, float]]) -> CellBox:
 
 # The most images box_shifts makes along one axis for one site: a backstop, since config only checks that a range is
 # finite. A box that wide is not a picture anyone reads, and the shifts of three such axes multiply out. The same value
-# as MAX_IMAGES_PER_AXIS in web/src/compile/lattice.ts (tests/test_shared_constants.py checks they match).
+# as MAX_IMAGES_PER_AXIS in web/src/build/rules/lattice.ts (tests/py-config/test_shared_constants.py checks they match).
 MAX_IMAGES_PER_AXIS = 1000
 # The most sites a display box makes in all, copies included. The same value as MAX_BOX_SITES in
-# web/src/compile/lattice.ts (tests/test_shared_constants.py checks they match).
+# web/src/build/rules/lattice.ts (tests/py-config/test_shared_constants.py checks they match).
 MAX_BOX_SITES = 200_000
 # The largest whole number a shift may be (the safe integers of a float): past it, n + 1 == n and a shift loop never
 # ends. The same bound as the TypeScript side's Number.MAX_SAFE_INTEGER.
@@ -173,10 +174,10 @@ def within_limits(point: Vec3, limits: dict[str, tuple[float, float]] | None) ->
 
 # A cloud is flat when every point lies within this fraction of its diameter of one line or one plane. Real POSCARs
 # carry about 1e-8 relative rounding, so 1e-6 is far above that and far below any real non-planarity. The same value as
-# FLAT_TOLERANCE in web/src/geom/flatness.ts (tests/test_shared_constants.py checks they match).
+# FLAT_TOLERANCE in web/src/core/geom/flatness.ts (tests/py-config/test_shared_constants.py checks they match).
 FLAT_TOLERANCE = 1e-6
 # The fewest corners of a polygon: fewer points have no face. The same value as MIN_POLYGON_CORNERS in
-# web/src/compile/hull.ts.
+# web/src/build/rules/hull.ts.
 MIN_POLYGON_CORNERS = 3
 
 
@@ -203,7 +204,7 @@ class Plane:
 Shape = Line | Space | Plane
 
 
-def convex_hull_faces(points: list[Vec3]) -> list[tuple[int, int, int]]:
+def convex_hull_faces(points: list[Vec3], atoms: list[int] | None = None) -> list[tuple[int, int, int]]:
     """Triangles of the convex hull, wound outwards. For points in one plane, the triangles of their polygon, wound
     along the plane normal (see `shape_of`). Empty for fewer than 3 points, or for points on a line (the caller
     warns)."""
@@ -213,8 +214,8 @@ def convex_hull_faces(points: list[Vec3]) -> list[tuple[int, int, int]]:
     if isinstance(shape, Line):
         return []
     if isinstance(shape, Plane):
-        return _planar_faces(points, shape)
-    return _solid_hull_faces(points)
+        return canonical_faces(points, _planar_faces(points, shape), atoms)
+    return canonical_faces(points, _solid_hull_faces(points), atoms)
 
 
 def is_planar(points: list[Vec3]) -> bool:
@@ -227,7 +228,8 @@ def shape_of(points: list[Vec3]) -> Shape:
     the first such pair in order on a tie). The cloud is a line when every point lies within the tolerance of the
     diameter's line. Otherwise the plane goes through the diameter and the point farthest from its line (the first such
     point on a tie), and the cloud is flat when every point lies within the tolerance of that plane. Same order of float
-    operations as web/src/geom/flatness.ts, so both sides agree bit for bit. The answer does not depend on the order of
+    operations as web/src/core/geom/flatness.ts, so both sides agree bit for bit. The answer does not depend on the
+    order of
     the points: the plane's normal has a fixed sign (_plane_normal), and ties only change which equal point is used."""
     near, far = _diameter(points)
     line_axis = _sub(far, near)
@@ -258,7 +260,8 @@ def _dot(a: Vec3, b: Vec3) -> float:
 
 
 def _norm(a: Vec3) -> float:
-    """math.sqrt of the dot product, not math.hypot, so the rounding matches web/src/geom/flatness.ts (Math.sqrt)."""
+    """math.sqrt of the dot product, not math.hypot, so the rounding matches web/src/core/geom/flatness.ts
+    (Math.sqrt)."""
     return math.sqrt(_dot(a, a))
 
 

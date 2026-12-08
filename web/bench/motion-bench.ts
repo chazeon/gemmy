@@ -1,68 +1,71 @@
-// Times the per-frame costs that motion playback will have (docs/plans/motion.md §5.4), on extxyz trajectories
-// written by scripts/make_trajectory.py. scripts/bench_motion.sh bundles this file with esbuild and runs it under node;
-// it prints one markdown table, one row per trajectory file. Not a test: nothing here asserts a time.
-// What each column includes and leaves out:
-//   read: io.read of every frame, then dispose() of the frames (both timed); the text is already in memory, so no disk.
-//   neighbors: one neighborPairsOf call on one frame, at NEIGHBOR_CUTOFF.
-//   Si hulls: per frame, the gather (Map, Vec3 allocations, periodic shifts) and convexHullFaces; the neighbor
-//     pairs are precomputed outside the timer.
-//   Si hulls cached: the points gathered per polyhedron, through one HullCache per run (motion.md §5.3), swept after
-//     each frame; a run walks the frames in order from an empty cache. The polyhedron ids are assigned before timing.
-//     The built, invalidated and reused columns are the shares of the cache's calls in the last run.
-//   main-thread update: the lerp and the matrix writes only. No GPU upload and no draw: those come on top, so this is
-//     not the whole 4 ms budget of motion.md §5.1.
-//   skin pass: candidatePairs over every frame (cutoff NEIGHBOR_CUTOFF, skin DEFAULT_SKIN), the unwrapped trajectory from
-//     readTrajectory and neighborPairsOf as the full search (each search also builds its Atoms). The time is the whole
-//     pass per frame, its full searches included; "full searches" counts how many ran.
-// The prepared pairs and float copies are kept for every frame in memory, which is fine at these sizes.
+// Times the per-frame costs that motion playback has (docs/plans/motion.md §5.4), on extxyz trajectories written by
+// scripts/make_trajectory.py. scripts/bench_motion.sh bundles this file with esbuild and runs it under node; it prints one
+// markdown table, one row per trajectory file. Not a test: nothing here asserts a time.
+// The stages are today's page code paths (web/src), named by the modules that hold them:
+//   read: one whole text read the page's way, per frame: the head read (read/structure/head.ts readHead), the scanner's refs
+//     (build/trajectory/frame-source.ts TextFrameSource), the decoder (read/structure/decode createDecoder), normalizeHead and
+//     normalizeBatch (read/structure/normalize), and the frames made into page frames (build/trajectory/store.ts pageFrame),
+//     then the decoder's close. The text is already in memory, so no disk. This replaces the old
+//     io.read + dispose column: the old read had no head, scanner or page frames.
+//   neighbors: one batchCandidates call on one frame (build/motion-compile/candidates.ts) with neighborPairsBatch, the search
+//     the page runs (build/motion/parse-batch.ts): one full search at NEIGHBOR_CUTOFF, plus the wrap and the pair mapping.
+//   Si hulls: per frame, the gather (Map, Vec3 allocations, the pairs' periodic shifts) and convexHullFaces (build/rules/hull.ts);
+//     the candidate pairs are precomputed outside the timer, from the skin pass's run over the whole trajectory.
+//   positions at a time: pointPositions (build/motion-compile/motion.ts) for every atom, at the time frame k + LERP_T, on the
+//     page frames. Replaces the old "main-thread update" column, which lerped positions and wrote the instance matrices
+//     by hand (that stand-in is gone). No GPU upload and no draw come on top, as before.
+//   run: the run in the motion worker (build/motion/run-driver.ts, R25.4) on the page's own frames: "provisional" is the opening and
+//     each batch of FRAMES_PER_BATCH frames published as it arrives (a frame compiled once, then merged: R26), "settled" is the
+//     read's end (the full run with history over every frame), "paint" is one paint edit (a restyle, no search). The rules are
+//     the Si-O bonds and Si polyhedra of the hulls column.
+//   skin pass: batchCandidates over every frame of the file (cutoff NEIGHBOR_CUTOFF, skin DEFAULT_SKIN), the whole pass per
+//     frame, its full searches included; "full searches" counts how many ran (the batch's rebuilds).
+// Dropped columns: the four "Si hulls cached" columns (the cache, web/test/support/hull-cache.ts, is not wired into the
+// page's bake: web/src/build/compile/README.md), so there is no cached hull stage to time.
+// The kinds of the skin pass and the neighbor search: Si is kind 0, O is kind 1, every other atom has no kind (never searched).
+// The prepared candidate pairs and frames are kept for every frame in memory, which is fine at these sizes.
 // Not type-checked: web/tsconfig.json covers src and test only, and web/node_modules has no @types/node for the node
 // imports (a linked worktree must not npm install to add it).
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
-import { initStructureReader, neighborPairsOf } from "../src/structure/fastatoms";
-import { convexHullFaces } from "../src/compile/hull";
-import { HullCache } from "../src/compile/hull-cache";
-import { DEFAULT_SKIN, type NeighborSearch, candidatePairs, cartesian, flatLattice } from "../src/compile/candidates";
-import type { NeighborPairs } from "../src/structure/structure";
-import { type Trajectory, readTrajectory } from "../src/structure/trajectory";
-import type { Vec3 } from "../src/types";
-import { Atoms, io } from "../vendor/fastatoms/index.js";
+import { parseSceneConfig } from "../src/build/config/config";
+import { fastatomsSearch } from "../src/build/motion/pair-search";
+import { RunDriver } from "../src/build/motion/run-driver";
+import { type RunRange } from "../src/build/motion/run-protocol";
+import { type BatchSpec, batchCandidates, DEFAULT_SKIN } from "../src/build/motion-compile/candidates";
+import { type MotionPoint, pointPositions } from "../src/build/motion-compile/motion";
+import { type CandidatePairs } from "../src/build/motion-compile/pairs";
+import { convexHullFaces } from "../src/build/rules/hull";
+import { TextFrameSource } from "../src/build/trajectory/frame-source";
+import { createStop } from "../src/build/trajectory/stop";
+import { type PageFrame, pageBase, pageFrame } from "../src/build/trajectory/store";
+import { type Frame, type TrajectoryFrame, trajectoryFrame } from "../src/core/model/frames";
+import { type Vec3 } from "../src/core/model/ids";
+import { openSource } from "../src/read/gzip/source";
+import { type ByteRange, type FrameRef } from "../src/read/scan/types";
+import { createDecoder } from "../src/read/structure/decode";
+import { initStructureReader } from "../src/read/structure/fastatoms";
+import { fastatomsReaders } from "../src/read/structure/fastatoms-readers";
+import { handoffOf, readHead } from "../src/read/structure/head";
+import { neighborPairsBatch, neighborSource } from "../src/read/structure/neighbors";
+import { normalizationChoices, normalizeBatch, normalizeHead } from "../src/read/structure/normalize/normalize";
+import { type Structure } from "../src/read/structure/structure";
+import { ExactStore } from "../src/view/draw-data/exact-store";
+import { restyle } from "../src/view/draw-data/range-paint";
+import { DrawingStore } from "../test/support/drawing-store";
+import { memoryReplay } from "../test/support/memory-replay";
 
 const NEIGHBOR_CUTOFF = 2.2; // Angstrom: Si-O bonds are about 1.8, the next shells are farther than this
-const CENTER_SPECIES = "Si";
-const LIGAND_SPECIES = "O";
+const CENTER_SYMBOL = "Si";
+const LIGAND_SYMBOL = "O";
+const CENTER_KIND = 0;
+const LIGAND_KIND = 1;
+const NO_KIND = 2; // the kind count: no pair names it, so its atoms are never searched
 const TIMED_RUNS = 5; // the median of these is reported
 const WARMUP_RUNS = 1; // run first and not timed, so the wasm and the JIT are warm
-const LERP_T = 0.5; // the playback position between two frames in the update stand-in
-const UNIFORM_SCALE = 0.5; // the atom scale the update stand-in writes into each matrix
-const MATRIX_SIZE = 16; // floats per 4x4 matrix, column-major
-const TRANSLATION_OFFSET = 12; // column-major: the translation is column 3, entries 12..14
-const DIAGONAL = [0, 5, 10]; // column-major: the scale's diagonal entries
+const LERP_T = 0.5; // the playback time between two frames: the positions are timed halfway to the next frame
 const COORDINATES = 3;
-const CELL_ROWS = 3;
-const IDENTITY = Float32Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
-
-// The per-frame data the hull and update timers need, all computed before anything is timed.
-interface PreparedFrame {
-  symbols: string[];
-  cell: Float64Array;
-  positions: Float64Array;
-  pairs: NeighborPairs;
-  floats: Float32Array;
-}
-
-interface Row {
-  file: string;
-  atoms: number;
-  frames: number;
-  readMs: number;
-  neighborMs: number;
-  hullMs: number;
-  cached: CachedTiming;
-  updateMs: number;
-  skinMs: number;
-  fullSearches: number;
-}
+const FRAMES_PER_BATCH = 64; // the read cuts its batches to about this many frames (the tests' perBatch)
 
 function timeMs(run: () => void): number {
   const start = performance.now();
@@ -84,32 +87,140 @@ function medianMs(run: () => void): number {
   return median(times);
 }
 
-function readAll(text: string): Atoms[] {
-  return io.read(text, { format: "extxyz", index: ":" }) as Atoms[];
+// The async form of medianMs, for the read.
+async function medianMsAsync(run: () => Promise<void>): Promise<number> {
+  for (let warm = 0; warm < WARMUP_RUNS; warm++) await run();
+  const times: number[] = [];
+  for (let timed = 0; timed < TIMED_RUNS; timed++) {
+    const start = performance.now();
+    await run();
+    times.push(performance.now() - start);
+  }
+  return median(times);
 }
 
-// The position of ligand atom `atom` in pair `pair`, moved by the pair's periodic shift (fastatoms' S, three per pair).
-function shiftedPosition(frame: PreparedFrame, atom: number, pair: number): Vec3 {
-  const { S } = frame.pairs;
-  const { cell, positions } = frame;
+// The file's head as the page reads it: the format by its content, no answers given. A read that asks for one is an error
+// (the bench files are synthetic extxyz files with no type map).
+async function headOf(file: Blob, name: string) {
+  const read = await readHead(await openSource(file), name, { format: null }, fastatomsReaders);
+  if (read.kind === "format" || read.kind === "types") throw new Error(`${name}: the read asks for ${read.kind}`);
+  return read;
+}
+
+// The scanner's header that governs a batch's frames (an XDATCAR's fixed-cell frames share one), or null.
+function headerOf(refs: readonly FrameRef[]): ByteRange | null {
+  return refs.find((ref) => ref.header !== null && ref.header.start !== ref.start)?.header ?? null;
+}
+
+// One whole read the page's way (the stages in the header): frame 1 through the head, the other frames batch by batch, each
+// normalized frame handed to keep in file order. The decoder is closed at the end.
+async function readFrames(file: Blob, name: string, keep: (frame: Frame) => void): Promise<void> {
+  const head = await headOf(file, name);
+  const source = new TextFrameSource(name, file, await openSource(file), handoffOf(head));
+  const refs: FrameRef[] = [];
+  for await (const found of source.index(createStop())) refs.push(...found);
+  const decoder = await createDecoder(head.setup);
+  try {
+    const choices = {
+      ...normalizationChoices({ cell: {}, input: { convention: null }, bonds: [] }),
+      periodic: head.structure.pbc,
+    };
+    const opened = normalizeHead(head.first, choices, name, neighborSource);
+    if ("failure" in opened) throw new Error(`${name}: ${opened.failure.text}`);
+    keep(opened.frame);
+    let state = opened.state;
+    for (let at = 0; at < refs.length; at += FRAMES_PER_BATCH) {
+      const slice = refs.slice(at, at + FRAMES_PER_BATCH);
+      const batch = await source.batchOf(slice, headerOf(slice));
+      const result = await decoder.decode(batch);
+      let first = batch.first;
+      for (const run of result.runs) {
+        const normalized = normalizeBatch(run, first, opened.context, state);
+        normalized.frames.forEach((frame) => keep(frame));
+        if (normalized.failure !== null) throw new Error(`${name}: ${normalized.failure.text}`);
+        state = normalized.state;
+        first += run.frames.count;
+      }
+      if (result.failure !== null) throw new Error(`${name}: ${result.failure.text}`);
+    }
+  } finally {
+    decoder.close();
+  }
+}
+
+// The keep that makes the page's copy of each frame, less frame 1's whole cells (pageBase), as the page's read does.
+function keepAsPageFrames(into: PageFrame[]): (frame: Frame) => void {
+  let base: Float64Array | null = null;
+  return (frame) => {
+    const projected = trajectoryFrame(frame);
+    base ??= pageBase(projected);
+    into.push(pageFrame(projected, base));
+  };
+}
+
+// Read column: milliseconds per frame of one whole read into page frames, and the decoder's close.
+async function timeRead(file: Blob, name: string, frameCount: number): Promise<number> {
+  const total = await medianMsAsync(async () => {
+    await readFrames(file, name, keepAsPageFrames([]));
+  });
+  return total / frameCount;
+}
+
+// The Si-O search of the bake: kind 0 for Si, kind 1 for O, and one kind pair (Si with O) up to NEIGHBOR_CUTOFF.
+function specOf(symbols: readonly string[], pbc: [boolean, boolean, boolean]): BatchSpec {
+  const kinds = Int32Array.from(symbols, (symbol) => {
+    if (symbol === CENTER_SYMBOL) return CENTER_KIND;
+    if (symbol === LIGAND_SYMBOL) return LIGAND_KIND;
+    return NO_KIND;
+  });
+  return { kinds, pbc, pairs: [{ a: CENTER_KIND, b: LIGAND_KIND, cutoff: NEIGHBOR_CUTOFF }], skin: DEFAULT_SKIN };
+}
+
+// Neighbors column: milliseconds for one batch search on one frame (already per frame).
+function timeNeighbors(frame: TrajectoryFrame, spec: BatchSpec): number {
+  return medianMs(() => {
+    batchCandidates([frame], spec, neighborPairsBatch);
+  });
+}
+
+// The Cartesian position of atom `atom` shifted by its pair's periodic shift (the pair's S, three per pair; sign -1 when
+// the ligand is the pair's j and the center its i, so the shift is the ligand's image seen from the center).
+function imagePosition(frame: TrajectoryFrame, atom: number, shift: Int32Array, pair: number, sign: number): Vec3 {
+  const rows = frame.lattice;
+  const fraction: Vec3 = [0, 0, 0];
+  for (let row = 0; row < COORDINATES; row++) {
+    fraction[row] = frame.fractional[COORDINATES * atom + row] + sign * shift[COORDINATES * pair + row];
+  }
   const position: Vec3 = [0, 0, 0];
   for (let axis = 0; axis < COORDINATES; axis++) {
-    let value = positions[COORDINATES * atom + axis];
-    for (let row = 0; row < CELL_ROWS; row++) value += S[COORDINATES * pair + row] * cell[COORDINATES * row + axis];
-    position[axis] = value;
+    for (let row = 0; row < COORDINATES; row++) position[axis] += fraction[row] * rows[row][axis];
   }
   return position;
 }
 
-// The convex hulls of every center's ligands within the cutoff. Returns the face count, so the work cannot be skipped.
-function hullFaceCount(frame: PreparedFrame): number {
+// The convex hulls of every Si's O ligands within the cutoff, from the frame's candidate pairs. Returns the face count, so
+// the work cannot be skipped.
+function hullFaceCount(frame: TrajectoryFrame, pairs: CandidatePairs, symbols: readonly string[]): number {
   const ligandsOf = new Map<number, Vec3[]>();
-  for (let pair = 0; pair < frame.pairs.i.length; pair++) {
-    const center = frame.pairs.i[pair];
-    const ligand = frame.pairs.j[pair];
-    if (frame.symbols[center] !== CENTER_SPECIES || frame.symbols[ligand] !== LIGAND_SPECIES) continue;
+  for (let pair = 0; pair < pairs.i.length; pair++) {
+    const a = pairs.i[pair];
+    const b = pairs.j[pair];
+    let center: number;
+    let ligand: number;
+    let sign: number;
+    if (symbols[a] === CENTER_SYMBOL && symbols[b] === LIGAND_SYMBOL) {
+      center = a;
+      ligand = b;
+      sign = 1;
+    } else if (symbols[b] === CENTER_SYMBOL && symbols[a] === LIGAND_SYMBOL) {
+      center = b;
+      ligand = a;
+      sign = -1;
+    } else {
+      continue;
+    }
     const points = ligandsOf.get(center) ?? [];
-    points.push(shiftedPosition(frame, ligand, pair));
+    points.push(imagePosition(frame, ligand, pairs.shift, pair, sign));
     ligandsOf.set(center, points);
   }
   let faces = 0;
@@ -117,221 +228,156 @@ function hullFaceCount(frame: PreparedFrame): number {
   return faces;
 }
 
-// The update stand-in: lerp two frames of positions into `lerped`, then write one uniform-scale translation matrix
-// per atom into `matrices`. Allocates nothing.
-function updatePlayback(from: Float32Array, to: Float32Array, lerped: Float32Array, matrices: Float32Array): void {
-  for (let k = 0; k < lerped.length; k++) lerped[k] = from[k] + (to[k] - from[k]) * LERP_T;
-  const atomCount = lerped.length / COORDINATES;
-  for (let atom = 0; atom < atomCount; atom++) {
-    const base = MATRIX_SIZE * atom;
-    matrices.set(IDENTITY, base);
-    for (const diagonal of DIAGONAL) matrices[base + diagonal] = UNIFORM_SCALE;
-    for (let axis = 0; axis < COORDINATES; axis++) {
-      matrices[base + TRANSLATION_OFFSET + axis] = lerped[COORDINATES * atom + axis];
-    }
-  }
-}
-
-function prepare(frames: Atoms[]): PreparedFrame[] {
-  return frames.map((frame) => {
-    const positions = frame.getPositions();
-    return {
-      symbols: frame.getChemicalSymbols(),
-      cell: frame.cell,
-      positions,
-      pairs: neighborPairsOf(frame, NEIGHBOR_CUTOFF),
-      floats: Float32Array.from(positions),
-    };
-  });
-}
-
-// Read column: milliseconds per frame to read every frame of the text and dispose them.
-function timeRead(text: string, frameCount: number): number {
-  const total = medianMs(() => {
-    const frames = readAll(text);
-    for (const frame of frames) frame.dispose();
-  });
-  return total / frameCount;
-}
-
-// Neighbors column: milliseconds for one neighbor list on one frame (already per frame).
-function timeNeighbors(frame: Atoms): number {
-  return medianMs(() => {
-    neighborPairsOf(frame, NEIGHBOR_CUTOFF);
-  });
-}
-
-// Si hulls cached column. The polyhedron ids and the ligand order are assigned before any timing: one id per center and
-// sorted ligand set (each ligand's index and periodic shift, so two images of one atom stay apart), the same id in every
-// frame while the set is the same, as the cache's keys need. The timed part then gathers the points and asks the cache.
-interface PreparedPolyhedron {
-  id: number;
-  pairs: number[]; // the ligand pairs, in the id's sorted order
-}
-
-interface TaggedPair {
-  pair: number;
-  tag: string;
-}
-
-// The ligand's identity within its center: its index and its periodic shift (fastatoms' S, three per pair), as text.
-function ligandTag(frame: PreparedFrame, pair: number): string {
-  const { S } = frame.pairs;
-  const shift: number[] = [];
-  for (let axis = 0; axis < COORDINATES; axis++) shift.push(S[COORDINATES * pair + axis]);
-  return `${frame.pairs.j[pair]}@${shift.join(",")}`;
-}
-
-// Orders ligands by their tags, so the same set always lists its points in the same order.
-function byTag(a: TaggedPair, b: TaggedPair): number {
-  if (a.tag === b.tag) return 0;
-  return a.tag < b.tag ? -1 : 1;
-}
-
-// The polyhedra of every frame, with their ids, for the whole run. The same center and ligand set gives the same id
-// wherever it occurs.
-function preparePolyhedra(prepared: PreparedFrame[]): PreparedPolyhedron[][] {
-  const idOf = new Map<string, number>();
-  return prepared.map((frame) => {
-    const ligandsOf = new Map<number, TaggedPair[]>();
-    for (let pair = 0; pair < frame.pairs.i.length; pair++) {
-      const center = frame.pairs.i[pair];
-      if (frame.symbols[center] !== CENTER_SPECIES || frame.symbols[frame.pairs.j[pair]] !== LIGAND_SPECIES) continue;
-      const ligands = ligandsOf.get(center) ?? [];
-      ligands.push({ pair, tag: ligandTag(frame, pair) });
-      ligandsOf.set(center, ligands);
-    }
-    return [...ligandsOf].map(([center, ligands]) => {
-      ligands.sort(byTag);
-      const key = `${center}|${ligands.map((ligand) => ligand.tag).join(";")}`;
-      let id = idOf.get(key);
-      if (id === undefined) {
-        id = idOf.size;
-        idOf.set(key, id);
-      }
-      return { id, pairs: ligands.map((ligand) => ligand.pair) };
-    });
-  });
-}
-
-// The face count of every Si hull of the frame, through the cache. The sweep is the caller's.
-function cachedFaceCount(frame: PreparedFrame, polyhedra: PreparedPolyhedron[], cache: HullCache): number {
-  let faces = 0;
-  for (const { id, pairs } of polyhedra) {
-    const points = pairs.map((pair) => shiftedPosition(frame, frame.pairs.j[pair], pair));
-    faces += cache.faces(id, points).length;
-  }
-  return faces;
-}
-
-// Milliseconds per frame, and the shares of the built, invalidated and reused calls of the last run. Checks once, untimed,
-// that the cached face counts equal the uncached ones on every frame, so the timed runs never time a wrong answer.
-interface CachedTiming {
-  ms: number;
-  built: number;
-  invalidated: number;
-  reused: number;
-}
-
-function timeCachedHulls(prepared: PreparedFrame[], polyhedra: PreparedPolyhedron[][], file: string): CachedTiming {
-  const checker = new HullCache();
-  prepared.forEach((frame, index) => {
-    if (cachedFaceCount(frame, polyhedra[index], checker) !== hullFaceCount(frame)) {
-      throw new Error(`${file}: cached hulls differ`);
-    }
-    checker.sweep();
-  });
-  let lastStats = { built: 0, invalidated: 0, reused: 0 };
-  const total = medianMs(() => {
-    const cache = new HullCache();
-    prepared.forEach((frame, index) => {
-      cachedFaceCount(frame, polyhedra[index], cache);
-      cache.sweep();
-    });
-    lastStats = { ...cache.stats };
-  });
-  const calls = lastStats.built + lastStats.invalidated + lastStats.reused;
-  const share = (count: number): number => (calls === 0 ? 0 : count / calls);
-  return {
-    ms: total / prepared.length,
-    built: share(lastStats.built),
-    invalidated: share(lastStats.invalidated),
-    reused: share(lastStats.reused),
-  };
-}
-
 // Si hulls column: milliseconds per frame. Checks once, untimed, that the hulls exist, so the timed runs never throw.
-function timeHulls(prepared: PreparedFrame[], file: string): number {
+function timeHulls(
+  frames: readonly TrajectoryFrame[],
+  candidates: CandidatePairs[],
+  symbols: readonly string[],
+  file: string,
+): number {
   let faces = 0;
-  for (const frame of prepared) faces += hullFaceCount(frame);
+  frames.forEach((frame, f) => {
+    faces += hullFaceCount(frame, candidates[f], symbols);
+  });
   if (faces === 0) throw new Error(`${file}: no Si hull found`);
   const total = medianMs(() => {
-    for (const frame of prepared) hullFaceCount(frame);
+    frames.forEach((frame, f) => hullFaceCount(frame, candidates[f], symbols));
   });
-  return total / prepared.length;
+  return total / frames.length;
 }
 
-// Main-thread update column: milliseconds per frame, one update per frame to the next (the last wraps to the first).
-function timeUpdate(prepared: PreparedFrame[], atomCount: number): number {
-  const lerped = new Float32Array(COORDINATES * atomCount);
-  const matrices = new Float32Array(MATRIX_SIZE * atomCount);
+// Positions-at-a-time column: milliseconds per frame, pointPositions for every atom at the time halfway from each frame to
+// the next (the last frame rests on itself), on the page frames.
+function timePositions(frames: readonly PageFrame[], points: MotionPoint[]): number {
+  const out = new Float32Array(COORDINATES * points.length);
   const total = medianMs(() => {
-    for (let frame = 0; frame < prepared.length; frame++) {
-      const next = (frame + 1) % prepared.length;
-      updatePlayback(prepared[frame].floats, prepared[next].floats, lerped, matrices);
-    }
+    for (let k = 0; k < frames.length; k++) pointPositions(points, frames, k + LERP_T, out);
   });
-  return total / prepared.length;
+  return total / frames.length;
 }
 
-// Skin column: milliseconds per frame of one candidatePairs pass over the trajectory, and how many full searches it ran.
-// The search is neighborPairsOf on the frame it is given (wrapped by candidates.ts), on an Atoms built for that frame.
-function timeSkinPass(trajectory: Trajectory): { ms: number; fullSearches: number } {
-  const symbols = trajectory.structure.atoms.map((atom) => atom.element);
-  const search: NeighborSearch = (frame, _frameIndex, cutoff) => {
-    const atoms = Atoms.fromArrays({
-      symbols,
-      positions: cartesian(frame.fractional, flatLattice(frame.lattice)),
-      cell: frame.lattice,
-      pbc: [true, true, true],
-    });
-    try {
-      return neighborPairsOf(atoms, cutoff);
-    } finally {
-      atoms.dispose();
-    }
+// Skin column: milliseconds per frame of one batch search over the trajectory, and how many full searches it ran.
+function timeSkinPass(frames: readonly TrajectoryFrame[], spec: BatchSpec): { ms: number; fullSearches: number } {
+  let rebuilds = 0;
+  const total = medianMs(() => {
+    rebuilds = batchCandidates(frames, spec, neighborPairsBatch).rebuilds;
+  });
+  return { ms: total / frames.length, fullSearches: rebuilds };
+}
+
+// The run's costs: the provisional path over the whole read, the settle, and one paint edit, each in milliseconds per frame (a
+// paint edit's per frame of the run). One driver per timed run, with the page's frames as the read gives them.
+async function timeRun(
+  structure: Structure,
+  frames: readonly Frame[],
+): Promise<{ provisionalMs: number; settleMs: number; paintMs: number }> {
+  const config = parseSceneConfig({
+    bonds: [{ a: CENTER_SYMBOL, b: LIGAND_SYMBOL, min: 0, max: NEIGHBOR_CUTOFF }],
+    polyhedra: [{ center: CENTER_SYMBOL, ligands: [LIGAND_SYMBOL], min: 0, max: NEIGHBOR_CUTOFF }],
+  });
+  const setup = {
+    config,
+    labels: {},
+    vectors: undefined,
+    tuning: { hysteresis: 0.05, debounce: 3 },
+    configRevision: 0,
+    styleRevision: 0,
   };
-  const options = { cutoff: NEIGHBOR_CUTOFF, skin: DEFAULT_SKIN };
-  let fullSearches = 0;
-  const total = medianMs(() => {
-    fullSearches = candidatePairs(trajectory, search, options).fullSearches;
-  });
-  return { ms: total / trajectory.frames.length, fullSearches };
+  const provisional: number[] = [];
+  const settle: number[] = [];
+  const paint: number[] = [];
+  for (let run = 0; run < WARMUP_RUNS + TIMED_RUNS; run++) {
+    const ranges: RunRange[] = [];
+    const driver = new RunDriver({
+      read: 1,
+      search: fastatomsSearch(),
+      post: (reply) => {
+        if (reply.kind === "run-range") ranges.push(reply);
+      },
+    });
+    const start = performance.now();
+    driver.open({ kind: "run-open", setup, structure, first: frames[0], replay: memoryReplay(frames, structure) });
+    for (let at = 1; at < frames.length; at += FRAMES_PER_BATCH) {
+      driver.frames(frames.slice(at, at + FRAMES_PER_BATCH), {
+        progress: at / frames.length,
+        consumed: null,
+      });
+    }
+    const provisionalEnd = performance.now();
+    await driver.end(null);
+    const { header } = ranges[0];
+    const store = new ExactStore(header, new DrawingStore());
+    for (const range of ranges) store.adopt(range);
+    const settleEnd = performance.now();
+    restyle(store, { ...config, bonds: config.bonds.map((bond) => ({ ...bond, radius: 0.2 })) }, { kind: header.kind });
+    const paintEnd = performance.now();
+    if (run >= WARMUP_RUNS) {
+      provisional.push(provisionalEnd - start);
+      settle.push(settleEnd - provisionalEnd);
+      paint.push(paintEnd - settleEnd);
+    }
+  }
+  return {
+    provisionalMs: median(provisional) / frames.length,
+    settleMs: median(settle) / frames.length,
+    paintMs: median(paint) / frames.length,
+  };
 }
 
-function measure(file: string): Row {
+interface Row {
+  file: string;
+  atoms: number;
+  frames: number;
+  readMs: number;
+  neighborMs: number;
+  hullMs: number;
+  positionMs: number;
+  skinMs: number;
+  fullSearches: number;
+  provisionalMs: number;
+  settleMs: number;
+  paintMs: number;
+}
+
+async function measure(file: string): Promise<Row> {
+  const name = basename(file);
   const text = readFileSync(file, "utf8");
-  const sample = readAll(text);
-  const frameCount = sample.length;
-  const atomCount = sample[0].length;
-  const prepared = prepare(sample);
-  const cached = timeCachedHulls(prepared, preparePolyhedra(prepared), file);
-  const trajectory = readTrajectory(text, { fileName: basename(file) });
-  const skin = timeSkinPass(trajectory);
-  const row: Row = {
+  const blob = new Blob([text]);
+  // Untimed: the file's frames and atom symbols as the read gives them, and the page frames the positions are timed on.
+  const frames: TrajectoryFrame[] = [];
+  const native: Frame[] = [];
+  await readFrames(blob, name, (frame) => {
+    frames.push(trajectoryFrame(frame));
+    native.push(frame);
+  });
+  const pageFrames: PageFrame[] = [];
+  await readFrames(blob, name, keepAsPageFrames(pageFrames));
+  const head = await headOf(blob, name);
+  const symbols = head.structure.atoms.map((atom) => atom.element);
+  const spec = specOf(symbols, head.structure.pbc);
+  const candidates = batchCandidates(frames, spec, neighborPairsBatch);
+  const skin = timeSkinPass(frames, spec);
+  if (candidates.frames.length !== frames.length) throw new Error(`${file}: a candidate list is missing`);
+  const points: MotionPoint[] = Array.from({ length: symbols.length }, (_, atom) => ({
+    atom,
+    fractional: [
+      frames[0].fractional[COORDINATES * atom],
+      frames[0].fractional[COORDINATES * atom + 1],
+      frames[0].fractional[COORDINATES * atom + 2],
+    ],
+  }));
+  return {
     file,
-    atoms: atomCount,
-    frames: frameCount,
-    readMs: timeRead(text, frameCount),
-    neighborMs: timeNeighbors(sample[0]),
-    hullMs: timeHulls(prepared, file),
-    cached,
-    updateMs: timeUpdate(prepared, atomCount),
+    atoms: symbols.length,
+    frames: frames.length,
+    readMs: await timeRead(blob, name, frames.length),
+    neighborMs: timeNeighbors(frames[0], spec),
+    hullMs: timeHulls(frames, candidates.frames, symbols, file),
+    positionMs: timePositions(pageFrames, points),
     skinMs: skin.ms,
     fullSearches: skin.fullSearches,
+    ...(await timeRun(head.structure, native)),
   };
-  for (const frame of sample) frame.dispose();
-  return row;
 }
 
 function printTable(rows: Row[]): void {
@@ -342,31 +388,28 @@ function printTable(rows: Row[]): void {
     "read (ms/frame)",
     `neighbors ${NEIGHBOR_CUTOFF} A (ms/frame)`,
     "Si hulls (ms/frame)",
-    "Si hulls cached (ms/frame)",
-    "cache built",
-    "cache invalidated",
-    "cache reused",
-    "main-thread update (ms/frame)",
+    "positions at a time (ms/frame)",
     `skin pass ${DEFAULT_SKIN} A (ms/frame)`,
     "full searches",
+    "run frame publication (ms/frame)",
+    "run settled (ms/frame)",
+    "run paint edit (ms/frame)",
   ];
   console.log(`| ${header.join(" | ")} |`);
   console.log(`| ${header.map((_, column) => (column === 0 ? "---" : "---:")).join(" | ")} |`);
   for (const row of rows) {
-    const timings = [row.readMs, row.neighborMs, row.hullMs, row.cached.ms].map((ms) => ms.toFixed(2));
-    const shares = [row.cached.built, row.cached.invalidated, row.cached.reused].map(
-      (share) => `${(share * 100).toFixed(1)} %`,
-    );
-    const later = [row.updateMs, row.skinMs].map((ms) => ms.toFixed(2));
+    const timings = [row.readMs, row.neighborMs, row.hullMs, row.positionMs, row.skinMs].map((ms) => ms.toFixed(2));
+    const runs = [row.provisionalMs, row.settleMs, row.paintMs].map((ms) => ms.toFixed(2));
     console.log(
-      `| ${basename(row.file)} | ${row.atoms} | ${row.frames} | ${timings.join(" | ")} | ${shares.join(" | ")} | ${later.join(" | ")} | ${row.fullSearches} |`,
+      `| ${basename(row.file)} | ${row.atoms} | ${row.frames} | ${timings.join(" | ")} | ${row.fullSearches} | ${runs.join(" | ")} |`,
     );
   }
 }
 
 async function main(): Promise<void> {
   await initStructureReader();
-  const rows = process.argv.slice(2).map(measure);
+  const rows: Row[] = [];
+  for (const file of process.argv.slice(2)) rows.push(await measure(file));
   printTable(rows);
 }
 

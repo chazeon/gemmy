@@ -10,16 +10,17 @@ from pathlib import Path
 
 from ..elements import element_of_label
 from . import lammps_data, lammps_dump, typemap
-from .extxyz import last_frame
+from .extxyz import first_frame
 from .formats import LAMMPS_FORMATS, format_of, read_bytes, read_text
 from .record import (
     AtomRecord,
     Structure,
     cell_and_fractional,
     partial_sites,
+    with_image_flags,
 )
 from .species_text import extxyz_species, read_poscar
-from .xdatcar import last_frame_as_poscar
+from .xdatcar import first_frame_as_poscar
 
 
 class FastatomsReader:
@@ -31,7 +32,7 @@ class FastatomsReader:
             return _read_lammps(path, fmt, types)
         if fmt in ("vasp", "xdatcar"):
             if fmt == "xdatcar":
-                text = last_frame_as_poscar(read_bytes(path), path.name)
+                text = first_frame_as_poscar(read_bytes(path), path.name)
             else:
                 text = read_text(path)
             poscar = read_poscar(text, path.name)
@@ -40,7 +41,7 @@ class FastatomsReader:
             labels = atoms.labels if poscar.species else None
             return _structure(atoms, path, atom_labels=labels, fractional_file=True)
         if fmt == "extxyz":
-            text = last_frame(read_bytes(path), path.name)
+            text = first_frame(read_bytes(path), path.name)
             atoms = _core_read(io.StringIO(text), fmt)
             return _structure(atoms, path, atom_labels=extxyz_species(text))
         # A CIF, or any other format the binding reads from a file: its own options (a CIF's disorder rule) apply.
@@ -70,26 +71,44 @@ def _core_read(source, fmt: str, **options):
 
 def _read_lammps(path: Path, fmt: str, types: Mapping[int, str]) -> Structure:
     """A LAMMPS file. The binding reads the text that gemmy has already made neutral: a data file with its labels as
-    numbers, a dump's last frame with a neutral element column. The elements come from typemap, over the binding's."""
+    numbers, a dump's first frame with a neutral element column. The elements come from typemap, over the binding's."""
     if fmt == "lammps-data":
         numeric = lammps_data.normalized_data(read_text(path))
         atoms = _core_read(io.StringIO(numeric), fmt)
         atom_types = [int(t) for t in atoms.arrays["type"]]
         identities = typemap.identities_of_atoms(lammps_data.data_identities(numeric), atom_types)
+        flags = [tuple(row) for row in atoms.arrays["image"]]
+        frame = None
     else:
-        frame = lammps_dump.last_dump_frame(read_bytes(path), path.name)
+        frame = lammps_dump.first_dump_frame(read_bytes(path), path.name)
         atoms = _core_read(io.StringIO(frame.neutralized_element_column()), fmt)
         atom_types = frame.types()
         identities = frame.identities()
-    lattice, fractional, pbc = _lattice_and_fractional(atoms, path.name)
+        flags = frame.image_flags()
+    lattice, fractional, pbc, corner = _lattice_and_fractional(atoms, path.name)
+    if flags is not None:
+        fractional = with_image_flags(fractional, flags, pbc)
     records = typemap.lammps_records(path, fractional, atom_types, identities, types)
-    return Structure(comment=path.name, lattice=lattice, pbc=pbc, atoms=records)
+    if frame is not None:
+        frame.with_source_ids(records)
+        origin = frame.origin()
+    else:
+        origin = lammps_data.box_origin(numeric)
+    return Structure(
+        comment=path.name,
+        lattice=lattice,
+        pbc=pbc,
+        atoms=records,
+        origin=origin,
+        made_up_box=corner is not None,
+        made_up_corner=corner,
+    )
 
 
 def _structure(atoms, path: Path, atom_labels: Sequence[str] | None = None, fractional_file: bool = False) -> Structure:
     """A VASP, extended XYZ or CIF structure. An atom with a species label (R10, R11) is keyed by it, and its element is
     the label's element; otherwise the binding's symbol is the element and the key."""
-    lattice, fractional, pbc = _lattice_and_fractional(atoms, path.name, fractional_file)
+    lattice, fractional, pbc, corner = _lattice_and_fractional(atoms, path.name, fractional_file)
     if atom_labels is not None:
         records = [
             AtomRecord(element=element_of_label(label), fractional=frac, style_key=label)
@@ -100,12 +119,20 @@ def _structure(atoms, path: Path, atom_labels: Sequence[str] | None = None, frac
             AtomRecord(element=symbol, fractional=frac, style_key=symbol)
             for symbol, frac in zip(atoms.symbols, fractional, strict=True)
         ]
-    return Structure(comment=path.name, lattice=lattice, pbc=pbc, atoms=records)
+    # The binding gives no residues: none of the formats it reads here (fastatoms' names) carries them.
+    return Structure(
+        comment=path.name,
+        lattice=lattice,
+        pbc=pbc,
+        atoms=records,
+        made_up_box=corner is not None,
+        made_up_corner=corner,
+    )
 
 
 def _lattice_and_fractional(atoms, name: str, fractional_file: bool = False):
-    """The lattice rows, each atom's fractional position and the periodic axes. A cell with no volume is made up around
-    the atoms (record.cell_and_fractional)."""
+    """The lattice rows, each atom's fractional position, the periodic axes and whether the box was made up. A cell with
+    no volume is made up around the atoms (record.cell_and_fractional)."""
     return cell_and_fractional(
         name,
         atoms.cell,

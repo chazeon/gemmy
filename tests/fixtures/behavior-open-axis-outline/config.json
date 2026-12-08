@@ -1,0 +1,4 @@
+{
+  "elements": {"default": {"radius": 0.3}, "Al": {"visible": false}},
+  "cells": {"periodic": [true, true, false]}
+}

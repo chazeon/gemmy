@@ -70,7 +70,7 @@ async function capture(browser, url, name) {
     await send("Emulation.setDefaultBackgroundColorOverride", { color: { r: 0, g: 0, b: 0, a: 0 } });
     await send("Page.navigate", { url });
     await waitFor("!!window.gemmy");
-    // The capture API (web/src/ui/capture-api.ts): the example opens as its card opens it, then the box off, light, no page background.
+    // The capture API (web/src/app/shell/capture-api.ts): the example opens as its card opens it, then the box off, light, no page background.
     await evaluate(`gemmy.ready().then(() => gemmy.openExample(${JSON.stringify(name)}))`);
     await evaluate(`(gemmy.set({ box: false, theme: "light", transparent: true }), gemmy.rendered())`);
     const shot = await send("Page.captureScreenshot", {

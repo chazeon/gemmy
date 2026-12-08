@@ -1,0 +1,10 @@
+Winding pair: two atoms bonded twice across the periodic boundary, so the component wraps (test fixture)
+1.0
+2.0 0.0 0.0
+0.0 2.0 0.0
+0.0 0.0 2.0
+C
+2
+Direct
+0.25 0.5 0.5
+0.75 0.5 0.5

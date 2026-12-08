@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from ..looks import Look, get_look
 from .atoms import AtomsMixin
+from .keyed import KeyedMixin
 from .materials import MaterialsMixin
 from .overlay import AxesOverlayMixin
 from .primitives import PrimitivesMixin
@@ -14,6 +15,7 @@ from .world import WorldMixin
 class BlenderBackend(
     AtomsMixin,
     AxesOverlayMixin,
+    KeyedMixin,
     MaterialsMixin,
     PrimitivesMixin,
     WorldMixin,

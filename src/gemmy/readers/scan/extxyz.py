@@ -1,4 +1,5 @@
-"""The extended XYZ machine (web/src/scan/README.md, Machine: extended XYZ). Lookahead 0. A frame is its count line, its
+"""The extended XYZ machine (web/src/read/scan/README.md, Machine: extended XYZ). Lookahead 0. A frame is its count
+line, its
 comment line and n rows. After the last row, up to three lines starting VEC1, VEC2 or VEC3 belong to the frame (S2); the
 frame is emitted at the first line after them, or at the final push."""
 
@@ -10,6 +11,7 @@ from dataclasses import dataclass
 from .classify import atom_count, fields, is_blank, is_integer
 from .lines import Line
 from .log import FrameLog
+from .machine import ScanStep
 
 LOOKAHEAD = 0
 # One key=value pair of a comment line, as ASE reads it: the key is a word, the value a double- or single-quoted string
@@ -71,9 +73,10 @@ class State:
     pending_end: int = 0
 
 
-def step(state: State, window: list[Line], at_end: bool, log: FrameLog) -> int:
+def step(state: State, scan: ScanStep) -> int:
     """Processes the first line of the window; returns how many lines it consumed (always 1 here)."""
-    line = window[0]
+    line = scan.window[0]
+    log = scan.log
     if state.mode == BROKEN:
         if not line.terminated:
             # T1 (Decided 24): a clipped line decides nothing; the frame stays cut.
