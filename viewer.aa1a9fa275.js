@@ -264,6 +264,9 @@ uniform float gemWidth;
     ${e?Fh+Bh:""}
     ${n?"attribute float objectId; flat varying float vObject;":""}
     ${r?"attribute float gemOutlined; flat varying float gemMask;":""}
+    // The perspective near plane's distance, read from the projection matrix.
+    float gemNear() { return projectionMatrix[3][2] / (projectionMatrix[2][2] - 1.0); }
+
     vec4 gemBounds(vec3 c, float r) {
       float d = -c.z;
       if (isOrthographic) return vec4(c.xy - r, c.xy + r);
@@ -295,17 +298,27 @@ uniform float gemWidth;
       vec2 scale = vec2(projectionMatrix[0][0], projectionMatrix[1][1]);
       vec2 offset = isOrthographic ? projectionMatrix[3].xy : -projectionMatrix[2].xy;
       float r = radius * (1.0 + ${Hh} * gemWidth);
-      vec4 bounds = gemBounds(c, r);
+      // A shape wholly nearer than the near plane is never drawn, and its bounds (behind the eye) would cover the screen.
+      float near = isOrthographic ? -1e20 : gemNear();
       ${o?`
         vec3 axis = mat3(modelViewMatrix) * span * 0.5;
         float halfLength = length(axis);
         gemAxis = vec4(axis / halfLength, halfLength);
         float padding = (r - radius) * length(gemAxis.xy);
         axis += gemAxis.xyz * padding;
-        vec4 a = gemBounds(c - axis, r);
-        vec4 b = gemBounds(c + axis, r);
-        bounds = vec4(min(a.xy, b.xy), max(a.zw, b.zw));
-      `:""}
+        vec3 from = c - axis, to = c + axis;
+        if (max(-from.z, -to.z) + r <= near) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+        // Only the part of the axis past the near plane is seen: an end before it moves onto it.
+        float fromDepth = -from.z, toDepth = -to.z;
+        if (fromDepth < near && toDepth >= near) from = mix(from, to, (near - fromDepth) / (toDepth - fromDepth));
+        if (toDepth < near && fromDepth >= near) to = mix(to, from, (near - toDepth) / (fromDepth - toDepth));
+        vec4 a = gemBounds(from, r);
+        vec4 b = gemBounds(to, r);
+        vec4 bounds = vec4(min(a.xy, b.xy), max(a.zw, b.zw));
+      `:`
+        if (-c.z + r <= near) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+        vec4 bounds = gemBounds(c, r);
+      `}
       // Extend the quad past the silhouette for the antialiasing fringe.
       vec2 lo = clamp(bounds.xy * scale + offset - 0.005, -1.0, 1.0);
       vec2 hi = clamp(bounds.zw * scale + offset + 0.005, -1.0, 1.0);
