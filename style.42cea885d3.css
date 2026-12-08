@@ -188,6 +188,9 @@
   .pointer-events-none {
     pointer-events: none;
   }
+  .\!visible {
+    visibility: visible !important;
+  }
   .invisible {
     visibility: hidden;
   }
@@ -268,6 +271,9 @@
   .left-\[50\%\] {
     left: 50%;
   }
+  .left-\[clamp\(1\.5px\,var\(--head\)\,calc\(100\%_-_1\.5px\)\)\] {
+    left: clamp(1.5px, var(--head), calc(100% - 1.5px));
+  }
   .z-\(--z-island\) {
     z-index: var(--z-island);
   }
@@ -321,6 +327,9 @@
   }
   .my-1\.5 {
     margin-block: calc(var(--spacing) * 1.5);
+  }
+  .mt-1\.5 {
+    margin-top: calc(var(--spacing) * 1.5);
   }
   .mt-2 {
     margin-top: calc(var(--spacing) * 2);
@@ -424,6 +433,15 @@
   .h-\(--island\) {
     height: var(--island);
   }
+  .h-1 {
+    height: var(--spacing);
+  }
+  .h-1\.5 {
+    height: calc(var(--spacing) * 1.5);
+  }
+  .h-2 {
+    height: calc(var(--spacing) * 2);
+  }
   .h-4 {
     height: calc(var(--spacing) * 4);
   }
@@ -444,9 +462,6 @@
   }
   .h-40 {
     height: calc(var(--spacing) * 40);
-  }
-  .h-\[calc\(100\%-1px\)\] {
-    height: calc(100% - 1px);
   }
   .h-\[var\(--radix-select-trigger-height\)\] {
     height: var(--radix-select-trigger-height);
@@ -532,6 +547,9 @@
   .w-\[min\(340px\,calc\(100vw-16px\)\)\] {
     width: min(340px, calc(100vw - 16px));
   }
+  .w-\[var\(--head\)\] {
+    width: var(--head);
+  }
   .w-fit {
     width: fit-content;
   }
@@ -597,6 +615,11 @@
   }
   .origin-left {
     transform-origin: 0;
+  }
+  .-translate-1\/2 {
+    --tw-translate-x: calc(calc(1 / 2 * 100%) * -1);
+    --tw-translate-y: calc(calc(1 / 2 * 100%) * -1);
+    translate: var(--tw-translate-x) var(--tw-translate-y);
   }
   .translate-x-0 {
     --tw-translate-x: 0px;
@@ -697,9 +720,6 @@
   }
   .flex-wrap {
     flex-wrap: wrap;
-  }
-  .place-content-center {
-    place-content: center;
   }
   .items-center {
     align-items: center;
@@ -804,9 +824,6 @@
   }
   .rounded-\[2px\] {
     border-radius: 2px;
-  }
-  .rounded-\[4px\] {
-    border-radius: 4px;
   }
   .rounded-\[var\(--radius-small\)\] {
     border-radius: var(--radius-small);
@@ -917,6 +934,12 @@
   .bg-primary {
     background-color: var(--primary);
   }
+  .bg-primary\/20 {
+    background-color: var(--primary);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--primary) 20%, transparent);
+    }
+  }
   .bg-secondary {
     background-color: var(--hover);
   }
@@ -929,8 +952,11 @@
   .bg-white {
     background-color: var(--color-white);
   }
-  .bg-\[linear-gradient\(to_right\,var\(--buffered\)_var\(--loaded\)\,var\(--color-muted\)_var\(--loaded\)\)\] {
-    background-image: linear-gradient(to right,var(--buffered) var(--loaded),var(--color-muted) var(--loaded));
+  .\[background-image\:var\(--track-background\)\] {
+    background-image: var(--track-background);
+  }
+  .bg-\[linear-gradient\(to_right\,var\(--color-muted\)_var\(--window-start\)\,var\(--buffered\)_var\(--window-start\)\,var\(--buffered\)_var\(--window-end\)\,var\(--color-muted\)_var\(--window-end\)\)\] {
+    background-image: linear-gradient(to right,var(--color-muted) var(--window-start),var(--buffered) var(--window-start),var(--buffered) var(--window-end),var(--color-muted) var(--window-end));
   }
   .fill-\(--cutout\) {
     fill: var(--cutout);
@@ -964,9 +990,6 @@
   }
   .p-6 {
     padding: calc(var(--spacing) * 6);
-  }
-  .p-\[3px\] {
-    padding: 3px;
   }
   .px-0 {
     padding-inline: 0px;
@@ -1159,20 +1182,11 @@
   .text-card-foreground {
     color: var(--fg);
   }
-  .text-current {
-    color: currentcolor;
-  }
   .text-destructive {
     color: var(--err);
   }
   .text-foreground {
     color: var(--fg);
-  }
-  .text-foreground\/60 {
-    color: var(--fg);
-    @supports (color: color-mix(in lab, red, red)) {
-      color: color-mix(in oklab, var(--fg) 60%, transparent);
-    }
   }
   .text-inherit {
     color: inherit;
@@ -1254,10 +1268,6 @@
   }
   .ring {
     --tw-ring-shadow: var(--tw-ring-inset, ) 0 0 0 calc(1px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);
-    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
-  }
-  .ring-0 {
-    --tw-ring-shadow: var(--tw-ring-inset, ) 0 0 0 calc(0px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);
     box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
   }
   .ring-ring\/50 {
@@ -1343,18 +1353,10 @@
     transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
     transition-duration: var(--tw-duration, var(--default-transition-duration));
   }
-  .transition-shadow {
-    transition-property: box-shadow;
-    transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
-    transition-duration: var(--tw-duration, var(--default-transition-duration));
-  }
   .transition-transform {
     transition-property: transform, translate, scale, rotate;
     transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
     transition-duration: var(--tw-duration, var(--default-transition-duration));
-  }
-  .transition-none {
-    transition-property: none;
   }
   .duration-\(--slide-duration\) {
     --tw-duration: var(--slide-duration);
@@ -1526,21 +1528,6 @@
   :is(:where(.group)[data-disabled="true"] .group-data-\[disabled\=true\]\:opacity-50) {
     opacity: 50%;
   }
-  :is(:where(.group\/tabs)[data-orientation="horizontal"] .group-data-\[orientation\=horizontal\]\/tabs\:h-9) {
-    height: calc(var(--spacing) * 9);
-  }
-  :is(:where(.group\/tabs)[data-orientation="vertical"] .group-data-\[orientation\=vertical\]\/tabs\:h-fit) {
-    height: fit-content;
-  }
-  :is(:where(.group\/tabs)[data-orientation="vertical"] .group-data-\[orientation\=vertical\]\/tabs\:w-full) {
-    width: 100%;
-  }
-  :is(:where(.group\/tabs)[data-orientation="vertical"] .group-data-\[orientation\=vertical\]\/tabs\:flex-col) {
-    flex-direction: column;
-  }
-  :is(:where(.group\/tabs)[data-orientation="vertical"] .group-data-\[orientation\=vertical\]\/tabs\:justify-start) {
-    justify-content: flex-start;
-  }
   :is(:where(.group)[data-side="left"] .group-data-\[side\=left\]\:border-r) {
     border-right-style: var(--tw-border-style);
     border-right-width: 1px;
@@ -1551,14 +1538,6 @@
   :is(:where(.group)[data-side="right"] .group-data-\[side\=right\]\:border-l) {
     border-left-style: var(--tw-border-style);
     border-left-width: 1px;
-  }
-  :is(:where(.group\/switch)[data-size="default"] .group-data-\[size\=default\]\/switch\:size-4) {
-    width: calc(var(--spacing) * 4);
-    height: calc(var(--spacing) * 4);
-  }
-  :is(:where(.group\/switch)[data-size="sm"] .group-data-\[size\=sm\]\/switch\:size-3) {
-    width: calc(var(--spacing) * 3);
-    height: calc(var(--spacing) * 3);
   }
   :is(:where(.group)[data-variant="floating"] .group-data-\[variant\=floating\]\:rounded-lg) {
     border-radius: var(--radius);
@@ -1573,9 +1552,6 @@
   :is(:where(.group)[data-variant="floating"] .group-data-\[variant\=floating\]\:shadow-sm) {
     --tw-shadow: 0 1px 3px 0 var(--tw-shadow-color, rgb(0 0 0 / 0.1)), 0 1px 2px -1px var(--tw-shadow-color, rgb(0 0 0 / 0.1));
     box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
-  }
-  :is(:where(.group\/tabs-list)[data-variant="line"] .group-data-\[variant\=line\]\/tabs-list\:bg-transparent) {
-    background-color: transparent;
   }
   :is(:where(.peer):disabled ~ .peer-disabled\:cursor-not-allowed) {
     cursor: not-allowed;
@@ -1637,48 +1613,6 @@
   .before\:content-\[\'\'\]::before {
     --tw-content: '';
     content: var(--tw-content);
-  }
-  .after\:absolute::after {
-    content: var(--tw-content);
-    position: absolute;
-  }
-  .after\:bg-foreground::after {
-    content: var(--tw-content);
-    background-color: var(--fg);
-  }
-  .after\:opacity-0::after {
-    content: var(--tw-content);
-    opacity: 0%;
-  }
-  .after\:transition-opacity::after {
-    content: var(--tw-content);
-    transition-property: opacity;
-    transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
-    transition-duration: var(--tw-duration, var(--default-transition-duration));
-  }
-  :is(:where(.group\/tabs)[data-orientation="horizontal"] .group-data-\[orientation\=horizontal\]\/tabs\:after\:inset-x-0)::after {
-    content: var(--tw-content);
-    inset-inline: 0px;
-  }
-  :is(:where(.group\/tabs)[data-orientation="horizontal"] .group-data-\[orientation\=horizontal\]\/tabs\:after\:bottom-\[-5px\])::after {
-    content: var(--tw-content);
-    bottom: -5px;
-  }
-  :is(:where(.group\/tabs)[data-orientation="horizontal"] .group-data-\[orientation\=horizontal\]\/tabs\:after\:h-0\.5)::after {
-    content: var(--tw-content);
-    height: calc(var(--spacing) * 0.5);
-  }
-  :is(:where(.group\/tabs)[data-orientation="vertical"] .group-data-\[orientation\=vertical\]\/tabs\:after\:inset-y-0)::after {
-    content: var(--tw-content);
-    inset-block: 0px;
-  }
-  :is(:where(.group\/tabs)[data-orientation="vertical"] .group-data-\[orientation\=vertical\]\/tabs\:after\:-right-1)::after {
-    content: var(--tw-content);
-    right: calc(var(--spacing) * -1);
-  }
-  :is(:where(.group\/tabs)[data-orientation="vertical"] .group-data-\[orientation\=vertical\]\/tabs\:after\:w-0\.5)::after {
-    content: var(--tw-content);
-    width: calc(var(--spacing) * 0.5);
   }
   .first\:rounded-l-md:first-child {
     border-top-left-radius: var(--radius-small);
@@ -1828,13 +1762,6 @@
       outline-offset: 2px;
     }
   }
-  .focus-visible\:outline-1:focus-visible {
-    outline-style: var(--tw-outline-style);
-    outline-width: 1px;
-  }
-  .focus-visible\:outline-ring:focus-visible {
-    outline-color: var(--accent);
-  }
   .active\:cursor-grabbing:active {
     cursor: grabbing;
   }
@@ -1901,9 +1828,6 @@
   .data-\[orientation\=horizontal\]\:w-full[data-orientation="horizontal"] {
     width: 100%;
   }
-  .data-\[orientation\=horizontal\]\:flex-col[data-orientation="horizontal"] {
-    flex-direction: column;
-  }
   .data-\[orientation\=vertical\]\:h-full[data-orientation="vertical"] {
     height: 100%;
   }
@@ -1959,20 +1883,8 @@
   .data-\[size\=default\]\:h-9[data-size="default"] {
     height: calc(var(--spacing) * 9);
   }
-  .data-\[size\=default\]\:h-\[1\.15rem\][data-size="default"] {
-    height: 1.15rem;
-  }
-  .data-\[size\=default\]\:w-8[data-size="default"] {
-    width: calc(var(--spacing) * 8);
-  }
-  .data-\[size\=sm\]\:h-3\.5[data-size="sm"] {
-    height: calc(var(--spacing) * 3.5);
-  }
   .data-\[size\=sm\]\:h-8[data-size="sm"] {
     height: calc(var(--spacing) * 8);
-  }
-  .data-\[size\=sm\]\:w-6[data-size="sm"] {
-    width: calc(var(--spacing) * 6);
   }
   :is(.\*\:data-\[slot\=select-value\]\:line-clamp-1 > *)[data-slot="select-value"] {
     overflow: hidden;
@@ -1988,40 +1900,6 @@
   }
   :is(.\*\:data-\[slot\=select-value\]\:gap-2 > *)[data-slot="select-value"] {
     gap: calc(var(--spacing) * 2);
-  }
-  .data-\[state\=active\]\:bg-background[data-state="active"] {
-    background-color: var(--bar);
-  }
-  .data-\[state\=active\]\:text-foreground[data-state="active"] {
-    color: var(--fg);
-  }
-  :is(:where(.group\/tabs-list)[data-variant="default"] .group-data-\[variant\=default\]\/tabs-list\:data-\[state\=active\]\:shadow-sm)[data-state="active"] {
-    --tw-shadow: 0 1px 3px 0 var(--tw-shadow-color, rgb(0 0 0 / 0.1)), 0 1px 2px -1px var(--tw-shadow-color, rgb(0 0 0 / 0.1));
-    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
-  }
-  :is(:where(.group\/tabs-list)[data-variant="line"] .group-data-\[variant\=line\]\/tabs-list\:data-\[state\=active\]\:bg-transparent)[data-state="active"] {
-    background-color: transparent;
-  }
-  :is(:where(.group\/tabs-list)[data-variant="line"] .group-data-\[variant\=line\]\/tabs-list\:data-\[state\=active\]\:shadow-none)[data-state="active"] {
-    --tw-shadow: 0 0 #0000;
-    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
-  }
-  :is(:where(.group\/tabs-list)[data-variant="line"] .group-data-\[variant\=line\]\/tabs-list\:data-\[state\=active\]\:after\:opacity-100)[data-state="active"]::after {
-    content: var(--tw-content);
-    opacity: 100%;
-  }
-  .data-\[state\=checked\]\:translate-x-\[calc\(100\%-2px\)\][data-state="checked"] {
-    --tw-translate-x: calc(100% - 2px);
-    translate: var(--tw-translate-x) var(--tw-translate-y);
-  }
-  .data-\[state\=checked\]\:border-primary[data-state="checked"] {
-    border-color: var(--primary);
-  }
-  .data-\[state\=checked\]\:bg-primary[data-state="checked"] {
-    background-color: var(--primary);
-  }
-  .data-\[state\=checked\]\:text-primary-foreground[data-state="checked"] {
-    color: var(--on-primary);
   }
   .data-\[state\=closed\]\:animate-out[data-state="closed"] {
     animation: exit var(--tw-animation-duration,var(--tw-duration,.15s))var(--tw-ease,ease)var(--tw-animation-delay,0s)var(--tw-animation-iteration-count,1)var(--tw-animation-direction,normal)var(--tw-animation-fill-mode,none);
@@ -2064,13 +1942,6 @@
   .data-\[state\=open\]\:slide-in-from-left-2[data-state="open"] {
     --tw-enter-translate-x: calc(2*var(--spacing)*-1);
   }
-  .data-\[state\=unchecked\]\:translate-x-0[data-state="unchecked"] {
-    --tw-translate-x: 0px;
-    translate: var(--tw-translate-x) var(--tw-translate-y);
-  }
-  .data-\[state\=unchecked\]\:bg-input[data-state="unchecked"] {
-    background-color: var(--input-edge);
-  }
   .data-\[variant\=destructive\]\:text-destructive[data-variant="destructive"] {
     color: var(--err);
   }
@@ -2082,9 +1953,6 @@
   }
   .data-\[variant\=destructive\]\:focus\:text-destructive[data-variant="destructive"]:focus {
     color: var(--err);
-  }
-  .data-\[variant\=line\]\:rounded-none[data-variant="line"] {
-    border-radius: 0;
   }
   @media (prefers-reduced-motion: reduce) {
     .motion-reduce\:animate-none {
@@ -2148,9 +2016,6 @@
       background-color: color-mix(in oklab, var(--input-edge) 30%, transparent);
     }
   }
-  .dark\:text-muted-foreground:is(.dark *) {
-    color: var(--muted);
-  }
   @media (hover: hover) {
     .dark\:hover\:bg-accent\/50:is(.dark *):hover {
       background-color: var(--hover);
@@ -2171,9 +2036,6 @@
     .dark\:hover\:bg-transparent:is(.dark *):hover {
       background-color: transparent;
     }
-    .dark\:hover\:text-foreground:is(.dark *):hover {
-      color: var(--fg);
-    }
   }
   .dark\:focus-visible\:ring-destructive\/40:is(.dark *):focus-visible {
     --tw-ring-color: var(--err);
@@ -2187,39 +2049,6 @@
       --tw-ring-color: color-mix(in oklab, var(--err) 40%, transparent);
     }
   }
-  .dark\:data-\[state\=active\]\:border-input:is(.dark *)[data-state="active"] {
-    border-color: var(--input-edge);
-  }
-  .dark\:data-\[state\=active\]\:bg-input\/30:is(.dark *)[data-state="active"] {
-    background-color: var(--input-edge);
-    @supports (color: color-mix(in lab, red, red)) {
-      background-color: color-mix(in oklab, var(--input-edge) 30%, transparent);
-    }
-  }
-  .dark\:data-\[state\=active\]\:text-foreground:is(.dark *)[data-state="active"] {
-    color: var(--fg);
-  }
-  :is(:where(.group\/tabs-list)[data-variant="line"] .dark\:group-data-\[variant\=line\]\/tabs-list\:data-\[state\=active\]\:border-transparent:is(.dark *))[data-state="active"] {
-    border-color: transparent;
-  }
-  :is(:where(.group\/tabs-list)[data-variant="line"] .dark\:group-data-\[variant\=line\]\/tabs-list\:data-\[state\=active\]\:bg-transparent:is(.dark *))[data-state="active"] {
-    background-color: transparent;
-  }
-  .dark\:data-\[state\=checked\]\:bg-primary:is(.dark *)[data-state="checked"] {
-    background-color: var(--primary);
-  }
-  .dark\:data-\[state\=checked\]\:bg-primary-foreground:is(.dark *)[data-state="checked"] {
-    background-color: var(--on-primary);
-  }
-  .dark\:data-\[state\=unchecked\]\:bg-foreground:is(.dark *)[data-state="unchecked"] {
-    background-color: var(--fg);
-  }
-  .dark\:data-\[state\=unchecked\]\:bg-input\/80:is(.dark *)[data-state="unchecked"] {
-    background-color: var(--input-edge);
-    @supports (color: color-mix(in lab, red, red)) {
-      background-color: color-mix(in oklab, var(--input-edge) 80%, transparent);
-    }
-  }
   .dark\:data-\[variant\=destructive\]\:focus\:bg-destructive\/20:is(.dark *)[data-variant="destructive"]:focus {
     background-color: var(--err);
     @supports (color: color-mix(in lab, red, red)) {
@@ -2227,6 +2056,9 @@
     }
   }
   @media (pointer: coarse) {
+    .pointer-coarse\:relative {
+      position: relative;
+    }
     .pointer-coarse\:size-9 {
       width: calc(var(--spacing) * 9);
       height: calc(var(--spacing) * 9);
@@ -2234,9 +2066,21 @@
     .pointer-coarse\:opacity-100 {
       opacity: 100%;
     }
+    .pointer-coarse\:before\:absolute::before {
+      content: var(--tw-content);
+      position: absolute;
+    }
+    .pointer-coarse\:before\:-inset-\[3px\]::before {
+      content: var(--tw-content);
+      inset: calc(3px * -1);
+    }
     .pointer-coarse\:before\:-inset-x-\[17px\]::before {
       content: var(--tw-content);
       inset-inline: calc(17px * -1);
+    }
+    .pointer-coarse\:before\:content-\[\'\'\]::before {
+      --tw-content: '';
+      content: var(--tw-content);
     }
   }
   html[data-scene="none"] .no-scene\:hidden {
@@ -2801,7 +2645,7 @@
   @media (prefers-reduced-motion: reduce) { :root, :root[data-ready] { --slide-duration: 0s; } }
 
   /* ---- tokens. Each color is written once as light-dark(light, dark): the browser takes the light or the dark value from the
-     element's color-scheme. :root follows the system's scheme; data-theme (ui/theme.ts) pins it to light or dark. A color
+     element's color-scheme. :root follows the system's scheme; data-theme (page/theme.ts) pins it to light or dark. A color
      that reads the page's canvas or three.js goes through colorVar (render/draw.ts), which resolves it on a probe. ---- */
   :root {
     color-scheme: light dark;
@@ -2826,6 +2670,7 @@
     --hover: var(--hover-base);
     /* the buffered part of a trajectory's slider: the frames that have arrived and are not yet played (react/player-bar.tsx) */
     --buffered: light-dark(oklch(0.84 0 0), oklch(0.45 0 0));
+    --buffered-exact: light-dark(oklch(0.72 0 0), oklch(0.57 0 0));
     /* the play head's halo: a thin ring of the bar's surface and a soft, diffuse shadow (react/player-bar.tsx, PLAYHEAD) */
     --playhead-shadow: light-dark(oklch(0 0 0 / 18%), oklch(0 0 0 / 38%));
     --playhead-halo: light-dark(oklch(0.145 0 0 / 22%), oklch(0.985 0 0 / 28%));
@@ -2874,7 +2719,7 @@
     /* sizes: the window margin, the corner radii, and the step from one round button to the next */
     --edge: 16px;
     --dock-width: 272px; /* the inspector dock on the right (react/inspector/inspector.tsx) */
-    /* the stock sidebar (components/ui/sidebar.tsx) is the dock, so its width is the dock's */
+    /* the stock sidebar (ui/sidebar.tsx) is the dock, so its width is the dock's */
     --sidebar-width: var(--dock-width);
     /* the space the open dock takes from the page's right edge: its width on a wide screen with a scene, else none. The island
        layer, the details card and the edge tab start from it, and the stage moves by half of it (below). */
@@ -2914,7 +2759,7 @@
     --z-layer: 2;
     --z-float: 2;
   }
-  /* the page's own choice (ui/theme.ts) pins the scheme; with no choice, :root follows the system */
+  /* the page's own choice (page/theme.ts) pins the scheme; with no choice, :root follows the system */
   :root[data-theme="light"] { color-scheme: light; }
   :root[data-theme="dark"] { color-scheme: dark; }
   /* The dock's shift (docs/ui.md, Dock colors): how far the dock's surface sits from the islands' surface (--bar) in lightness.
@@ -2987,6 +2832,12 @@
      --bar-max. The rule is here and not a utility class, because this sheet is a lower cascade layer than the utilities: a
      phone's rule below must be able to override it. */
   #player-bar { width: min(var(--bar-max), var(--bar-room, var(--bar-max))); justify-self: center; }
+  /* Native titles cannot mute the timestep while a seek is decoding. */
+  [data-pending-tip]:hover::before {
+    content: attr(data-pending-tip); position: absolute; right: 0; bottom: calc(100% + var(--gap));
+    pointer-events: none; padding: 4px 8px; border-radius: 4px;
+    color: var(--muted); background: var(--bar); border: 1px solid var(--rule);
+  }
   /* The readout's afterglow (react/player-bar.tsx): a digit that changed while playing keeps its old glyph in its slot and
      fades out over 140 ms, as a CRT's phosphor does. Pure CSS; none under reduced motion. */
   .readout-afterglow { position: relative; }
@@ -3024,7 +2875,7 @@
   #stage { position: absolute; inset: 0; touch-action: none; }
   #stage canvas { display: block; }
   #triad { position: absolute; left: 0; top: 0; pointer-events: none; z-index: var(--z-stage); }
-  /* The inspector dock (react/inspector/inspector.tsx) on a wide screen is the stock Sidebar (components/ui/sidebar.tsx): its
+  /* The inspector dock (react/inspector/inspector.tsx) on a wide screen is the stock Sidebar (ui/sidebar.tsx): its
      box is fixed, flush with the window's right edge, and its width is --dock-width. Its text is 12 px. */
   #inspector { font-size: 12px; }
   /* The inspector dock (react/inspector/*.tsx) draws its section headers itself, with these tokens. */
@@ -3136,6 +2987,18 @@
   .style-pane .gemmy-reset::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--dock-muted); }
   .style-pane .gemmy-reset:is(:hover, :focus-visible)::before { background: var(--fg); }
   .style-pane .gemmy-reset[data-off] { display: none; }
+  /* on a coarse pointer the reset dot's hit area is 24 px (docs/ui.md rule 7): an invisible ::after 4 px around the 16 px button */
+  @media (pointer: coarse) { .style-pane .gemmy-reset::after { content: ""; position: absolute; inset: -4px; } }
+  /* on a coarse pointer a Tweakpane button's hit area is 24 px (docs/ui.md rule 7). The enlargement is the button's own box, not
+     its wrapper's pseudo-element: a click on a pseudo-element goes to the element it belongs to, so a wrapper's ::after would
+     take the click and the button would not fire. The button's overflow: hidden clips a pseudo-element too, so its 2 px above and
+     below are padding (inside the clip) and a -2 px margin keeps the 20 px layout; the wrapper is a flow-root so the margin does
+     not collapse out of it. The background is painted in the content box only, and the radius is 2 px more to match, so the
+     visible button stays 20 px. The rows sit 4 px apart (Tweakpane's vertical padding), so the 2 px never reach a neighbor. */
+  @media (pointer: coarse) {
+    .style-pane .tp-btnv { display: flow-root; }
+    .style-pane .tp-btnv_b { box-sizing: border-box; height: calc(var(--cnt-usz, 20px) + 4px); margin: -2px 0; padding: 2px 0; background-clip: content-box; border-radius: calc(var(--bld-br, 2px) + 2px); }
+  }
   /* a checks row (field-checks.ts): a tick box and its letter, one after another in the value cell */
   /* the columns of a checks row sit on the point control's grid: one 52 px box (the number box of a point, Tweakpane's width)
      and its 2 px gap, one column per item, so each check is under the matching box of the Periodic row */
@@ -3173,11 +3036,6 @@
     flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   .style-pane .tp-fldv_b:has(> .dock-eye) { padding-right: 54px !important; }
-  /* the origin icon (origin-icons.ts): 12 px, muted, at the start of the summary */
-  .style-pane .tp-fldv_b > .dock-origin {
-    flex: none; display: flex; width: 12px; height: 12px; margin-left: 6px; color: var(--dock-muted);
-  }
-  .style-pane .tp-fldv_b > .dock-origin svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   /* a checkbox row with a long label (pane-model.ts roomy): a narrower value cell gives the label 40 px more. Its box sits
      at the right end, padded 108 px (the Periodic cell's 160 px less the a box's 52 px column), so the box's right edge is
      flush with Periodic's a box, which is the first of the Periodic row's three 52 px columns */
@@ -3225,7 +3083,7 @@
   /* ---- the message line (react/message-line.tsx): one line with a sign, attached under the toolbar island. The toolbar's
      column (react/toolbar.tsx, .tools-stack) holds both, so the line is as wide as the island and touches it. While a
      line is under it the island's bottom corners are square, and the stack's shadow outlines the two as one shape. The
-     live compile error and the follow note are info or error lines too; the most important one shows (ui/message.ts). ---- */
+     live compile error and the follow note are info or error lines too; the most important one shows (page/message.ts). ---- */
   .tools-stack {
     grid-area: center; justify-self: center; position: relative; z-index: var(--z-island); min-width: 0; max-width: 100%;
     width: max-content; display: flex; flex-direction: column; border-radius: var(--radius); box-shadow: var(--shadow);
@@ -3264,7 +3122,7 @@
     box-shadow: var(--shadow);
   }
 
-  /* ---- the start screen (the home tab, drawn by React: src/react/home.tsx). #home is the first item of the overlay's grid
+  /* ---- the start screen (the home tab, drawn by React: src/app/react/home.tsx). #home is the first item of the overlay's grid
      and spans the whole grid, so it covers the window, with the islands drawn over it. It scrolls. The first screen (the
      window's height) holds the Open card, centered; the gallery starts --peek above the first screen's bottom edge, so its
      top shows there, and the fade (.home-fade) at that edge follows the scroll. ---- */
@@ -3383,8 +3241,8 @@
     html[data-dock="open"] #corner-buttons { grid-row: 4; grid-column: 2; }
   }
   /* Phone: the top bar and the toolbar at the top, the readout across the width, and the bottom row (the lens row, bottom-left,
-     and the corner island, bottom-right: both fixed at the bottom inset). 640px is PHONE_MAX_WIDTH (web/src/ui/layout-modes.ts),
-     which tests/test_ui_breakpoints.py checks these literals against. */
+     and the corner island, bottom-right: both fixed at the bottom inset). 640px is PHONE_MAX_WIDTH (web/src/view/page/layout-modes.ts),
+     which tests/react/test_ui_breakpoints.py checks these literals against. */
   @media (max-width: 640px) {
     /* three 36 px controls, the island's two 2 px gaps and its padding */
     :root { --phone-corner-width: calc(3 * var(--control) + 2 * 2px + 2 * var(--island-pad)); }
@@ -3399,7 +3257,7 @@
     }
     #lens-column { right: calc(var(--inset-right) + var(--phone-corner-width) + var(--gap)); }
     /* the phone's sheets (.sheet: the details card, react/selection-card.tsx, and the dock's phone card, react/inspector/inspector.tsx)
-       take one box, a card inset by the gutter above the bottom row. One at a time (ui/panels.ts). Each one's content scrolls
+       take one box, a card inset by the gutter above the bottom row. One at a time (page/panels.ts). Each one's content scrolls
        inside a height cap, so the stage stays visible behind it. The details card's own scroll (#info) is its overflow-y. */
     .sheet {
       left: var(--inset-left); right: var(--inset-right); width: auto; height: auto;
@@ -3419,10 +3277,10 @@
     }
   }
 
-/* ---- capture mode (ui/capture.ts): the stage alone; the overlay is not mounted, this hides what is left ---- */
+/* ---- capture mode (page/capture.ts): the stage alone; the overlay is not mounted, this hides what is left ---- */
 :root.capture #ui, :root.capture #triad { display: none; }
 :root.capture main { transition: none; }
-/* the API's transparent background (ui/capture-api.ts): the canvas is cleared to alpha 0, so nothing shows behind it */
+/* the API's transparent background (shell/capture-api.ts): the canvas is cleared to alpha 0, so nothing shows behind it */
 :root.transparent body, :root.transparent main, :root.transparent #stage { background: transparent; }
 
 }

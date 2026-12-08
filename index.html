@@ -18,11 +18,11 @@
 <meta name="gemmy-scene-file" content="scene.json">
 <meta name="gemmy-mode" content="load">
 <!-- scene: embedded; live: gemmy serve; load: the loader (web/src/main.ts) --><!-- compiler and motion: the metas name the scripts (scene/compiler.ts), or nothing; a single-file page has none -->
-<meta name="gemmy-compiler" content="compile.e1c669df0d.js">
-<meta name="gemmy-motion" content="motion.655d57d2c4.js">
+<meta name="gemmy-compiler" content="compile.5ee272cfe7.js">
+<meta name="gemmy-motion" content="motion.2b6e7ccfd6.js">
 <meta name="gemmy-open" content="1">
 <script>
-  // The theme, set before the first paint so a dark page never flashes light. It reads the key that web/src/ui/theme.ts
+  // The theme, set before the first paint so a dark page never flashes light. It reads the key that web/src/view/page/theme.ts
   // writes (gemmy.theme) and sets data-theme only for Light or Dark; Auto leaves it off, so the system's scheme applies.
   // The `dark` class (shadcn's variant, for the overlay) is set to match: Dark, or Auto with a dark system.
   (function () {
@@ -48,7 +48,7 @@
 body.booting > main, body.booting > #ui { opacity: 0; animation: unboot 0s 3s forwards; }
 @keyframes unboot { to { opacity: 1; } }
 </style>
-<link rel="stylesheet" href="style.1be3c59636.css">
+<link rel="stylesheet" href="style.42cea885d3.css">
 </head>
 <body class="booting">
 <!-- The 3D stage fills the window. The controls float above it in #ui (the React overlay draws them). -->
@@ -61,8 +61,8 @@ body.booting > main, body.booting > #ui { opacity: 0; animation: unboot 0s 3s fo
 <!-- The floating controls, laid out by the grid and the fixed boxes in style.css: the React overlay (see below) draws the top
      bar, Export, the theme button, the lens and zoom column, the inspector dock and the corner buttons. The messages are here. -->
 <div id="ui">
-  <!-- the React overlay (src/react): its islands are the grid items of #ui, so it takes no box of its own.
-       The title is read by the overlay (ui/dom.ts); the server's links to other pages, if it has any, is read and removed (ui/tab-bar.ts) -->
+  <!-- the React overlay (src/app/react): its islands are the grid items of #ui, so it takes no box of its own.
+       The title is read by the overlay (page/dom.ts); the server's links to other pages, if it has any, is read and removed (shell/tab-bar.ts) -->
   <div id="overlay" data-title="gemmy" data-subtitle=""></div>
 
 </div>
@@ -74,6 +74,6 @@ body.booting > main, body.booting > #ui { opacity: 0; animation: unboot 0s 3s fo
     "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
   }}
 </script>
-<script type="module" src="viewer.d915358159.js"></script>
+<script type="module" src="viewer.4ad7623e8d.js"></script>
 </body>
 </html>
