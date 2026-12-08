@@ -223,7 +223,7 @@ sources = ["web/src/view/render/**"]
 depends_on = ["base", "camera", "draw-data", "page", "playback", "state"]
 pytest = ["tests/py-compile/test_flat_cloud.py"]
 vitest = ["web/test/render/**"]
-e2e = []
+e2e = ["web/e2e/close-perspective.spec.ts"]
 
 [area.trace]
 sources = ["web/src/view/trace/**"]

@@ -1,6 +1,11 @@
 # Changelog
 
-## [0.2.0] - unreleased
+## [0.2.1] - 2026-12-07
+
+### Fixed
+- A large structure seen in perspective from inside (zoomed in among the atoms) drew very slowly and could make the browser reset the canvas. Atoms and bonds behind the camera are no longer drawn.
+
+## [0.2.0] - 2026-12-07
 
 Numbers below were measured on a desktop with an 8,192-atom, 4,001-frame LAMMPS dump, against 0.1.0.
 
